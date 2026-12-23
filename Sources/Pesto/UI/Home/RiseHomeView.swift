@@ -225,7 +225,6 @@ final class RiseHomeView: HomeDesignView {
         glyph.contentTintColor = light ? NSColor(white: 0, alpha: 0.5) : NSColor(white: 1, alpha: 0.5)
         placeholderLabel.textColor = light ? NSColor(white: 0, alpha: 0.4) : NSColor(white: 1, alpha: 0.53)
         if let text = search?.text.placeholderOverride?.string { setPlaceholder(text, force: true) }
-        mark.light = light
         go.light = light
         for t in tiles { t.light = light }
         restyleExtras()
@@ -711,13 +710,9 @@ final class HomeMarkClip: NSView {
     }
 }
 
-/// The app icon's arch, pressed into the page as Dia's logo is: darker than what's behind it, shaded under its top edge,
-/// with a thin light along its lower one.
+/// Pesto's ravioli over the search box.
 final class HomePestoMark: NSView {
     let width: CGFloat = HomeMark.width
-    var light = true { didSet { if light != oldValue { draw() } } }
-    /// Room round the arch in its picture, for the light along its edge.
-    private static let margin: CGFloat = 4
     var onMenu: ((NSEvent) -> Void)?
     var onClick: (() -> Void)?
     private let body = CALayer()
@@ -731,8 +726,16 @@ final class HomePestoMark: NSView {
         draw()
     }
 
+    /// The picture at this screen's density, so the layer never scales it.
     private func draw() {
-        body.contents = Self.picture(light: light, scale: window?.backingScaleFactor ?? 2)
+        let scale = window?.backingScaleFactor ?? 2
+        guard let c = CGContext(data: nil, width: Int(HomeMark.width * scale), height: Int(HomeMark.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+        BrandMark.draw(in: CGRect(x: 0, y: 0, width: c.width, height: c.height))
+        NSGraphicsContext.restoreGraphicsState()
+        body.contents = c.makeImage()
     }
 
     override func viewDidChangeBackingProperties() {
@@ -740,39 +743,6 @@ final class HomePestoMark: NSView {
         draw()
     }
 
-    static func picture(light: Bool, scale: CGFloat) -> CGImage? {
-        let size = CGSize(width: HomeMark.width + margin * 2, height: HomeMark.height + margin * 2)
-        guard let c = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale), bitsPerComponent: 8, bytesPerRow: 0,
-                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        // y down, in points.
-        c.translateBy(x: 0, y: size.height * scale)
-        c.scaleBy(x: scale, y: -scale)
-        let all = CGRect(origin: .zero, size: size)
-        let arch = HomeMark.arch(in: all.insetBy(dx: margin, dy: margin))
-        let outside = CGMutablePath()
-        outside.addRect(all.insetBy(dx: -40, dy: -40))
-        outside.addPath(arch)
-        // The light the lower edge catches: the arch a point lower, only where it shows past itself.
-        c.saveGState()
-        c.addPath(outside)
-        c.clip(using: .evenOdd)
-        c.translateBy(x: 0, y: 1)
-        c.addPath(arch)
-        c.setFillColor(CGColor(gray: 1, alpha: light ? 0.9 : 0.065))
-        c.fillPath()
-        c.restoreGState()
-        c.addPath(arch)
-        c.setFillColor(CGColor(gray: 0, alpha: light ? 0.05 : 0.26))
-        c.fillPath()
-        // The shade its upper edge throws in (a shadow's offset is in pixels, y up).
-        c.addPath(arch)
-        c.clip()
-        c.setShadow(offset: CGSize(width: 0, height: -2 * scale), blur: 5 * scale, color: CGColor(gray: 0, alpha: light ? 0.16 : 0.45))
-        c.addPath(outside)
-        c.setFillColor(CGColor(gray: 0, alpha: 1))
-        c.fillPath(using: .evenOdd)
-        return c.makeImage()
-    }
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
     override func layout() {
@@ -781,7 +751,7 @@ final class HomePestoMark: NSView {
                           width: width, height: HomeMark.height)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        body.bounds = CGRect(origin: .zero, size: restRect.insetBy(dx: -Self.margin, dy: -Self.margin).size)
+        body.bounds = CGRect(origin: .zero, size: restRect.size)
         body.position = CGPoint(x: restRect.midX, y: restRect.midY)
         CATransaction.commit()
     }

@@ -75,12 +75,13 @@ scripts/check-load-paths.sh --strip "$M/Pesto" "$M/PestoPluginHost"
 xcrun strip -S -x "$M/Pesto" "$M/PestoPluginHost"
 cp resources/{Pesto.icns,Pesto.sdef,Pesto.html} LICENSE "$R/"
 for doc in PRIVACY TERMS THIRD_PARTY_NOTICES; do python3 -I scripts/legal-page.py "$doc.md" "$R/$doc.html"; done
-cp resources/brand/{pesto.png,horizon.heic} "$R/brand/"
+cp resources/brand/{pesto.png,ravioli.png,horizon.heic} "$R/brand/"
 cp -R resources/blocklist/{adaway.txt,anudeep.txt,NOTICE.txt,chromium,*.js} "$R/blocklist/"
 cp -R resources/{browsers,licenses,fonts,live-folder-plugins} "$R/"
 cp engine/chromium/patches/ungoogled/LICENSE "$R/licenses/ungoogled-chromium.txt"
 cp -cRp "$ENGINE" "$F/"
 node scripts/pesto-resources.mjs "$F/Pesto Browser.framework/Resources" --brand
+for helper in "$F/Pesto Browser.framework/Versions/Current/Helpers"/*.app; do codesign --force --sign - --preserve-metadata=identifier,entitlements,flags "$helper"; done
 codesign --force --sign - "$F/Pesto Browser.framework"
 codesign --force --sign - "$M/PestoPluginHost"
 codesign --force --sign - "$APP"

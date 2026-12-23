@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.0.6
+
+- Pesto has a new logo: a ravioli that is also a browser window, with a basil leaf.
+- The new logo is on the app, the home page, new tabs, the menu bar, captures and notifications.
+- Chromium's own pages, such as About Pesto, show it too.
+
 ## 0.0.5
 
 - Icons you place in the toolbar stay there when the sidebar opens.

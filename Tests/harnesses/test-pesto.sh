@@ -23,6 +23,9 @@ wait "$startup"
 wait "$settings"
 
 codesign --verify --deep --strict "$APP"
+# The home page draws the ravioli in a box of this shape (HomeMark.width).
+[ "$(sips -g pixelWidth -g pixelHeight -g hasAlpha "$APP/Contents/Resources/brand/ravioli.png" | awk 'NR > 1 { print $2 }' | xargs)" = "512 467 yes" ]
+cmp resources/Pesto.icns "$APP/Contents/Resources/Pesto.icns"
 node scripts/pesto-resources.mjs "$APP/Contents/Frameworks/$FRAMEWORK.framework/Resources" --check
 python3 scripts/check-pesto.py "$APP"
 if otool -L "$APP/Contents/MacOS/Pesto" | grep -E 'FoundationModels|Translation.framework|Sparkle|CloudKit'; then exit 1; fi

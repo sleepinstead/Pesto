@@ -73,17 +73,9 @@ struct HomeExtrasTests {
         #expect(RiseLayout.noteTile(cardWidth: 1000, cardHeight: 330, sites: 0) == nil)
     }
 
-    /// The mark is the app icon's arch: within its box, wider than tall, the same on both sides, hollow between its feet.
-    @Test func theMarkIsTheIconsArch() {
-        let r = CGRect(x: 0, y: 0, width: HomeMark.width, height: HomeMark.height)
-        let arch = HomeMark.arch(in: r)
-        #expect(r.insetBy(dx: -0.5, dy: -0.5).contains(arch.boundingBoxOfPath))
-        #expect(arch.boundingBoxOfPath.width > 80 && arch.boundingBoxOfPath.height > 61)
-        #expect(arch.contains(CGPoint(x: r.midX, y: 20)))
-        #expect(!arch.contains(CGPoint(x: r.midX, y: 58)))
-        for p in [CGPoint(x: 9, y: 55), CGPoint(x: 22, y: 30), CGPoint(x: 5, y: 20)] {
-            #expect(arch.contains(p) == arch.contains(CGPoint(x: r.width - p.x, y: p.y)))
-        }
+    /// The mark keeps the picture's shape (Tests/BundleTests.swift holds it to the file) and has room over the search box.
+    @Test func theMarkKeepsTheRaviolisShape() {
+        #expect(HomeMark.width == 69 && HomeMark.height == 63)
         #expect(RiseLayout.markAboveBar > HomeMark.height + HomeMark.gapToBar)
     }
 

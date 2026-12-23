@@ -216,32 +216,11 @@ public enum HomeMark {
 }
 
 extension HomeMark {
-    /// The arch over the search box, pressed into the page as Dia's logo is: its height, and its feet's distance to the box.
+    /// The ravioli over the search box: its height, and its distance to the box.
     public static let height: CGFloat = 63
     public static let gapToBar: CGFloat = 39
-    /// As wide as the arch is at that height.
-    public static var width: CGFloat { (height * archBounds.width / archBounds.height).rounded() }
-
-    /// The arch of the app's icon, in the icon's 256-unit canvas (y down).
-    static let archBounds = CGRect(x: 54, y: 70, width: 146, height: 110)
-    public static func arch(in r: CGRect) -> CGPath {
-        let p = CGMutablePath()
-        func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: r.minX + (x - archBounds.minX) / archBounds.width * r.width,
-                    y: r.minY + (y - archBounds.minY) / archBounds.height * r.height)
-        }
-        p.move(to: at(127, 70))
-        p.addCurve(to: at(160, 93), control1: at(143, 70), control2: at(151, 79))
-        p.addCurve(to: at(198.5, 165), control1: at(176, 118), control2: at(190, 143))
-        p.addCurve(to: at(184, 178.5), control1: at(203, 177), control2: at(194, 183))
-        p.addCurve(to: at(127, 155), control1: at(164, 167), control2: at(147, 155))
-        p.addCurve(to: at(70, 178.5), control1: at(107, 155), control2: at(90, 167))
-        p.addCurve(to: at(55.5, 165), control1: at(60, 183), control2: at(51, 177))
-        p.addCurve(to: at(94, 93), control1: at(64, 143), control2: at(78, 118))
-        p.addCurve(to: at(127, 70), control1: at(103, 79), control2: at(111, 70))
-        p.closeSubpath()
-        return p
-    }
+    /// As wide as resources/brand/ravioli.png (512 x 467) is at that height.
+    public static var width: CGFloat { (height * 512 / 467).rounded() }
 
     /// The space's colour as the page's light, the mark and the selected row take it (hue, saturation, brightness,
     /// 0...1, from sRGB): pushed to 0.35–0.75 saturation and at least 0.68 brightness, so a navy or muted space still

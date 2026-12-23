@@ -88,19 +88,15 @@ enum PortraitCaptureChoices {
 /// Draws the framed page (the popover's preview and the copied image share it).
 @MainActor
 enum PortraitCaptureRenderer {
-    /// "Captured with Pesto": Pesto's mark and the words, white, in Arc's 254 × 32 shape (ArcCaptureWatermark).
+    /// "Captured with Pesto": Pesto's ravioli and the words, white, in Arc's 254 × 32 shape (ArcCaptureWatermark).
     static let watermark: NSImage = {
         let font = NSFont.systemFont(ofSize: 22, weight: .semibold)
-        let text = NSAttributedString(string: "Captured with Pesto", attributes: [.font: font, .foregroundColor: NSColor.black])
+        let text = NSAttributedString(string: "Captured with Pesto", attributes: [.font: font, .foregroundColor: NSColor.white])
         let textSize = text.size()
         let size = NSSize(width: (40 + textSize.width + 1).rounded(.up), height: 32)
-        return NSImage(size: size, flipped: false) { rect in
-            if let url = Bundle.main.url(forResource: "pesto", withExtension: "png", subdirectory: "brand"), let mark = NSImage(contentsOf: url) {
-                mark.draw(in: NSRect(x: 0, y: 0, width: 32, height: 32))
-            }
+        return NSImage(size: size, flipped: false) { _ in
+            BrandMark.draw(in: NSRect(x: 0, y: 0, width: 32, height: 32))
             text.draw(at: NSPoint(x: 40, y: (32 - textSize.height) / 2 + 1))
-            NSColor.white.set()
-            rect.fill(using: .sourceAtop)
             return true
         }
     }()
@@ -272,15 +268,7 @@ final class PortraitCaptureView: NSView {
         NSColor(white: 1, alpha: 0.14).setFill()
         NSBezierPath(roundedRect: r, xRadius: 8, yRadius: 8).fill()
         let glyph = r.insetBy(dx: 6, dy: 6)
-        if let url = Bundle.main.url(forResource: "pesto", withExtension: "png", subdirectory: "brand"), let mark = NSImage(contentsOf: url) {
-            let white = NSImage(size: glyph.size, flipped: false) { rect in
-                mark.draw(in: rect)
-                NSColor.white.set()
-                rect.fill(using: .sourceAtop)
-                return true
-            }
-            white.draw(in: glyph, from: .zero, operation: .sourceOver, fraction: 0.85, respectFlipped: true, hints: nil)
-        }
+        BrandMark.draw(in: glyph, fraction: on ? 1 : 0.5)
         if !on {
             NSColor(white: 1, alpha: 0.85).setStroke()
             let slash = NSBezierPath()
