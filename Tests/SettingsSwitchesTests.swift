@@ -16,6 +16,7 @@ struct SettingsSwitchesTests {
         picturesAreARadioGroup()
         onlyTheButtonUnderThePointerLights()
         aBlockGrowsWithWhatItHolds()
+        theSitePanelsTilesAreFlat()
     }
 
     // promise: bug-1772 bug-1788
@@ -139,5 +140,45 @@ struct SettingsSwitchesTests {
         settle()
         precondition(block.frame.height == 80, "shrunk: \(block.frame)")
         print("Settings blocks: as tall as what they hold, passed")
+    }
+
+    /// The site's panel had raised buttons with a gradient and a system pop-up's grey.
+    // promise: bug-2291
+    @MainActor static func theSitePanelsTilesAreFlat() {
+        var ran: [String] = []
+        let share = SiteTile(name: "Share", symbol: "square.and.arrow.up"), other = SiteExtensionTile(name: "Other", pinned: false)
+        let pinned = SiteExtensionTile(name: "Pinned", pinned: true)
+        share.onPress = { ran.append("share") }
+        pinned.onPress = { ran.append("run") }
+        pinned.pin.onPress = { ran.append("pin") }
+        pinned.show(icon: nil)
+        let grid = SiteTileGrid([share, pinned, other])
+        let window = NSWindow(contentRect: grid.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = grid
+        grid.layoutSubtreeIfNeeded()
+        share.updateLayer()
+        guard let layer = share.layer, let fill = layer.backgroundColor.flatMap(NSColor.init(cgColor:)) else { preconditionFailure("no fill") }
+        precondition(layer.cornerRadius == 8 && layer.borderWidth == 0 && abs(fill.alphaComponent - 0.08) < 0.001, "one flat see-through fill")
+        precondition(!(layer.sublayers ?? []).contains { $0 is CAGradientLayer || $0 is CAShapeLayer }, "nothing raised")
+        precondition(!pinned.pin.isHidden && other.pin.isHidden, "a pinned extension's pin shows, another's under the pointer")
+        precondition(grid.bounds.contains(pinned.pin.frame), "the pin isn't cut off")
+        for v in [share, pinned, pinned.pin] as [NSView] { _ = v.accessibilityPerformPress() }
+        precondition(ran == ["share", "run", "pin"], "each press does its own thing: \(ran)")
+        pinned.ringed = true
+        pinned.updateLayer()
+        precondition(pinned.layer?.borderWidth == 2, "the picker's ring")
+        let symbols = SitePanel.Switch.allCases.map(\.symbol) + ["text.viewfinder", "lock", "lock.open", "gearshape", "puzzlepiece.extension"]
+        precondition(symbols.allSatisfy { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil }, "every symbol is there")
+        window.close()
+        print("Site panel: flat tiles, their pins and presses, passed")
+    }
+}
+
+// What the tiles take from the sidebar's own files.
+@MainActor enum SidebarSymbols {
+    static func image(_ name: String, size: CGFloat, weight: NSFont.Weight) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: weight))
     }
 }

@@ -47,13 +47,13 @@ public struct ToolbarOptions: Codable, Equatable, Sendable {
         public static let trailing: [Button] = allCases.filter { !navigation.contains($0) }
     }
 
-    /// When the toolbar has its Downloads button: the sidebar has one of its own.
+    /// When the toolbar has its Downloads button, whether the sidebar shows or not. A file's older "automatic" (gone with the
+    /// sidebar open) reads as `always`.
     public enum Downloads: String, Codable, CaseIterable, Sendable, Identifiable {
-        case automatic, always, whileDownloading
+        case always, whileDownloading
         public var id: String { rawValue }
         public var title: String {
             switch self {
-            case .automatic: return "When the sidebar is hidden"
             case .always: return "Always"
             case .whileDownloading: return "While downloading"
             }
@@ -84,7 +84,7 @@ public struct ToolbarOptions: Codable, Equatable, Sendable {
     /// The buttons at the right end, first to last.
     public private(set) var order: [Button] = Self.standardOrder
     public private(set) var hidden: Set<Button> = Self.standardHidden
-    public var downloads = Downloads.automatic
+    public var downloads = Downloads.always
     public var height = Height.regular
     public var iconSize = IconSize.regular
     public var address = AddressPlace.leading
@@ -110,7 +110,7 @@ public struct ToolbarOptions: Codable, Equatable, Sendable {
         func buttons(_ key: CodingKeys) -> [Button]? { (try? c.decode([String].self, forKey: key))?.compactMap(Button.init) }
         order = Self.completed(buttons(.order) ?? Self.standardOrder)
         hidden = buttons(.hidden).map(Set.init) ?? Self.standardHidden
-        downloads = (try? c.decode(Downloads.self, forKey: .downloads)) ?? .automatic
+        downloads = (try? c.decode(Downloads.self, forKey: .downloads)) ?? .always
         height = (try? c.decode(Height.self, forKey: .height)) ?? .regular
         iconSize = (try? c.decode(IconSize.self, forKey: .iconSize)) ?? .regular
         address = (try? c.decode(AddressPlace.self, forKey: .address)) ?? .leading
@@ -158,12 +158,11 @@ public struct ToolbarOptions: Codable, Equatable, Sendable {
     }
 
     /// Whether the toolbar has the Downloads button now. The sidebar always has its own.
-    public func showsDownloads(sidebarShown: Bool, downloading: Bool) -> Bool {
+    public func showsDownloads(downloading: Bool) -> Bool {
         guard shows(.downloads) else { return false }
         switch downloads {
         case .always: return true
         case .whileDownloading: return downloading
-        case .automatic: return !sidebarShown
         }
     }
 }

@@ -89,6 +89,10 @@ enum CommandBarViewTests {
         lightsStayThroughTheSlide(favicons: favicons)
         lightsOfASidebarOnTheRight(favicons: favicons)
         aNarrowSidebarsButtonStandsStill(favicons: favicons)
+        sidebarButtonDoesNotHop(favicons: favicons)
+        addressShowsItsButtonsUnderThePointer()
+        suggestionsHangUnderTheAddress(engine: engine, store: store, favicons: favicons)
+        floatingToolbarStaysWhileItsAddressIsEdited()
         tipShowsWhereTheBarDoesNotFit(favicons: favicons)
         customizeNewTab(favicons: favicons)
         print("CommandBarViewTests: \(checks) checks passed")
@@ -285,6 +289,34 @@ enum CommandBarViewTests {
         window.close()
     }
 
+    /// At rest the sidebar button's picture stood half a point over the one shown while the sidebar slides, so it hopped at
+    /// either end of ⌘S; clicked, it also jumped back from its pressed size, its highlight from a square to a wider box.
+    // promise: bug-2287
+    @MainActor private static func sidebarButtonDoesNotHop(favicons: FaviconCache) {
+        let store = SidebarStore(), ui = SidebarUIState()
+        ui.windowID = store.activeWindowID
+        store.settings.showToolbar = true
+        let sidebar = SidebarView(store: store, ui: ui, actions: SidebarActions(), favicons: favicons), bar = sidebar.topBar
+        for width in [268, 200] as [CGFloat] {
+            sidebar.frame = NSRect(x: 0, y: 0, width: width, height: 600)
+            sidebar.layoutSubtreeIfNeeded()
+            guard let button = bar.sidebarToggleButton, let still = bar.makeStandInToggle() else { return expect(false, "both buttons are there") }
+            button.layoutSubtreeIfNeeded()
+            // Where the shell puts the one that stands still: on the row's centre.
+            still.frame = NSRect(x: CGFloat(PaneBar.toggleCentre) - still.width / 2, y: PestoMetrics.titleRowCenter - 14, width: still.width, height: 28)
+            still.layoutSubtreeIfNeeded()
+            func centre(_ v: NSView) -> NSPoint {
+                let r = all(NSImageView.self, in: v).first.map { v.convert($0.bounds, from: $0) } ?? .zero
+                return NSPoint(x: v.frame.minX + r.midX, y: v.frame.minY + v.bounds.height - r.midY)
+            }
+            expect(centre(button) == centre(still), "the pictures are at one spot at \(width) pt (\(centre(button)), \(centre(still)))")
+            let fill = button.hoverFillFrame ?? button.bounds
+            let highlight = NSRect(x: button.frame.minX + fill.minX, y: button.frame.minY + button.bounds.height - fill.maxY, width: fill.width, height: fill.height)
+            expect(highlight == still.frame, "and so are the highlights (\(highlight), \(still.frame))")
+            expect(!button.scalesOnPress, "a press leaves the picture its size, as on the page's bar")
+        }
+    }
+
     /// Under 212 pt the sidebar button stood 2 pt off the bar's, so it went with the sidebar, over the lights. Where ← leaves it
     /// no room to stand there it fades on its way.
     // promise: bug-2286
@@ -371,9 +403,11 @@ enum CommandBarViewTests {
             let end = Date(timeIntervalSinceNow: 5)
             // No display frames off the screen: the page's edge is moved by hand.
             let resting = shell.contentContainer.frame
-            for edge in [220, 130, 40] as [CGFloat] {
+            for edge in [220, 130.3, 40] as [CGFloat] {
                 shell.contentContainer.frame = NSRect(x: edge, y: resting.minY, width: resting.maxX - edge, height: resting.height)
                 shell.stepSidebarReveal()
+                let pixel = sidebar.frame.minX * window.backingScaleFactor
+                expect(pixel == pixel.rounded(), "the sidebar stands on whole pixels at \(edge) (\(sidebar.frame.minX))")
                 expect(abs(sidebar.frame.maxX - edge) <= 8 && sidebar.frame.width == 260 && sidebar.alphaValue == 1, "the sidebar goes whole with the page's edge at \(edge) (\(sidebar.frame))")
             }
             shell.contentContainer.frame = resting
@@ -505,6 +539,131 @@ enum CommandBarViewTests {
     }
 
     /// A press and release at a point of the window, as AppKit routes the pointer's.
+    /// The pointer over the page's address: a box as tall as Dia's behind it, with Copy Link, Pin Tab and Site Settings at its end;
+    /// away from it, the address alone. The box was 24 pt tall and had no buttons.
+    // promise: bug-2289
+    @MainActor private static func addressShowsItsButtonsUnderThePointer() {
+        let store = SidebarStore(), ui = SidebarUIState(), actions = SidebarActions()
+        ui.windowID = store.activeWindowID
+        let was = store.settings
+        defer { store.settings = was }
+        let tab = store.createTab(url: "https://a.example/page", title: "A long title that goes on and on past the end of a short toolbar")
+        store.selectTab(tab.id)
+        var pressed: [String] = []
+        actions.performAction = { pressed.append($0) }
+        actions.showSiteSettings = { _, frame in pressed.append(frame == nil ? "no place" : "settings") }
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 42), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        for address in ToolbarOptions.AddressPlace.allCases {
+            store.settings.toolbar.address = address
+            let bar = PaneToolbarView(paneTabID: nil, store: store, ui: ui, actions: actions)
+            bar.frame = NSRect(x: 0, y: 0, width: 1000, height: 42)
+            window.contentView = bar
+            window.orderFront(nil)
+            bar.layoutSubtreeIfNeeded()
+            guard let field = all(ToolbarURLButton.self, in: bar).first else { return expect(false, "the bar has its address") }
+            expect(field.frame.height == 30 && field.frame.midY == 21, "the box is Dia's 30 pt (\(field.frame))")
+            let shown = { all(ToolbarGlyphButton.self, in: field).filter { !$0.isHidden }.sorted { $0.frame.minX < $1.frame.minX } }
+            let label = { all(NSTextField.self, in: field)[0].frame }
+            let rest = label()
+            expect(shown().isEmpty, "no buttons without the pointer")
+            func pointer(_ type: NSEvent.EventType) {
+                let e = NSEvent.enterExitEvent(with: type, location: field.convert(NSPoint(x: 40, y: 15), to: nil), modifierFlags: [], timestamp: 0,
+                                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil)!
+                if type == .mouseEntered { field.mouseEntered(with: e) } else { field.mouseExited(with: e) }
+                field.layoutSubtreeIfNeeded()
+            }
+            pointer(.mouseEntered)
+            expect(shown().map { $0.accessibilityLabel() } == ["Copy Link", "Pin Tab", "Site Settings"], "Dia's three, in its order (\(shown().map { $0.accessibilityLabel() ?? "" }))")
+            expect(shown().allSatisfy { field.bounds.contains($0.frame) }, "inside the box")
+            expect(label().minX == rest.minX && label().maxX <= shown()[0].frame.minX + 4, "the address stays where it is, clear of them (\(rest), \(label()))")
+            pressed = []
+            for b in shown() { click(b.convert(NSPoint(x: b.bounds.midX, y: b.bounds.midY), to: nil), in: window) }
+            expect(pressed == ["copyURL", "pinTab", "settings"], "each does what it says (\(pressed))")
+            bar.holdAddressForSiteControls(true)
+            pointer(.mouseExited)
+            expect(shown().count == 3, "they stay while the site's panel hangs from them")
+            bar.holdAddressForSiteControls(false)
+            field.layoutSubtreeIfNeeded()
+            expect(shown().isEmpty && label() == rest, "gone with the panel")
+            bar.holdAddressForSiteControls(true)
+            pointer(.mouseEntered)
+            pointer(.mouseExited)
+            expect(shown().isEmpty, "a panel opened from elsewhere holds nothing")
+            bar.holdAddressForSiteControls(false)
+            pointer(.mouseEntered)
+            pointer(.mouseExited)
+            expect(shown().isEmpty && label() == rest, "gone with the pointer")
+        }
+        window.close()
+    }
+
+    /// A toolbar that hides itself slid away while its address was being typed in, and left the box behind over the page.
+    // promise: bug-2293
+    @MainActor private static func floatingToolbarStaysWhileItsAddressIsEdited() {
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let shell = ShellView(frame: window.contentView!.bounds, background: NSView(), sidebar: NSView(), toolbar: NSView(), status: NSView(), find: NSView())
+        window.contentView = shell
+        shell.hasTab = true
+        shell.paneCards.first?.hasPage = true
+        shell.autoHideToolbar = true
+        shell.layoutSubtreeIfNeeded()
+        guard let card = shell.paneCards.first, card.toolbarIsFloating else { return expect(false, "the bar floats over its page") }
+        var now: TimeInterval = 100, editing = true
+        shell.toolbarNow = { now }
+        shell.toolbarPointer = { NSPoint(x: 600, y: 100) }
+        shell.holdsFloatingToolbar = { editing }
+        shell.bringFloatingToolbarOut()
+        func wait() { for _ in 0..<5 { now += 2; shell.sampleToolbarPointer() } }
+        wait()
+        expect(card.toolbarRevealed, "out while the address is edited, the pointer down in the page")
+        editing = false
+        wait()
+        expect(!card.toolbarRevealed, "gone once it isn't")
+        window.close()
+    }
+
+    /// Edited in the toolbar, the address keeps its box, and the suggestions hang under it with the page between them. They
+    /// were one panel over the whole toolbar.
+    // promise: bug-2290
+    @MainActor private static func suggestionsHangUnderTheAddress(engine: SuggestionEngine, store: SidebarStore, favicons: FaviconCache) {
+        for light in [true, false] {
+            let bar = CommandBarController(engine: engine, store: store)
+            let items = lists(store).first { $0.2.count > 1 }!.2
+            bar.query = "a"
+            bar.fieldText = "a"
+            bar.fieldTextVersion = 1
+            bar.result = SuggestionResult(items: items, query: "a")
+            bar.isOpen = true
+            let fill: NSColor = light ? .white : .black
+            bar.developer = CommandBarDeveloperInput(boxWidth: 500, inputHeight: 30, boxX: 60, textX: 10, font: .systemFont(ofSize: 13), fill: fill, light: light)
+            let whole = CommandBarView(controller: bar, favicons: favicons), view = whole.body
+            let size = NSSize(width: 600, height: ToolbarAddressPanel.height(rows: bar.rowPlaces, boxHeight: 30)), room = ToolbarAddressPanel.shadowRoom
+            let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            // The Mac's own look is the other one: the field reads on the toolbar's colour all the same.
+            window.appearance = NSAppearance(named: light ? .darkAqua : .aqua)
+            window.contentView = whole
+            window.setContentSize(NSSize(width: size.width + 2 * room, height: size.height + room))
+            whole.applyBeforeShowing()
+            whole.layoutSubtreeIfNeeded()
+            expect(view.frame == NSRect(origin: NSPoint(x: room, y: 0), size: size), "room for the shadow round it (\(view.frame))")
+            guard let outline = (view.layer?.mask as? CAShapeLayer)?.path else { return expect(false, "the bar has an outline") }
+            expect(outline.contains(CGPoint(x: 300, y: 15)), "the address's box")
+            expect(!outline.contains(CGPoint(x: 300, y: 33)) && !outline.contains(CGPoint(x: 30, y: 15)) && !outline.contains(CGPoint(x: 580, y: 15)),
+                   "nothing over the toolbar round it, or between it and the suggestions")
+            expect(outline.contains(CGPoint(x: 30, y: 60)) && outline.contains(CGPoint(x: 580, y: 60)), "the suggestions under it")
+            let rows = all(CommandBarRowView.self, in: view).filter { !$0.isHidden }
+            expect(rows.allSatisfy { $0.convert($0.bounds, to: view).minY >= 36 + CommandBarLayout.inset }, "every row is in them")
+            expect(abs(size.height - rows.map { $0.convert($0.bounds, to: view).maxY }.max()! - CommandBarLayout.inset) < 0.6, "which end under the last")
+            let field = all(NSTextField.self, in: view).first { $0.isEditable }!
+            expect(field.frame.minX >= 60 && field.frame.maxX <= 560 && field.frame.maxY <= 30, "what is typed is in the box (\(field.frame))")
+            expect(field.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == (light ? .aqua : .darkAqua), "and reads on the toolbar's colour")
+            window.close()
+        }
+    }
+
     @MainActor private static func click(_ at: NSPoint, in window: NSWindow) {
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             NSApp.postEvent(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

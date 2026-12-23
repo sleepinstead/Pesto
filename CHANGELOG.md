@@ -2,6 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.0.5
+
+- Icons you place in the toolbar stay there when the sidebar opens.
+- The toolbar's address has a taller box under the pointer, with Copy Link, Pin Tab and Site Settings.
+- Suggestions open only under the address box, in Pesto's own look.
+- Site Settings is redesigned to match the rest of Pesto, with a switch for each setting.
+- The sidebar button no longer hops when the sidebar opens or closes.
+- A toolbar that hides itself comes out for ⌘L and stays while you type.
+- Site Settings closes when you change tab or site.
+
 ## 0.0.4
 
 - The traffic lights and the sidebar button stand still while the sidebar opens and closes, and everything in the sidebar moves with it.

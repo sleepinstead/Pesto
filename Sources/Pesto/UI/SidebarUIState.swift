@@ -377,6 +377,8 @@ final class SidebarActions {
     var runExtension: (String) -> Void = { _ in }
     /// Toolbar Extensions button: the extensions menu, under the pointer.
     var showExtensionsMenu: () -> Void = {}
+    /// Site Settings in the toolbar's address: the Site Control Center for the pane, hung from the button's frame on screen.
+    var showSiteSettings: (UUID?, NSRect?) -> Void = { _, _ in }
     /// The panels in MainWindowController+Panels: the puzzle piece's and the Downloads button's.
     var toggleExtensionsPanel: () -> Void = {}
     var toggleDownloadsPanel: () -> Void = {}

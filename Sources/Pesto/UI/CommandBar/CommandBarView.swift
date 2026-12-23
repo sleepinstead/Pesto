@@ -11,6 +11,11 @@ final class CommandBarView: NSView {
     private let favicons: FaviconCache
     private let text: CommandTextField
     private let list: CommandBarList
+    /// The bar itself: the whole view, or, over a page's toolbar, less the room for the shadow.
+    let body = FlippedView()
+    /// Under the suggestions of a page's toolbar, cut out where they are: the glass is see-through.
+    private let dropShadow = CALayer()
+    private let shadowCut = CAShapeLayer()
     private let blur = NSVisualEffectView()
     /// Over the blur, under the field and the rows.
     private let chrome = FlippedView()
@@ -18,6 +23,8 @@ final class CommandBarView: NSView {
     /// The rim, brighter along the top as if lit from there.
     private let rim = CAGradientLayer()
     private let edge = CAShapeLayer()
+    /// The toolbar's address box, under the field, when the bar edits the address there.
+    private let box = CommandBarColorView(corner: 8)
     private let glyph = NSImageView()
     /// The site or list Tab scoped the bar to, before the field.
     private let scope = CommandBarScopeChip()
@@ -29,7 +36,7 @@ final class CommandBarView: NSView {
     private let observation = ObservationGate()
     /// Opened from the sidebar's address: over that field, not in the window's middle.
     private var compact = false
-    /// Opened over a page's toolbar: its glyph, type and corners.
+    /// Opened from a page's toolbar: the field in its address box, the rows in a panel under it.
     private var toolbar: CommandBarDeveloperInput?
     /// The card ⌥⌘N opens (bug-337): the bar is the whole Little Window, with a ✕ at the field's end.
     var card: CommandBarCard? { didSet { scheduleSync(); needsLayout = true } }
@@ -43,7 +50,15 @@ final class CommandBarView: NSView {
         list = CommandBarList(controller: controller, favicons: favicons)
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.mask = shape
+        body.wantsLayer = true
+        body.layer?.mask = shape
+        dropShadow.shadowColor = NSColor.black.cgColor
+        dropShadow.shadowRadius = 12
+        dropShadow.shadowOffset = CGSize(width: 0, height: 6)
+        shadowCut.fillRule = .evenOdd
+        dropShadow.mask = shadowCut
+        layer?.addSublayer(dropShadow)
+        addSubview(body)
         blur.material = .menu
         blur.blendingMode = .behindWindow
         blur.state = .active
@@ -53,7 +68,7 @@ final class CommandBarView: NSView {
         edge.strokeColor = NSColor.black.cgColor
         rim.mask = edge
         rim.zPosition = 10
-        layer?.addSublayer(rim)
+        body.layer?.addSublayer(rim)
         go.title = "Open"
         go.toolTip = "Open"
         go.onPress = { [weak controller] in controller?.commit() }
@@ -64,7 +79,7 @@ final class CommandBarView: NSView {
         hint.font = .systemFont(ofSize: CommandBarLayout.detailText)
         hint.textColor = ListPanelInk.quiet
         close.onPress = { [weak controller] in controller?.close() }
-        for v in [blur, chrome, glyph, scope, text.field, hint, go, close, list] as [NSView] { addSubview(v) }
+        for v in [blur, chrome, box, glyph, scope, text.field, hint, go, close, list] as [NSView] { body.addSubview(v) }
         sync()
     }
 
@@ -97,6 +112,14 @@ final class CommandBarView: NSView {
         toolbar = card == nil && !compact ? c.developer : nil
         text.update()
         text.setFont(toolbar?.font ?? .systemFont(ofSize: compact ? CGFloat(SidebarAddressPanel.fontSize) : CommandBarLayout.fieldText))
+        // The box is the toolbar's colour, which may be light while the Mac is dark.
+        let inBox = toolbar.flatMap { NSAppearance(named: $0.light ? .aqua : .darkAqua) }
+        for v in [text.field, hint, scope] as [NSView] { v.appearance = inBox }
+        dropShadow.isHidden = toolbar == nil || c.rowPlaces == 0
+        dropShadow.shadowOpacity = dark ? 0.45 : 0.22
+        box.isHidden = toolbar == nil
+        box.color = toolbar?.fill
+        list.detached = toolbar != nil
         chrome.layer?.backgroundColor = NSColor(DialogPalette(dark: dark).barGlass).cgColor
         rim.colors = (dark ? [NSColor(white: 1, alpha: 0.26), NSColor(white: 1, alpha: 0.10)] : [NSColor(white: 0, alpha: 0.08), NSColor(white: 0, alpha: 0.16)]).map(\.cgColor)
         close.isHidden = card == nil && !closable
@@ -147,22 +170,42 @@ final class CommandBarView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
-        let b = bounds
-        blur.frame = b
-        chrome.frame = b
+        let room = toolbar == nil ? 0 : CGFloat(ToolbarAddressPanel.shadowRoom)
+        let b = NSRect(x: 0, y: 0, width: max(0, bounds.width - 2 * room), height: max(0, bounds.height - room))
+        body.frame = b.offsetBy(dx: room, dy: 0)
+        let row = toolbar?.inputHeight ?? (compact ? CGFloat(SidebarAddressPanel.inputHeight) : CommandBarLayout.field)
+        // The glass: the whole bar, or under the toolbar's address box the rows alone.
+        let listY = toolbar == nil ? row : row + CGFloat(ToolbarAddressPanel.gap)
+        let glass = toolbar == nil ? b : NSRect(x: 0, y: listY, width: b.width, height: max(0, b.height - listY))
+        let field = toolbar.map { NSRect(x: $0.boxX, y: 0, width: $0.boxWidth, height: row) } ?? NSRect(x: 0, y: 0, width: b.width, height: row)
+        blur.frame = glass
+        chrome.frame = glass
+        box.frame = field
         shape.frame = b
         edge.frame = b
         rim.frame = b
         rim.startPoint = CGPoint(x: 0.5, y: 0)
         rim.endPoint = CGPoint(x: 0.5, y: min(1, 120 / max(1, b.height)))
-        shape.path = Self.outline(b, top: card?.top ?? toolbar?.topRadius ?? CommandBarLayout.corner, bottom: card?.bottom ?? CommandBarLayout.corner)
-        edge.path = Self.outline(b.insetBy(dx: 0.5, dy: 0.5), top: (card?.top ?? toolbar?.topRadius ?? CommandBarLayout.corner) - 0.5,
-                                 bottom: (card?.bottom ?? CommandBarLayout.corner) - 0.5)
-        let row = toolbar?.inputHeight ?? (compact ? CGFloat(SidebarAddressPanel.inputHeight) : CommandBarLayout.field)
+        let corner = toolbar == nil ? CommandBarLayout.corner : CGFloat(ToolbarAddressPanel.corner)
+        let outline = CGMutablePath()
+        outline.addPath(Self.outline(glass, top: card?.top ?? corner, bottom: card?.bottom ?? corner))
+        if toolbar != nil { outline.addPath(Self.outline(field, top: 8, bottom: 8)) }
+        shape.path = outline
+        dropShadow.frame = bounds
+        shadowCut.frame = bounds
+        var move = CGAffineTransform(translationX: room, y: 0)
+        let under = Self.outline(glass, top: corner, bottom: corner).copy(using: &move)
+        dropShadow.shadowPath = under
+        let cut = CGMutablePath()
+        // Not over the toolbar: only from the suggestions' top edge down.
+        cut.addRect(CGRect(x: 0, y: glass.minY, width: bounds.width, height: max(0, bounds.height - glass.minY)))
+        if let under { cut.addPath(under) }
+        shadowCut.path = cut
+        edge.path = Self.outline(glass.insetBy(dx: 0.5, dy: 0.5), top: (card?.top ?? corner) - 0.5, bottom: (card?.bottom ?? corner) - 0.5)
         let mid = row / 2
         let side: CGFloat = toolbar == nil ? (showsFavicon ? (compact ? 16 : 20) : 24) : 22
-        glyph.frame = NSRect(x: (toolbar?.glyphCenterX ?? (compact ? 26 : CommandBarLayout.glyphCenterX)) - side / 2, y: mid - side / 2, width: side, height: side)
-        var right = b.width - 14
+        glyph.frame = NSRect(x: (toolbar.map { $0.boxX + $0.glyphCenterX } ?? (compact ? 26 : CommandBarLayout.glyphCenterX)) - side / 2, y: mid - side / 2, width: side, height: side)
+        var right = field.maxX - (toolbar == nil ? 14 : CGFloat(AddressControls.textInset))
         if !close.isHidden {
             close.frame = NSRect(x: b.width - 12 - 24, y: mid - 12, width: 24, height: 24)
             right = close.frame.minX - 8
@@ -177,14 +220,20 @@ final class CommandBarView: NSView {
             hint.frame = NSRect(x: right - ceil(s.width), y: (mid - s.height / 2).rounded(), width: ceil(s.width), height: s.height)
             right = hint.frame.minX - 12
         }
-        var x = toolbar.map { $0.textX - 2 } ?? (compact ? 41 : CommandBarLayout.textX) - 2
+        var x = toolbar.map { $0.boxX + $0.textX - 2 } ?? (compact ? 41 : CommandBarLayout.textX) - 2
         if !scope.isHidden {
             scope.frame = NSRect(x: x, y: mid - 13, width: scope.fittingWidth, height: 26)
             x = scope.frame.maxX + 8
         }
         let h = ceil(text.field.intrinsicContentSize.height)
         text.field.frame = NSRect(x: x, y: (mid - h / 2).rounded(), width: max(0, right - x), height: h)
-        list.frame = NSRect(x: 0, y: row, width: b.width, height: list.fullHeight)
+        list.frame = NSRect(x: 0, y: listY, width: b.width, height: list.fullHeight)
+    }
+
+    /// A press on the shadow is one outside the bar.
+    override func mouseDown(with event: NSEvent) {
+        guard toolbar != nil, shape.path?.contains(body.convert(event.locationInWindow, from: nil)) == false else { return super.mouseDown(with: event) }
+        controller.close()
     }
 
     private var showsFavicon: Bool { glyph.imageScaling != .scaleNone }

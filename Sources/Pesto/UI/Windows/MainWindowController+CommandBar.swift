@@ -38,6 +38,9 @@ extension MainWindowController {
             openHomeTab()
             return
         }
+        // An open list would lie over the suggestions.
+        listPopover?.dismiss()
+        siteControlCenter.close()
         // An empty split pane gets Arc's "Search or Enter URL…" bar; the result fills the pane.
         let fillingEmptyPane = selectedTab?.isEmptyTab == true
         commandBarEmptyPane = fillingEmptyPane ? selectedTabID : nil
@@ -48,6 +51,8 @@ extension MainWindowController {
         commandBar.compact = commandBarAnchor != nil
         // Arc's ⌘L on a page that shows the developer bar edits it in place, the suggestions across the card; with "Show
         // suggestions under the toolbar’s address" on, any toolbar's does, and a click on its address (ToolbarAddressPanel).
+        // A toolbar that hides itself comes out first: put away above the card, it is no place to type in.
+        if effectiveMode == .editURL, !fromSidebarAddress, prefill != nil, store.settings.suggestionsUnderToolbarAddress { shell.bringFloatingToolbarOut() }
         let devBar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.addressBarOnScreen
         commandBarOverDeveloperBar = ToolbarAddressPanel.opens(editingURL: effectiveMode == .editURL && !fromSidebarAddress && prefill != nil,
                                                                barShown: devBar != nil, developer: devBar?.developer == true,
@@ -67,8 +72,9 @@ extension MainWindowController {
         if commandBarOnHome, commandPanel?.isVisible == true { orderOutCommandPanel() }
         if commandBarOnHome { homeSearchWaits = false }
         commandBar.developer = commandBarOverDeveloperBar ? devBar.map {
-            CommandBarDeveloperInput(glyphCenterX: $0.glyphCenterX - $0.bar.minX, textX: $0.textX - $0.bar.minX, glyph: $0.glyph,
-                                     glyphTint: $0.tint, topRadius: $0.cardRadius, inputHeight: $0.bar.height, font: $0.font)
+            var input = $0.input
+            input.boxX = $0.box.minX - suggestionsSpan(under: $0.box).x
+            return input
         } : nil
         commandBar.focusedSpaceID = focusedSpaceID
         commandBar.quietUntilTyped = commandBarOnHome
@@ -88,7 +94,7 @@ extension MainWindowController {
         // Centred in the window, also when opened from the toolbar; from the sidebar's address, Arc's
         // panel over the top of the sidebar, as wide as the address (bug-663).
         if commandBarOverDeveloperBar, let devBar {
-            commandBar.panelWidth = devBar.bar.width
+            commandBar.panelWidth = suggestionsSpan(under: devBar.box).width
         } else if let anchor = commandBarAnchor {
             let address = (prefill ?? "") as NSString
             let textWidth = address.size(withAttributes: [.font: NSFont.systemFont(ofSize: CGFloat(SidebarAddressPanel.fontSize), weight: .medium)]).width
@@ -98,6 +104,8 @@ extension MainWindowController {
         }
         // The panel keeps no appearance of its own, so it follows macOS like the menus, sheets and
         // popovers (bug-171): Arc's bar is dark over a light space while the Mac runs dark (bug-187).
+        // Over the toolbar the bar draws its own, under the suggestions alone.
+        commandPanel.hasShadow = !commandBarOverDeveloperBar
         commandHost.applyBeforeShowing()
         positionCommandPanel()
         if commandPanel.parent == nil { window.addChildWindow(commandPanel, ordered: .above) }
@@ -124,12 +132,23 @@ extension MainWindowController {
         }
     }
 
+    /// Where the suggestions go under the toolbar's address box, on screen.
+    private func suggestionsSpan(under box: NSRect) -> (x: CGFloat, width: CGFloat) {
+        let all = window?.frame ?? box
+        let s = ToolbarAddressPanel.span(boxX: Double(box.minX), boxWidth: Double(box.width), windowMinX: Double(all.minX), windowMaxX: Double(all.maxX))
+        return (CGFloat(s.x), CGFloat(s.width))
+    }
+
     func positionCommandPanel() {
         guard let window else { return }
-        if commandBarOverDeveloperBar, let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.addressBarOnScreen?.bar {
-            // Its top on the bar's, the card's width; the rows drop across the page (bug-663 follow-up, ToolbarAddressPanel).
-            let h = CGFloat(ToolbarAddressPanel.height(rows: commandBar.rowPlaces, barHeight: Double(bar.height)))
-            commandPanel.setFrame(NSRect(x: bar.minX, y: bar.maxY - h, width: bar.width, height: h), display: true)
+        if commandBarOverDeveloperBar, let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.addressBarOnScreen {
+            // The field on the address's own box, the rows under it (ToolbarAddressPanel).
+            let h = CGFloat(ToolbarAddressPanel.height(rows: commandBar.rowPlaces, boxHeight: Double(bar.box.height)))
+            let span = suggestionsSpan(under: bar.box)
+            commandBar.developer?.boxX = bar.box.minX - span.x
+            commandBar.developer?.boxWidth = bar.box.width
+            let room = CGFloat(ToolbarAddressPanel.shadowRoom)
+            commandPanel.setFrame(NSRect(x: span.x - room, y: bar.box.maxY - h - room, width: span.width + 2 * room, height: h + room), display: true)
             return
         }
         if let opened = commandBarAnchor {

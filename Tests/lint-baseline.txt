@@ -3,7 +3,6 @@ importer-without-fixture	Services/Import/FirefoxImporter.swift:Firefox	1
 raw-observation-tracking	UI/Overlays.swift	2
 raw-observation-tracking	UI/Sidebar/List/SidebarView.swift	1
 raw-observation-tracking	UI/Sidebar/List/SpacePagerView.swift	1
-raw-observation-tracking	UI/SiteControlCenter.swift	1
 raw-observation-tracking	UI/TabSwitcher/TabSwitcherView.swift	1
 raw-observation-tracking	UI/Theme.swift	1
 raw-observation-tracking	UI/Updates/UpdateBanner.swift	1

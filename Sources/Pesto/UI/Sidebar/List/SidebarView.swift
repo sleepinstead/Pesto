@@ -450,7 +450,7 @@ final class SidebarTopBarView: NSView {
         let toggle = narrowWidth
             ? button("toggleS", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 28, height: 28, iconSize: 13, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
             : button("toggle", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 32, height: 32, iconSize: 13, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
-        toggle.scalesOnPress = true
+        toggle.layer?.cornerRadius = 7
         toggle.tint = Self.toggleInk(dark: colors.isDark)
         var shown = narrow ? [] : [toggle]
         if narrow {
@@ -615,11 +615,10 @@ final class SidebarTopBarView: NSView {
             ? SidebarHeaderLayout.toggleX(width: Double(bounds.width), afterLights: afterLights, developer: devNav)
             : afterLights + (32 - toggle.size.width) / 2 // A narrow sidebar's 28 pt box, on the same centre (bug-2286).
         let size = toggle.size.width
-        // Arc's box stands 1 pt above the lights, its glyph on them (bug-1730, from the reporter's captures in bug-942); the
-        // toggle's glyph drops half a point less, its ink then centred on them (bug-2206).
-        let box = SidebarHeaderLayout.titleRowBox(centre: Double(PestoMetrics.titleRowCenter), height: Double(size))
-        toggle.glyphDrop = CGFloat(SidebarHeaderLayout.toggleGlyphDrop)
-        return NSRect(x: x, y: CGFloat(box.y), width: size, height: size)
+        // On the lights' centre with the highlight of the page's bar: the button that stands there through ⌘S must not
+        // differ from this one (bug-2287). ← → ↻ beside it leave no room for the wider highlight, and no bar has a button then.
+        toggle.hoverFillFrame = navRow ? nil : NSRect(origin: .zero, size: toggle.size).insetBy(dx: (size - SidebarSlideLead.toggleWidth) / 2, dy: (size - 28) / 2)
+        return NSRect(x: x, y: PestoMetrics.titleRowCenter - size / 2, width: size, height: size)
     }
 
     override func layout() {

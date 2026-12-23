@@ -11,12 +11,4 @@ struct DeveloperBarPanelTests {
         #expect(!DeveloperBarPanel.opens(editingURL: true, barIsDeveloper: true, barShown: false), "the toolbar hidden")
         #expect(!DeveloperBarPanel.opens(editingURL: false, barIsDeveloper: true, barShown: true), "⌘T: a new tab's bar")
     }
-
-    /// The field row is the bar's 40, the command bar's rows under it.
-    @Test(.bug(id: "bug-663"))
-    func heightHoldsTheRows() {
-        #expect(DeveloperBarPanel.height(rows: 5) == 276)
-        #expect(DeveloperBarPanel.height(rows: 0) == 40)
-        #expect(DeveloperBarPanel.height(rows: 1) == 40 + 8 + 44 + 8)
-    }
 }

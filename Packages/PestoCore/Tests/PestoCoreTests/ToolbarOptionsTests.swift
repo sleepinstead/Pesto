@@ -14,8 +14,26 @@ struct ToolbarOptionsTests {
 
     @Test func theStandardBarHasDownloadsAndExtensionsBeforeAdd() {
         #expect(bar(O()).right == [.reader(open: false), .downloads, .pinnedExtension("a"), .extensions, .addSplit])
-        // The sidebar's header has the Downloads button while it is shown.
-        #expect(bar(O(), sidebar: true).right == [.reader(open: false), .pinnedExtension("a"), .extensions, .addSplit])
+    }
+
+    /// Opening the sidebar took the Downloads button off the toolbar.
+    @Test(.bug(id: "bug-2288")) func theSidebarTakesNoButtonOffTheBar() throws {
+        var o = O()
+        #expect(bar(o, sidebar: true).right == bar(o, sidebar: false).right)
+        for b in O.Button.allCases { o.set(b, shown: true) }
+        for downloads in O.Downloads.allCases {
+            o.downloads = downloads
+            #expect(bar(o, sidebar: true, downloading: true).right == bar(o, sidebar: false, downloading: true).right)
+        }
+        // A file that hid it with the sidebar open keeps it now.
+        #expect(try JSONDecoder().decode(O.self, from: Data(#"{"downloads":"automatic"}"#.utf8)).downloads == .always)
+    }
+
+    /// A long page title gives way before a button does; a split's narrow pane drops buttons as before.
+    @Test(.bug(id: "bug-2288")) func aLongTitleTakesNoButtonOffThePagesBar() {
+        #expect(ToolbarRoom.needed(address: 700, inSplit: false) == ToolbarRoom.minimumAddress)
+        #expect(ToolbarRoom.needed(address: 60, inSplit: false) == 60)
+        #expect(ToolbarRoom.needed(address: 700, inSplit: true) == 700)
     }
 
     @Test func everyButtonCanBeShownOrHidden() {
@@ -34,15 +52,13 @@ struct ToolbarOptionsTests {
 
     @Test func downloadsFollowTheirSetting() {
         var o = O()
-        #expect(o.showsDownloads(sidebarShown: false, downloading: false))
-        #expect(!o.showsDownloads(sidebarShown: true, downloading: true))
+        #expect(o.showsDownloads(downloading: false))
         o.downloads = .whileDownloading
-        #expect(!o.showsDownloads(sidebarShown: false, downloading: false))
-        #expect(o.showsDownloads(sidebarShown: true, downloading: true))
+        #expect(!o.showsDownloads(downloading: false))
+        #expect(o.showsDownloads(downloading: true))
         o.downloads = .always
-        #expect(bar(o, sidebar: true).right.contains(.downloads))
         o.set(.downloads, shown: false)
-        #expect(!o.showsDownloads(sidebarShown: false, downloading: true))
+        #expect(!o.showsDownloads(downloading: true))
     }
 
     @Test func buttonsMove() {

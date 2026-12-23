@@ -147,7 +147,7 @@ public struct ToolbarComposition: Equatable, Sendable {
                 case .copyLink: if hasPage { right.append(.copyURL) }
                 case .capture: if hasPage { right.append(.capture) }
                 case .reader: if hasPage, let item = reader.item { right.append(item) }
-                case .downloads: if options.showsDownloads(sidebarShown: sidebarVisible, downloading: downloading) { right.append(.downloads) }
+                case .downloads: if options.showsDownloads(downloading: downloading) { right.append(.downloads) }
                 case .pinnedExtensions: if hasPage { right += pinnedExtensions.map(Item.pinnedExtension) }
                 case .extensions: right.append(.extensions)
                 case .add: right.append(.addSplit)

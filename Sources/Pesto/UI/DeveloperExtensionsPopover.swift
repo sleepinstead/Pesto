@@ -57,7 +57,7 @@ private final class DeveloperExtensionsView: NSView {
     private let profileName: String
     private let incognito: Bool
     private let tab: UUID?
-    private let colors: SiteControlCenterColors
+    private let colors: DeveloperExtensionsColors
     private let run: (String) -> Void
     private var rows: [DeveloperExtensionRow] = []
     var onResize: (NSSize) -> Void = { _ in }
@@ -69,7 +69,7 @@ private final class DeveloperExtensionsView: NSView {
         self.profileName = profileName
         self.incognito = incognito
         self.tab = tab
-        colors = SiteControlCenterColors(dark: dark)
+        colors = DeveloperExtensionsColors(dark: dark)
         self.run = run
         super.init(frame: NSRect(x: 0, y: 0, width: L.width, height: L.height(rows: 0)))
         observe()
@@ -156,13 +156,13 @@ private final class DeveloperExtensionRow: NSView {
     let togglePin: () -> Void
     /// It shows an icon, its own or the puzzle piece.
     private(set) var hasIcon = false
-    private let colors: SiteControlCenterColors
+    private let colors: DeveloperExtensionsColors
     private let pinButton = NSButton()
     private var hovered = false { didSet { if hovered != oldValue { needsDisplay = true } } }
 
     override var isFlipped: Bool { true }
 
-    init(entry: ExtensionStore.Entry, icon: NSImage?, pinned: Bool, colors: SiteControlCenterColors,
+    init(entry: ExtensionStore.Entry, icon: NSImage?, pinned: Bool, colors: DeveloperExtensionsColors,
          run: @escaping () -> Void, togglePin: @escaping () -> Void) {
         extensionID = entry.extensionID
         name = entry.name
@@ -238,4 +238,11 @@ private final class DeveloperExtensionRow: NSView {
         guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
         run()
     }
+}
+
+private struct DeveloperExtensionsColors {
+    let dark: Bool
+    var text: NSColor { dark ? NSColor(hex: "#DCDCDC") : NSColor(hex: "#232325") }
+    var secondary: NSColor { dark ? NSColor(hex: "#979798") : NSColor(hex: "#6E6E73") }
+    var tileHover: NSColor { dark ? .white.withAlphaComponent(0.09) : .black.withAlphaComponent(0.08) }
 }

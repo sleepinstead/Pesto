@@ -29,6 +29,8 @@ final class ListPopover: NSPanel {
         /// A view of its own in place of icon and title (a download).
         var view: NSView?
         var viewHeight: CGFloat = 56
+        /// It only says something: no press, and not dimmed for that.
+        var informs = false
 
         static func heading(_ title: String) -> Row { Row(kind: .heading, title: title) }
         static let separator = Row(kind: .separator)
@@ -44,7 +46,7 @@ final class ListPopover: NSPanel {
         }
         var isSelectable: Bool { kind == .item && run != nil }
         /// A command that can't run now: there, dimmed, and passed over.
-        var isDimmed: Bool { kind == .item && run == nil && view == nil }
+        var isDimmed: Bool { kind == .item && run == nil && view == nil && !informs }
     }
 
     /// Dia's lists, or its Add pop-up: a round field without a glass, and an arrow up to the button.
@@ -79,6 +81,8 @@ final class ListPopover: NSPanel {
     private var monitors: [Any] = []
     private var observers: [Any] = []
     private(set) var isClosing = false
+    /// A share list is up over it: presses there, and its windows in front, leave it open.
+    var staysOpen = false
 
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -154,7 +158,7 @@ final class ListPopover: NSPanel {
 
     private func watch() {
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] e in
-            guard let self, e.window !== self else { return e }
+            guard let self, e.window !== self, !self.staysOpen else { return e }
             // A menu of a row's own is a window too.
             if let w = e.window, w.level.rawValue >= NSWindow.Level.popUpMenu.rawValue { return e }
             let onAnchor = self.anchor.map { a in a !== a.window?.contentView && a.window === e.window && a.bounds.contains(a.convert(e.locationInWindow, from: nil)) } == true
@@ -162,8 +166,14 @@ final class ListPopover: NSPanel {
             // The button that opened it only closes it.
             return onAnchor ? nil : e
         } as Any)
+        // Escape closes it wherever the keyboard is: with the floating sidebar's panel key it closed the browser window (bug-1938).
+        monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self, e.keyCode == 53, e.window !== self, !self.staysOpen else { return e }
+            self.dismiss()
+            return nil
+        } as Any)
         observers.append(NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.dismiss() }
+            MainActor.assumeIsolated { if self?.staysOpen == false { self?.dismiss() } }
         })
         // A dialog over the window: the list would stay open behind it.
         observers.append(NotificationCenter.default.addObserver(forName: NSWindow.willBeginSheetNotification, object: parent, queue: .main) { [weak self] _ in

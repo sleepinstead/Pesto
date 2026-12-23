@@ -78,11 +78,6 @@ public enum SidebarHeaderLayout {
     /// glyph 2 pt right (bug-2206, measured at 2x on window captures and on the reporter's pixel-aligned pair at 1x).
     public static let toggleAfterLights: Double = 77
 
-    /// How far the toggle's glyph drops in its raised box (`titleRowBox`): half a point, so its ink centres on the
-    /// lights as Arc's does (Arc's glyph ink y 16.5–30.5 at 2x beside lights centred at 23.75; with the full 1 pt drop
-    /// Pesto's sat at 17.5–31, half a point low, bug-2206).
-    public static let toggleGlyphDrop: Double = 0.5
-
     /// A title-row box's top (in a flipped header) for a box `height` tall on a row whose lights are centred at `centre`.
     public static func titleRowBox(centre: Double, height: Double) -> (y: Double, glyphDrop: Double) {
         (centre - titleRowBoxRaise - height / 2, titleRowBoxRaise)

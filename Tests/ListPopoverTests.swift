@@ -28,6 +28,7 @@ enum ListPopoverTests {
         }
         try menuOfCommands()
         closesUnderADialog()
+        closesOnEscapeAnywhere()
         print("ListPopoverTests: \(checks) checks passed")
     }
 
@@ -127,6 +128,30 @@ enum ListPopoverTests {
         expect(!closed, "the list is open")
         NotificationCenter.default.post(name: NSWindow.willBeginSheetNotification, object: window)
         expect(closed, "a dialog over the window closes the list")
+        window.close()
+    }
+
+    /// The site's panel stayed open when Escape went to another window of Pesto's. While its share list is up it stays.
+    // promise: bug-2291
+    @MainActor
+    private static func closesOnEscapeAnywhere() {
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 500, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        var closed = false
+        let panel = ListPopover(kind: "site controls", anchor: window.contentView!, side: .below, alignedRight: false, search: nil) { _ in diaRows() } onClose: { closed = true }
+        panel.show()
+        func escape() {
+            NSApp.postEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                             context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!, atStart: false)
+            while let e = NSApp.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) { NSApp.sendEvent(e) }
+        }
+        panel.staysOpen = true
+        escape()
+        expect(!closed, "held open")
+        panel.staysOpen = false
+        escape()
+        expect(closed, "Escape in the browser's window closes the list")
         window.close()
     }
 }

@@ -64,7 +64,7 @@ struct ToolbarCompositionTests {
     /// With no extension installed the button is still there, to add one (bug-226).
     @Test(.bug(id: "bug-226"))
     func theSlidersShowWithoutExtensions() {
-        #expect(bar(.normal, sidebar: true).right == [.extensions, .addSplit])
+        #expect(bar(.normal, sidebar: true).right == [.downloads, .extensions, .addSplit])
         #expect(bar(.normal, split: true).right == [.minimizePane, .closePane])
     }
 
@@ -143,7 +143,7 @@ struct ToolbarCompositionTests {
             let nav: [T.Item] = [.back(enabled: false), .forward(enabled: false), .reload(loading: false, enabled: false)]
             #expect(hidden.left == [.toggleSidebar] + nav)
             #expect(shown.left == nav)
-            #expect(hidden.right == [.downloads, .extensions, .addSplit] && shown.right == [.extensions, .addSplit])
+            #expect(hidden.right == [.downloads, .extensions, .addSplit] && shown.right == hidden.right)
         }
     }
 
@@ -175,7 +175,7 @@ struct ToolbarBlockedPopupsTests {
     func blockedPopupsHaveTheButton() {
         let bar = T(kind: .normal, inSplit: false, sidebarVisible: true, focusedPane: true, canGoBack: false, canGoForward: false,
                     isLoading: false, pinnedExtensions: [], blockedPopups: true)
-        #expect(bar.right == [.blockedPopups, .extensions, .addSplit])
+        #expect(bar.right == [.blockedPopups, .downloads, .extensions, .addSplit])
         let plain = T(kind: .normal, inSplit: false, sidebarVisible: true, focusedPane: true, canGoBack: false, canGoForward: false,
                       isLoading: false, pinnedExtensions: [])
         #expect(!plain.right.contains(.blockedPopups))
@@ -199,7 +199,7 @@ struct ToolbarReaderTests {
 
     @Test(.bug(id: "bug-1202"), .bug(id: "bug-1253"))
     func anArticlesButtonFollowsTheSliders() {
-        #expect(bar(reader: .offered).right == [.blockedPopups, .reader(open: false), .pinnedExtension("ublock"), .extensions, .addSplit])
+        #expect(bar(reader: .offered).right == [.blockedPopups, .reader(open: false), .downloads, .pinnedExtension("ublock"), .extensions, .addSplit])
         #expect(bar(reader: .open).right.contains(.reader(open: true)))
         // A split pane has no Split View button: Reader ends the page's buttons, before the split's own.
         #expect(bar(split: true, reader: .offered).right

@@ -22,6 +22,15 @@ final class CommandBarList: NSView {
     private let highlight = CommandBarColorView(corner: CommandBarLayout.rowCorner)
     private var highlighted: NSRect?
 
+    /// The rows are a panel of their own, under the toolbar's address: no line above them, and the panel's corners.
+    var detached = false {
+        didSet {
+            guard detached != oldValue else { return }
+            highlight.layer?.cornerRadius = detached ? CGFloat(ToolbarAddressPanel.rowCorner) : CommandBarLayout.rowCorner
+            needsLayout = true
+        }
+    }
+
     init(controller: CommandBarController, favicons: FaviconCache) {
         self.controller = controller
         self.favicons = favicons
@@ -187,7 +196,7 @@ final class CommandBarList: NSView {
     override func layout() {
         super.layout()
         let px = 1 / (window?.backingScaleFactor ?? 2)
-        line.isHidden = shownRows == 0
+        line.isHidden = shownRows == 0 || detached
         line.frame = NSRect(x: 0, y: 0, width: bounds.width, height: px)
         clip.frame = NSRect(x: 0, y: CommandBarLayout.inset, width: bounds.width, height: CGFloat(shownRows) * Self.pitch)
         layoutRows()

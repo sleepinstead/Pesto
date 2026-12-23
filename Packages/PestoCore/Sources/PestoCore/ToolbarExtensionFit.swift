@@ -40,6 +40,12 @@ public enum ToolbarRoom {
     /// (292 pt: 82), split down the middle.
     public static let minimumAddress: CGFloat = 100
 
+    /// The width the address keeps before a button goes: a split pane's whole address, as in Arc; a page's own bar only
+    /// `minimumAddress`, so a long title, or the sidebar opening, cuts the address short and leaves the buttons.
+    public static func needed(address: CGFloat, inSplit: Bool) -> CGFloat {
+        inSplit ? address : min(address, minimumAddress)
+    }
+
     /// `room`: the address's space with every button shown; each hidden button adds its width.
     /// `reload` / `settings`: those buttons' widths, nil when the bar has none.
     public static func plan(pins: [CGFloat], reload: CGFloat?, settings: CGFloat?, needed: CGFloat,

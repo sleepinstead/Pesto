@@ -17,12 +17,16 @@ struct ToolbarAddressSuggestionsTests {
         #expect(!ToolbarAddressPanel.opens(editingURL: true, barShown: false, developer: false, enabled: true), "no toolbar on screen")
     }
 
-    /// The panel's field row is the bar's own height, so the address doesn't move as it becomes editable: 32 pt for the
-    /// toolbar, 40 for the developer bar, then the rows as the developer panel hangs them.
-    @Test func theFieldRowIsTheBarsHeight() {
-        #expect(ToolbarAddressPanel.height(rows: 0, barHeight: 32) == 32)
-        #expect(ToolbarAddressPanel.height(rows: 5, barHeight: 40) == DeveloperBarPanel.height(rows: 5), "the developer panel's, 303.5 pt")
-        #expect(ToolbarAddressPanel.height(rows: 5, barHeight: 32) == DeveloperBarPanel.height(rows: 5) - 8)
+    /// The address is edited in its own box, and the suggestions hang under it: as wide as the box, a gap below it. They were
+    /// one panel across the whole page, over the toolbar.
+    @Test(.bug(id: "bug-2290")) func theSuggestionsHangUnderTheAddressBox() {
+        #expect(ToolbarAddressPanel.height(rows: 0, boxHeight: 30) == 30)
+        #expect(ToolbarAddressPanel.height(rows: 1, boxHeight: 30) == 30 + 6 + 8 + 44 + 8)
+        #expect(ToolbarAddressPanel.span(boxX: 200, boxWidth: 700, windowMinX: 0, windowMaxX: 1400) == (200, 700))
+        // A split pane's short address: wide enough to read, inside the window.
+        #expect(ToolbarAddressPanel.span(boxX: 200, boxWidth: 120, windowMinX: 0, windowMaxX: 1400) == (200, 320))
+        #expect(ToolbarAddressPanel.span(boxX: 1200, boxWidth: 120, windowMinX: 0, windowMaxX: 1400) == (1400 - 8 - 320, 320))
+        #expect(ToolbarAddressPanel.span(boxX: 100, boxWidth: 120, windowMinX: 0, windowMaxX: 300) == (8, 284))
     }
 
     /// On, a click on the toolbar's address goes to the panel, also where "Edit the address in place" is on (the panel edits

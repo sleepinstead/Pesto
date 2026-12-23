@@ -99,7 +99,7 @@ final class SplitStripView: NSView {
         extensions.isHidden = !m.options.shows(.extensions)
         downloads.configure(symbol: nil, image: DownloadsGlyph.image(side: 16 + change, progress: m.downloads), help: DownloadsGlyph.help, enabled: true,
                             width: 32, iconSize: 16 + change, tint: tint, hover: hover)
-        downloads.isHidden = !m.options.showsDownloads(sidebarShown: m.sidebarVisible, downloading: m.downloads != nil)
+        downloads.isHidden = !m.options.showsDownloads(downloading: m.downloads != nil)
         lights.dark = m.dark
         needsLayout = true
     }

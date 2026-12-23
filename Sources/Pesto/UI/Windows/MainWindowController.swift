@@ -317,7 +317,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         browsers.siteControlsAnchor = { [weak self] id in self?.siteControlsAnchor(for: id) }
         browsers.holdSiteControls = { [weak self] on in (self?.shell.sidebarHost as? SidebarView)?.holdURLFieldAccessories(on) }
-        siteControlCenter.onShown = { [weak self] on in (self?.shell.sidebarHost as? SidebarView)?.holdURLFieldAccessoriesForSiteControls(on) }
+        weak var bar: PaneToolbarView?
+        siteControlCenter.onShown = { [weak self] on in
+            (self?.shell.sidebarHost as? SidebarView)?.holdURLFieldAccessoriesForSiteControls(on)
+            // The same bar is let go of, whichever pane is in front by then.
+            bar?.holdAddressForSiteControls(false)
+            bar = on ? self?.shell.focusedCard?.toolbarHost as? PaneToolbarView : nil
+            bar?.holdAddressForSiteControls(true)
+        }
         shell.dropTarget = splitDrop
         shell.registerForSplitDrops()
         shell.makeToolbar = { [weak self] id in
@@ -471,6 +478,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             guard let self, let find = findPanel, overlay.findVisible else { return [] }
             return [find]
         }
+        shell.holdsFloatingToolbar = { [weak self] in self.map { $0.commandBar.isOpen && $0.commandBarOverDeveloperBar } ?? false }
         shell.onAnimatePaneFrames = { [weak self] frames, d, timing in self?.animatePageWindows(to: frames, duration: d, timing: timing) }
         // A Peek keeps to the page area while the sidebar slides in or out under it (bug-402).
         shell.onSidebarSlideFrame = { [weak self] in self?.peeks.filter { !$0.isParked }.forEach { $0.repositionPeek() } }
@@ -854,6 +862,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.toggleDownloadsPanel = { [weak self] in self?.toggleDownloadsPanel() }
         sidebarActions.toggleAddPanel = { [weak self] in self?.toggleAddPanel(from: $0) }
         sidebarActions.showExtensionsMenu = { [weak self] in self?.showToolbarExtensionsMenu() }
+        sidebarActions.showSiteSettings = { [weak self] pane, anchor in
+            if let pane { self?.focusPaneNow(pane) }
+            self?.showToolbarExtensionsMenu(from: anchor, inToolbar: true)
+        }
         sidebarActions.showBlockedPopups = { [weak self] id, anchor in self?.showBlockedPopups(id, from: anchor) }
         // A press on the sidebar's empty space closes the Site Control Center itself (bug-1514): reported as staying open
         // on macOS 27, where only a click on the page closed it; AppKit's transient close did it on 26.

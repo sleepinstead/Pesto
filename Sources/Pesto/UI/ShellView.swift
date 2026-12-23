@@ -1247,6 +1247,9 @@ final class ShellView: NSView {
     /// the pointer on one keeps the bar, and being under the bar doesn't hold it there.
     var toolbarFollowers: () -> [NSWindow] = { [] }
 
+    /// The address is being edited in the floating bar: it stays out, wherever the pointer goes.
+    var holdsFloatingToolbar: () -> Bool = { false }
+
     private func reveal(_ card: PaneCardView, _ shown: Bool, animated: Bool) {
         guard card.toolbarRevealed != shown else { return }
         card.toolbarQuickSlide = revealToolbarAtOnce
@@ -1272,6 +1275,7 @@ final class ShellView: NSView {
     private func toolbarActivationChanged() {
         // Another app in front: the bar goes with the pointer's attention, as the floating sidebar does.
         if !NSApp.isActive {
+            if holdsFloatingToolbar() { return toolbarWindowChanged() }
             toolbarTracker.reset()
             if let card = floatingCard { reveal(card, false, animated: true) }
         } else {
@@ -1386,7 +1390,7 @@ final class ShellView: NSView {
             where_ = .away
         }
         // A button held down (a drag begun on the bar) or something hanging under the bar keeps it.
-        let held = toolbarTracker.shown && (NSEvent.pressedMouseButtons != 0 || somethingHangsFromToolbar(card))
+        let held = toolbarTracker.shown && (NSEvent.pressedMouseButtons != 0 || holdsFloatingToolbar() || somethingHangsFromToolbar(card))
         toolbarTracker.sample(where_, held: held, at: toolbarNow())
         reveal(card, toolbarTracker.shown, animated: true)
         syncToolbarPolling()
@@ -2019,9 +2023,11 @@ final class ShellView: NSView {
     func stepSidebarReveal() {
         guard let r = sidebarReveal else { return }
         let left = sidebarSide == .left, page = contentContainer.frame
-        sidebarHost.setFrameOrigin(NSPoint(x: SidebarMotion.sidebarX(docked: r.dockedSidebar.minX, edge: left ? page.minX : page.maxX,
-                                                                     dockedEdge: left ? r.dockedContent.minX : r.dockedContent.maxX),
-                                           y: r.dockedSidebar.minY))
+        let x = SidebarMotion.sidebarX(docked: r.dockedSidebar.minX, edge: left ? page.minX : page.maxX,
+                                       dockedEdge: left ? r.dockedContent.minX : r.dockedContent.maxX)
+        // On whole pixels: what is drawn again on the way, as a clicked button is, stayed blurred once docked (bug-2287).
+        let pixels = window?.backingScaleFactor ?? 2
+        sidebarHost.setFrameOrigin(NSPoint(x: (x * pixels).rounded() / pixels, y: r.dockedSidebar.minY))
         if left, panesShowBars {
             (sidebarHost as? SidebarView)?.topBar.clearButtons(moved: sidebarHost.frame.minX - r.dockedSidebar.minX)
         }

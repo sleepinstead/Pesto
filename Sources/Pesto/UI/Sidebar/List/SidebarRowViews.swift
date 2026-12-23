@@ -76,6 +76,26 @@ enum SidebarSymbols {
     static let ignoreCacheReload = "pesto.arrow.clockwise.ignoringCache"
     /// Arc's squircle site controls glyph (PestoCore SiteControlsGlyph, bug-1742), `size` points square.
     static let siteControls = "pesto.siteControls"
+    /// Dia's Site Settings: two lines, a ring on each.
+    static let sliders = "pesto.sliders"
+    private static func slidersImage(size: CGFloat, weight: NSFont.Weight) -> NSImage {
+        let line: CGFloat = weight.rawValue > NSFont.Weight.regular.rawValue ? 1.5 : 1.2, ring: CGFloat = size * 0.15, half = size * 0.2
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { r in
+            NSColor.black.setStroke()
+            for (y, x) in [(r.midY - half, size * 0.68), (r.midY + half, size * 0.32)] {
+                let p = NSBezierPath()
+                p.lineWidth = line
+                p.lineCapStyle = .round
+                p.move(to: NSPoint(x: line / 2, y: y)); p.line(to: NSPoint(x: x - ring, y: y))
+                p.move(to: NSPoint(x: x + ring, y: y)); p.line(to: NSPoint(x: size - line / 2, y: y))
+                p.appendOval(in: NSRect(x: x - ring, y: y - ring, width: 2 * ring, height: 2 * ring))
+                p.stroke()
+            }
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
     private static func siteControlsImage(size: CGFloat, boosted: Bool = false) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { _ in
             guard let cg = NSGraphicsContext.current?.cgContext else { return false }
@@ -95,6 +115,7 @@ enum SidebarSymbols {
 
     static func image(_ name: String, size: CGFloat, weight: NSFont.Weight = .regular) -> NSImage? {
         if name == ignoreCacheReload { return ignoreCacheReloadImage(size: size, weight: weight) }
+        if name == sliders { return slidersImage(size: size, weight: weight) }
         if name == siteControls { return siteControlsImage(size: size) }
         return NSImage(systemSymbolName: name, accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: size, weight: weight))

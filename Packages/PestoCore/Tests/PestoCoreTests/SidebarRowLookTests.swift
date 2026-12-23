@@ -24,7 +24,6 @@ struct SidebarRowLookTests {
     func theToggleSitsWhereArcsDoes() {
         // A 32 pt box with an 18 pt glyph: the glyph at 84–102, Arc's, centre 93.
         #expect(SidebarHeaderLayout.toggleAfterLights + (32 - 18) / 2 == 84)
-        #expect(SidebarHeaderLayout.toggleGlyphDrop == 0.5)
         #expect(SidebarHeaderLayout.toggleX(width: 328, afterLights: SidebarHeaderLayout.toggleAfterLights) == 77)
     }
 

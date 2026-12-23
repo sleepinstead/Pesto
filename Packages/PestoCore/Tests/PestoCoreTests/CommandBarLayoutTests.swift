@@ -28,8 +28,7 @@ import Testing
         for rows in 0...5 {
             let list = CommandBarLayout.height(rows: rows) - CommandBarLayout.field
             #expect(SidebarAddressPanel.height(rows: rows) - SidebarAddressPanel.inputHeight == Double(list))
-            #expect(DeveloperBarPanel.height(rows: rows) - DeveloperBarPanel.inputHeight == Double(list))
-            #expect(ToolbarAddressPanel.height(rows: rows, barHeight: 32) - 32 == Double(list))
+            #expect(ToolbarAddressPanel.height(rows: rows, boxHeight: 30) == 30 + (rows > 0 ? ToolbarAddressPanel.gap + Double(list) : 0))
         }
     }
 

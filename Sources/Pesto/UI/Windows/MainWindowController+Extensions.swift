@@ -317,7 +317,8 @@ extension MainWindowController {
 
     func showToolbarExtensionsMenu(from anchor: NSRect? = nil, inToolbar: Bool = false) {
         // Decided now, while the click is the current event: the page is asked a question below.
-        if siteControlCenter.closesInstead() { return }
+        if siteControlCenter.closesInstead(on: selectedTabID) { return }
+        listPopover?.dismiss()
         // A split pane's bar has the sliders even with the toolbar hidden: hang under that bar then.
         let pressed = anchor.map { inToolbar ? $0 : nil } ?? Self.buttonFrameUnderPointer { $0 is ToolbarGlyphButton }
         guard let window, let content = window.contentView,
@@ -326,8 +327,9 @@ extension MainWindowController {
         let midX = SiteControlsPopupAnchor.buttonMidX(given: anchor ?? pressed, underPointer: Self.buttonFrameUnderPointer { $0 is SidebarGlyphButton },
                                                       sliders: (shell.sidebarHost as? SidebarView)?.siteControlsButtonFrameOnScreen,
                                                       pointerX: NSEvent.mouseLocation.x)
-        // Arc's popover overlaps the bar by 4 pt (popover top 71 under a bar ending at 75).
-        let onScreen = NSRect(x: midX - 16, y: y + 4, width: 32, height: 28)
+        // The panel's top is on the bar's lower edge, as the address's suggestions are; under the sidebar's address, a gap below it.
+        let inBar = pressed != nil && shell.panesShowBars
+        let onScreen = NSRect(x: midX - 16, y: y + (inBar ? 6 : 0), width: 32, height: 28)
         let rect = content.convert(window.convertFromScreen(onScreen), from: nil)
         // A Peek in the sidebar's address field (bug-1891): the sliders there are the Peek page's, as Arc's are, and so is
         // everything the popover does. A split pane's own bar stays its pane's.
@@ -375,14 +377,15 @@ extension MainWindowController {
             } else { self.openTab(page) }
         }
         siteControlCenterSpaceID = focusedSpaceID
-            // The space's colour for a light popover's circles and pinned badge (bug-1215).
-            let theme = self.store.space(self.focusedSpaceID)?.theme.resolved(systemDark: SystemAppearance.shared.isDark)
-            self.siteControlCenter.show(relativeTo: rect, of: content, url: url, secure: secure, dark: SystemAppearance.shared.isDark,
-                                        themeColor: theme.flatMap { $0.accent ?? $0.colors.first },
-                                        profile: self.profileDirectoryName, incognito: self.pageIsIncognito, tab: peek == nil ? self.selectedTabID : nil,
-                                        toggleChecked: true, store: self.store, actions: actions)
+        let tab = selectedTabID, isPeek = peek != nil
+        siteControlCenter.show(relativeTo: rect, of: content, url: url, secure: secure, profile: profileDirectoryName, incognito: pageIsIncognito,
+                               tab: peek == nil ? selectedTabID : nil, openedOn: tab, stays: { [weak self, weak peek] in
+            guard let self else { return false }
+            // A Peek's page has no tab of its own to follow: the panel goes with the tab under it.
+            let now = self.selectedTabID
+            return SitePanel.stays(openedOn: (tab, url), now: (now, isPeek ? peek?.currentURL ?? "" : now.flatMap { self.store.item($0)?.tab?.url } ?? ""))
+        }, store: store, actions: actions)
     }
-
 
     func openTab(_ url: String) {
         store.createTab(url: url, select: true, window: windowID)

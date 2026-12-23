@@ -26,6 +26,8 @@ extension MainWindowController {
     }
 
     private func open(_ panel: ListPopover, reloadsOn changes: @escaping () -> Void = {}) {
+        // The site's panel, open when a shortcut brings this one, would lie over it.
+        siteControlCenter.close()
         listPopover = panel
         panel.show()
         // Tabs that close and downloads that move on show in the open list.
