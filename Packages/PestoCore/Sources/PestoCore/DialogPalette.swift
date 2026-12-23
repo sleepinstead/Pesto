@@ -44,6 +44,11 @@ public struct DialogPalette: Equatable, Sendable {
     /// How dark the browser window goes under Settings.
     public var dimOpacity: Double
 
+    /// The command bar's tint, thinner than `glass`: as large as it is over the page, the dialogs' looked solid.
+    public var barGlass: ButtonColors.Fill { .init(glass.color, isDark ? 0.50 : 0.60) }
+    /// The command bar's words that come second, as `ink` at this opacity: readable on a white page and a black one.
+    public var barQuietOpacity: Double { isDark ? 0.60 : 0.56 }
+
     public static let dark = DialogPalette(dark: true)
     public static let light = DialogPalette(dark: false)
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Dia's search panel (⇧⌘A, the magnifying glass under the sidebar's lists): open tabs, tabs closed lately and, once
+/// Dia's search panel (⇧⌘A, the magnifying glass at the top of the sidebar): open tabs, tabs closed lately and, once
 /// something is typed, visited pages, with links to the longer lists under them. What it lists, in which order.
 public enum SearchPanelList {
     public struct Entry: Equatable, Sendable {
@@ -143,6 +143,18 @@ public enum ListSelection {
 /// the screen's edge.
 public enum PopoverPlacement {
     public enum Side: Equatable, Sendable { case above, below }
+
+    /// Which way a panel opens from a button at `anchor` in `window` (y up): towards the window's middle.
+    public static func opens(from anchor: CGRect, in window: CGRect) -> (side: Side, alignedRight: Bool) {
+        (anchor.midY < window.midY ? .above : .below, anchor.midX > window.midX)
+    }
+
+    /// Where a panel hangs from while its button isn't on screen: the page's top corner on the button's side,
+    /// `clear` of the toolbar and the window's lights.
+    public static func corner(in b: CGRect, right: Bool, clear: CGFloat, flipped: Bool) -> CGRect {
+        let inset: CGFloat = 12
+        return CGRect(x: right ? b.maxX - inset : b.minX + inset, y: flipped ? b.minY + clear : b.maxY - clear, width: 0, height: 0)
+    }
 
     public static func frame(size: CGSize, anchor: CGRect, side: Side, alignedRight: Bool, gap: CGFloat = 6, screen: CGRect, margin: CGFloat = 8) -> CGRect {
         let room = side == .above ? screen.maxY - margin - (anchor.maxY + gap) : anchor.minY - gap - (screen.minY + margin)

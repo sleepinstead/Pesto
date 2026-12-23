@@ -36,9 +36,6 @@ struct ToolbarOptionsTests {
         var o = O()
         #expect(o.showsDownloads(sidebarShown: false, downloading: false))
         #expect(!o.showsDownloads(sidebarShown: true, downloading: true))
-        // With none in the sidebar's header, the toolbar keeps one.
-        o.sidebarDownloads = false
-        #expect(o.showsDownloads(sidebarShown: true, downloading: false))
         o.downloads = .whileDownloading
         #expect(!o.showsDownloads(sidebarShown: false, downloading: false))
         #expect(o.showsDownloads(sidebarShown: true, downloading: true))
@@ -86,15 +83,15 @@ struct ToolbarOptionsTests {
         #expect(O.IconSize.allCases.map(\.change) == [-1.5, 0, 1.5])
     }
 
-    /// Dia's: at the sidebar header's right end, before ← → ↻ when the toolbar is hidden, and not over the sidebar button.
-    @Test func theHeadersDownloadsButton() {
-        let x = { (w: Double, nav: Bool) in SidebarHeaderLayout.downloadsX(width: w, afterLights: 83, navigation: nav) }
+    /// At the sidebar header's right end, before ← → ↻ when the toolbar is hidden, and not over the sidebar button.
+    @Test func theHeadersSearchButton() {
+        let x = { (w: Double, nav: Bool) in SidebarHeaderLayout.searchX(width: w, afterLights: 83, navigation: nav) }
         #expect(x(270, false) == 230)
         #expect(x(200, false) == 160)
         #expect(x(140, false) == nil)
         #expect(x(270, true) == 130.0)
         #expect(x(240, true) == nil)
         #expect(x(200, true) == nil)
-        #expect(SidebarHeaderLayout.downloadsX(width: 300, afterLights: 83, navigation: false, developer: true) == 159.0)
+        #expect(SidebarHeaderLayout.searchX(width: 300, afterLights: 83, navigation: false, developer: true) == 159.0)
     }
 }

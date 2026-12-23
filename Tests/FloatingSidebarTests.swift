@@ -59,6 +59,7 @@ enum FloatingSidebarTests {
             lightsStandInOnTheRight()
             lightsSlideWithTheSidebar(.left)
             lightsSlideWithTheSidebar(.right)
+            lightsOnThePagesBarStay()
             print("Floating sidebar in the window: \(checks) checks passed")
             return
         }
@@ -1165,6 +1166,7 @@ enum FloatingSidebarTests {
     /// A browser window whose lights the in-window sidebar moves into its row (PestoWindow's floatingLightsShift).
     private final class LightsWindow: NSWindow, FloatingLightsWindow {
         var floatingLightsShift: CGSize?
+        var lightsStandOnBar = false
     }
 
     /// With PESTO_FLAGS=sidebar=window (bug-1927) the sidebar's panels are never ordered in: each one's content is a view above
@@ -1308,6 +1310,45 @@ enum FloatingSidebarTests {
         drainAnimations()
         expect(window.floatingLightsShift == nil && lights.allSatisfy { $0.animation(forKey: "slide") == nil },
                "once it is in they are the window's again, and still")
+        window.close()
+    }
+
+    /// With the page's bar shown the lights are on it while the sidebar is hidden. Its sidebar coming out took them off the bar
+    /// and in again from the window's edge, and going in it took them out and put them back: a flash each way.
+    // promise: bug-2269
+    @MainActor
+    private static func lightsOnThePagesBarStay() {
+        let window = LightsWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1400, height: 880),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.lightsStandOnBar = true
+        let shell = ShellView(frame: NSRect(origin: .zero, size: window.frame.size))
+        shell.wantsLayer = true
+        window.contentView = shell
+        let sidebar = FloatingSidebarController(shell: shell, window: window, palette: { SpacePalette() }, makeBackground: { NSView() })
+        sidebar.pressedMouseButtons = { 0 }
+        sidebar.sidebarHidden = { true }
+        let rest = FloatingSidebarGeometry.rest(pageMargin: shell.pageMargin, fillsWindow: shell.fillsWindow)
+        /// The furthest any light is drawn from its place on the bar as a slide starts.
+        func furthest() -> CGFloat {
+            [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0)?.layer }.map { l in
+                guard let a = l.animation(forKey: "slide") as? CABasicAnimation else { return 0 }
+                guard let from = (a.fromValue as? NSValue)?.pointValue, a.isAdditive else { return .infinity }
+                return max(abs(from.x), abs(from.y))
+            }.max() ?? .infinity
+        }
+        sidebar.show()
+        expect(window.floatingLightsShift == CGSize(width: rest, height: rest) && furthest() <= rest,
+               "the lights on the page's bar only move into the sidebar's row (\(furthest()))")
+        drainAnimations()
+        sidebar.hide(animated: true)
+        expect((window.floatingLightsShift ?? .zero) == .zero && furthest() <= rest, "and back onto the bar, never out of the window (\(furthest()))")
+        sidebar.show()
+        expect(window.floatingLightsShift == CGSize(width: rest, height: rest) && furthest() <= rest, "out again from halfway too")
+        drainAnimations()
+        sidebar.hide(animated: true)
+        drainAnimations()
+        expect(window.floatingLightsShift == nil, "once it is in they are the window's again")
         window.close()
     }
 

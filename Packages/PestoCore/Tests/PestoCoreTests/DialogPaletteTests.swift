@@ -62,4 +62,15 @@ struct DialogPaletteTests {
         let off = DialogPalette.dark.offButton
         #expect(off.rest == off.hover && off.rest == off.press)
     }
+
+    /// The command bar shows more of the page than a dialog, and its addresses still read over a white page or a black one
+    /// (the grounds measured on screen, 23 Dec 2026).
+    @Test(arguments: [DialogPalette.dark, .light])
+    func theCommandBarLetsThePageThroughAndReads(p: DialogPalette) {
+        #expect(p.barGlass.opacity < p.glass.opacity)
+        for ground in [p.card, RGB(hex: p.isDark ? 0x424244 : 0xDDDDDD)] {
+            let words = ButtonColors.Fill(p.ink, p.barQuietOpacity).over(ground)
+            #expect(contrast(words, ground) >= 4.5, "\(hex(words)) on \(hex(ground))")
+        }
+    }
 }

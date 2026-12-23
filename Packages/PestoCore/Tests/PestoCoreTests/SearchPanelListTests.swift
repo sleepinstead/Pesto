@@ -67,6 +67,31 @@ struct SearchPanelListTests {
         #expect(ListSelection.moved(from: nil, by: 1, count: 0) { _ in true } == nil)
     }
 
+    /// Search at the sidebar's top opens down, Downloads at its bottom up, both over the page.
+    @Test func aPanelOpensTowardsTheMiddle() {
+        let window = CGRect(x: 100, y: 50, width: 1000, height: 800)
+        func opens(_ x: CGFloat, _ y: CGFloat) -> (PopoverPlacement.Side, Bool) {
+            let o = PopoverPlacement.opens(from: CGRect(x: x, y: y, width: 32, height: 32), in: window)
+            return (o.side, o.alignedRight)
+        }
+        #expect(opens(330, 800) == (.below, false))
+        #expect(opens(330, 60) == (.above, false))
+        #expect(opens(1060, 800) == (.below, true))
+        #expect(opens(1060, 60) == (.above, true))
+    }
+
+    /// With no button on screen the list comes out where it would be, and opens down over the page.
+    @Test func aPanelWithNoButtonHasItsCorner() {
+        let b = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        #expect(PopoverPlacement.corner(in: b, right: false, clear: 50, flipped: false).origin == CGPoint(x: 12, y: 750))
+        #expect(PopoverPlacement.corner(in: b, right: false, clear: 50, flipped: true).origin == CGPoint(x: 12, y: 50))
+        #expect(PopoverPlacement.corner(in: b, right: true, clear: 50, flipped: false).origin == CGPoint(x: 988, y: 750), "under the toolbar, whose buttons it covered")
+        for right in [true, false] {
+            let o = PopoverPlacement.opens(from: PopoverPlacement.corner(in: b, right: right, clear: 50, flipped: false), in: b)
+            #expect(o.side == .below && o.alignedRight == right)
+        }
+    }
+
     @Test func thePanelStandsByItsButtonAndInsideTheScreen() {
         let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
         let size = CGSize(width: 333, height: 400)

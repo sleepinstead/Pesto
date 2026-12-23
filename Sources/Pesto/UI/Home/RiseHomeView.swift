@@ -1148,7 +1148,6 @@ extension RiseHomeView {
         defaultBar.show(extras.defaultBar)
         defaultBar.isHidden = extras.defaultBar == .none
         if let t = extras.tip { tipLabel.show(keys: t.keys, text: t.text) }
-        // The bar takes the foot while it asks; the tip comes back after.
         tipLabel.isHidden = extras.tip == nil || !defaultBar.isHidden
         restyleExtras()
         for v in extraViews where shows(v) && v.layer?.opacity == 0 && v.layer?.animationKeys()?.isEmpty != false { v.layer?.opacity = 1 }
@@ -1178,18 +1177,20 @@ extension RiseHomeView {
         if greetingLabel.frame.minY < 8 { greetingLabel.frame.size.height = 0; spaceLabel.frame.size.height = 0 }
         // The foot, clear of the corner's button on both sides: the tip, or the bar as wide as it wants.
         let inset: CGFloat = 18 + 32 + 10
-        // The tip's caps on the corner button's middle line.
-        let tipH: CGFloat = tipLabel.isHidden ? 0 : 24
-        let tipW = min(tipLabel.fittingWidth, max(0, w - inset * 2))
-        tipLabel.frame = NSRect(x: floor((w - tipW) / 2), y: h - 18 - 16 - tipH / 2, width: tipW, height: tipH)
         // An incognito window keeps no notes.
         let note = extras.isPrivate ? nil : RiseLayout.noteTile(cardWidth: w, cardHeight: h, sites: sitesAt.count)
         noteTile.isHidden = note == nil
         if let note { noteTile.frame = note }
-        let foot = RiseLayout.footBar(cardWidth: w, cardHeight: h, wants: defaultBar.fittingWidth, least: defaultBar.leastWidth,
+        let foot = RiseLayout.footBar(cardWidth: w, cardHeight: h, wants: defaultBar.fittingWidth, least: defaultBar.fittingWidth,
                                       above: note?.maxY ?? sitesAt.map(\.maxY).max() ?? f.maxY)
         defaultBar.isHidden = extras.defaultBar == .none || foot == nil
         if let foot { defaultBar.frame = foot }
+        // The bar takes the foot while it asks and fits; the tip has it otherwise.
+        tipLabel.isHidden = extras.tip == nil || !defaultBar.isHidden
+        // The tip's caps on the corner button's middle line.
+        let tipH: CGFloat = tipLabel.isHidden ? 0 : 24
+        let tipW = min(tipLabel.fittingWidth, max(0, w - inset * 2))
+        tipLabel.frame = NSRect(x: floor((w - tipW) / 2), y: h - 18 - 16 - tipH / 2, width: tipW, height: tipH)
         themeButton.frame = NSRect(x: w - 18 - 32, y: h - 18 - 32, width: 32, height: 32)
     }
 

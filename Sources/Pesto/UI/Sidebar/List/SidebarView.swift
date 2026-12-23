@@ -224,6 +224,10 @@ final class SidebarView: NSView {
         let b = bounds
         let th = topBar.preferredHeight
         topBar.frame = NSRect(x: 0, y: 0, width: b.width, height: th)
+        let fits = topBar.searchX(width: b.width) != nil
+        if fits, topBar.search.superview !== topBar { topBar.addSubview(topBar.search) }
+        dock.search = fits ? nil : topBar.search
+        topBar.search.active = fits ? ui.appActive : nil
         // Arc's list viewport ends 50 pt above the window bottom; the dock sits centred in that band.
         let dockH: CGFloat = 36
         dock.frame = NSRect(x: PestoMetrics.rowInset, y: b.height - 6 - dockH, width: b.width - 2 * PestoMetrics.rowInset, height: dockH)
@@ -271,19 +275,18 @@ final class SidebarTopBarView: NSView {
     private var morePanel: ListPopover?
     private var devNav = false
     private var fullscreen = false
-    private lazy var downloads: SidebarGlyphButton = {
-        let b = SidebarGlyphButton(symbol: "arrow.down.circle", size: 32, height: 32, iconSize: 14, help: DownloadsGlyph.help, colors: colors) { [actions] in
-            actions.toggleDownloadsPanel()
+    /// Opens the search panel (MainWindowController+Panels). SidebarView puts it in this row, or in the dock where it doesn't fit.
+    private(set) lazy var search: SidebarGlyphButton = {
+        let b = SidebarGlyphButton(symbol: "magnifyingglass", size: 32, height: 32, iconSize: 13.5, help: "Search Tabs and History (⇧⌘A)", colors: colors) { [actions] in
+            actions.performAction("searchTabs")
         }
         b.hoverFade = .button
         b.scalesOnPress = true
         roundSidebarButton(b.layer)
-        b.exposeAsButton("Downloads")
-        ui.downloadsAnchors.add(b)
-        addSubview(b)
+        b.exposeAsButton("Search Tabs and History")
+        ui.searchAnchors.add(b)
         return b
     }()
-    private var showsDownloads = false
     private let lights = FullScreenLights()
     private var buttons: [String: SidebarGlyphButton] = [:]
     private var rowButtons: [SidebarGlyphButton] = []
@@ -408,7 +411,7 @@ final class SidebarTopBarView: NSView {
     private var narrowMoreWeight: NSFont.Weight { ToolbarComposition.narrowMoreGlyphWeight.nsWeight }
 
     private func apply() {
-        let wasCompact = compact
+        let wasCompact = compact, hadNav = (navRow, devNav)
         let wasHeight = preferredHeight
         compact = !store.settings.showToolbar
         colors = SidebarColors(ui.shownPalette(of: store.focusedSpace(window: ui.windowID)))
@@ -475,14 +478,8 @@ final class SidebarTopBarView: NSView {
             buttons[k] = nil
         }
         rowButtons = shown
-        let options = store.settings.toolbar
-        showsDownloads = options.sidebarDownloads && options.shows(.downloads)
-        if showsDownloads {
-            let incognito = store.isIncognito(space: store.focusedSpaceID(window: ui.windowID))
-            let image = DownloadsGlyph.image(side: 16, progress: DownloadHistory.shared.progress(incognito: incognito))
-            if downloads.shownImage !== image { downloads.setGlyph(image, help: DownloadsGlyph.help) }
-            (downloads.colors, downloads.active) = (colors, active)
-        }
+        // In the dock it has its neighbours' tone.
+        (search.colors, search.active) = (colors, search.superview === self ? active : nil)
         lights.dark = colors.isDark
         lights.isHidden = !fullscreen
         // The regular header's 32 pt buttons stand 2 pt apart, as in Arc; clicks reach across half of each gap (bug-818).
@@ -566,10 +563,15 @@ final class SidebarTopBarView: NSView {
             }
         }
         needsLayout = true
-        if wasCompact != compact || wasHeight != preferredHeight { superview?.superview?.needsLayout = true }
+        if wasCompact != compact || wasHeight != preferredHeight || hadNav != (navRow, devNav) { superview?.superview?.needsLayout = true }
     }
 
     var sidebarToggleButton: SidebarGlyphButton? { toggleShown ? rowButtons.first : nil }
+
+    /// Where Search stands in a row this wide, nil where it doesn't fit.
+    func searchX(width: CGFloat) -> CGFloat? {
+        SidebarHeaderLayout.searchX(width: Double(width), afterLights: Double(Self.afterLights), navigation: navRow, developer: devNav).map { CGFloat($0) }
+    }
 
     /// In full screen too, where `lights` stand in for the window's.
     private static let afterLights = CGFloat(PaneBar.toggleCentre) - 16
@@ -589,7 +591,7 @@ final class SidebarTopBarView: NSView {
         return b
     }
 
-    /// Dia draws it a step quieter than Downloads at the row’s other end.
+    /// Dia draws it a step quieter than the button at the row’s other end.
     private static func toggleInk(dark: Bool) -> NSColor { NSColor(white: dark ? 1 : 0, alpha: 0.4) }
 
     func sidebarToggleFrame(_ toggle: SidebarGlyphButton) -> NSRect {
@@ -619,11 +621,8 @@ final class SidebarTopBarView: NSView {
         let nav = toggleShown ? Array(rowButtons.dropFirst()) : rowButtons
         if let t = sidebarToggleButton, t.superview === self { t.frame = sidebarToggleFrame(t) }
         lights.setFrameOrigin(NSPoint(x: TrafficLightLayout.leading + 1, y: PestoMetrics.titleRowCenter - lights.frame.height / 2))
-        if showsDownloads, let x = SidebarHeaderLayout.downloadsX(width: Double(w), afterLights: Double(Self.afterLights), navigation: navRow, developer: devNav) {
-            downloads.isHidden = false
-            downloads.frame = NSRect(x: CGFloat(x), y: PestoMetrics.titleRowCenter - 16, width: 32, height: 32)
-        } else if showsDownloads || downloads.superview != nil {
-            downloads.isHidden = true
+        if let x = searchX(width: w), search.superview === self {
+            search.frame = NSRect(x: x, y: PestoMetrics.titleRowCenter - 16, width: 32, height: 32)
         }
         // A narrow sidebar, docked or floating, sets ← → ••• 4 pt from the edge (bug-1400, bug-1472).
         if narrow {
@@ -1470,8 +1469,8 @@ final class TranslateLineButton: NSView {
 
 // MARK: - Dock
 
-/// Bottom row: "+" at the left, tiny space icons in the middle (inactive ones dimmed, icon-less ones dots) and Dia's
-/// search button at the right, which opens the search panel (SearchPanelController). Arc 1.170 (SidebarDock, an NSCollectionView):
+/// Bottom row: "+" at the left, tiny space icons in the middle (inactive ones dimmed, icon-less ones dots) and the
+/// Downloads button at the right, with Search beside it where a narrow header has no room for it. Arc 1.170 (SidebarDock, an NSCollectionView):
 /// 34×32 pt cells side by side with no gap, so a press anywhere between two icons still lands on a
 /// space. Widths and what each cell draws come from PestoCore's SpaceDock.
 final class SpaceDockView: NSView {
@@ -1481,8 +1480,16 @@ final class SpaceDockView: NSView {
     private let store: SidebarStore
     private let ui: SidebarUIState
     private let actions: SidebarActions
-    private let search: SidebarGlyphButton
+    private let downloads: SidebarGlyphButton
     private let plus: SidebarGlyphButton
+    /// The header's Search button, beside Downloads while a narrow header has no room for it.
+    var search: SidebarGlyphButton? {
+        didSet {
+            guard search !== oldValue else { return }
+            if let search { addSubview(search) }
+            needsLayout = true
+        }
+    }
     private var newMenu: ListPopover?
     private var cells: [UUID: SpaceCellView] = [:]
     private var order: [UUID] = []
@@ -1495,15 +1502,15 @@ final class SpaceDockView: NSView {
     private var reorder: (id: UUID, from: Int, to: Int, start: NSPoint, moved: Bool, dragX: CGFloat)?
     /// How often the held cell was taken out and added back to bring it in front (tests, bug-1764).
     private var frontMoves = 0
-    private let observation = ObservationGate()
+    private let observation = ObservationGate(), downloadsObservation = ObservationGate()
     private static let all = NSHashTable<SpaceDockView>.weakObjects()
 
     init(store: SidebarStore, ui: SidebarUIState, actions: SidebarActions) {
         self.store = store
         self.ui = ui
         self.actions = actions
-        search = SidebarGlyphButton(symbol: "magnifyingglass", size: Self.buttonSide, height: Self.buttonSide, iconSize: 13.5,
-                                    help: "Search Tabs and History (⇧⌘A)", colors: SidebarColors(), action: {})
+        downloads = SidebarGlyphButton(symbol: "arrow.down.circle", size: Self.buttonSide, height: Self.buttonSide, iconSize: 14,
+                                       help: DownloadsGlyph.help, colors: SidebarColors(), action: {})
         // A 32 pt button with no tooltip; its menu says what it makes.
         plus = SidebarGlyphButton(symbol: "plus", size: 32, height: 32, iconSize: 14, help: "", colors: SidebarColors(), action: {})
         super.init(frame: .zero)
@@ -1512,16 +1519,26 @@ final class SpaceDockView: NSView {
         roundSidebarButton(plus.layer)
         plus.setMenuOpen(false)
         plus.exposeAsButton("New")
-        search.exposeAsButton("Search Tabs and History")
+        downloads.exposeAsButton("Downloads")
         plus.action = { [weak self] in self?.toggleCreationMenu() }
-        search.hoverFade = .button
-        roundSidebarButton(search.layer)
-        search.action = { [actions] in actions.performAction("searchTabs") }
-        addSubview(search)
-        ui.searchAnchors.add(search)
+        downloads.hoverFade = .button
+        downloads.scalesOnPress = true
+        roundSidebarButton(downloads.layer)
+        downloads.action = { [actions] in actions.toggleDownloadsPanel() }
+        addSubview(downloads)
+        ui.downloadsAnchors.add(downloads)
         addSubview(plus)
         ui.observeSpaceSwipe { [weak self] in self?.spaceSwipeChanged() }
         sync()
+        syncDownloads()
+    }
+
+    /// The running downloads' ring, by itself: each step of one would set every space's icon again.
+    private func syncDownloads() {
+        downloadsObservation.track({
+            let image = DownloadsGlyph.image(side: 16, progress: DownloadHistory.shared.progress(incognito: store.window(ui.windowID).isIncognito))
+            if downloads.shownImage !== image { downloads.setGlyph(image, help: DownloadsGlyph.help) }
+        }) { [weak self] in self?.syncDownloads() }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1576,7 +1593,7 @@ final class SpaceDockView: NSView {
             // keeps the + in a Blank Window).
             spaces = store.isStandalone(window: ui.windowID) || store.hidesSpaceIcons(f) ? [] : store.orderedSpaces
         }) { [weak self] in self?.sync() }
-        search.colors = colors
+        downloads.colors = colors
         plus.colors = colors
         plus.isHidden = incognito
         let ids = spaces.map(\.id)
@@ -1663,8 +1680,9 @@ final class SpaceDockView: NSView {
 
     private var strip: NSRect { bounds.insetBy(dx: 2, dy: 0) }
 
-    /// The room between the + and search buttons: 217 pt in a 300 pt sidebar.
-    private var room: CGFloat { max(0, strip.width - 63) }
+    /// The room between the + and Downloads buttons: 217 pt in a 300 pt sidebar.
+    private var room: CGFloat { max(0, strip.width - 63 - searchRoom) }
+    private var searchRoom: CGFloat { search == nil ? 0 : Self.buttonSide }
 
     /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions bug-988): icons in narrower cells before dots.
     private var narrow: Bool { SidebarDensitySetting.current.narrow }
@@ -1684,7 +1702,7 @@ final class SpaceDockView: NSView {
     /// Left edges of the cells, in order.
     private var cellXs: [CGFloat] {
         let ws = cellWidths
-        var x = (bounds.width - ws.reduce(0, +)) / 2
+        var x = (bounds.width - searchRoom - ws.reduce(0, +)) / 2
         return ws.map { w in defer { x += w }; return x }
     }
 
@@ -1694,7 +1712,8 @@ final class SpaceDockView: NSView {
     override func layout() {
         super.layout()
         let h = bounds.height
-        search.frame = NSRect(x: bounds.maxX - Self.buttonSide, y: (h - Self.buttonSide) / 2, width: Self.buttonSide, height: Self.buttonSide)
+        downloads.frame = NSRect(x: bounds.maxX - Self.buttonSide, y: (h - Self.buttonSide) / 2, width: Self.buttonSide, height: Self.buttonSide)
+        search?.frame = downloads.frame.offsetBy(dx: -Self.buttonSide, dy: 0)
         plus.frame = NSRect(x: 0, y: (h - plus.size.height) / 2,
                             width: plus.size.width, height: plus.size.height)
         // A narrower sidebar can squeeze the dock into dots.

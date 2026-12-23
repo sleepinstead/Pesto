@@ -450,9 +450,9 @@ enum ListPanelInk {
     /// A symbol before a row.
     static let symbol = ink(dark: 0.55, light: 0.55)
     /// Words that come second: an address after its title, "Switch to Tab".
-    static let quiet = ink(dark: 0.42, light: 0.48)
+    static let quiet = ink(dark: DialogPalette.dark.barQuietOpacity, light: DialogPalette.light.barQuietOpacity)
     /// The command bar's grey text before anything is typed.
-    static let placeholder = ink(dark: 0.38, light: 0.40)
+    static let placeholder = ink(dark: 0.48, light: 0.46)
     /// Headings, a field's shortcut and chevrons.
     static let faint = ink(dark: ListPanelLayout.faintInk, light: 0.42)
     /// White on Dark and black on Light, read each time it is drawn: `labelColor` with an alpha keeps the ink of the

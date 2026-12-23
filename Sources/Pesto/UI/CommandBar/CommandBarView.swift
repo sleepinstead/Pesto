@@ -98,7 +98,7 @@ final class CommandBarView: NSView {
         toolbar = card == nil && !compact ? c.developer : nil
         text.update()
         text.setFont(toolbar?.font ?? .systemFont(ofSize: compact ? CGFloat(SidebarAddressPanel.fontSize) : CommandBarLayout.fieldText))
-        chrome.layer?.backgroundColor = ListPanelInk.surface(dark: dark).cgColor
+        chrome.layer?.backgroundColor = NSColor(DialogPalette(dark: dark).barGlass).cgColor
         rim.colors = (dark ? [NSColor(white: 1, alpha: 0.26), NSColor(white: 1, alpha: 0.10)] : [NSColor(white: 0, alpha: 0.08), NSColor(white: 0, alpha: 0.16)]).map(\.cgColor)
         close.isHidden = card == nil && !closable
         go.isHidden = compact || toolbar != nil || !close.isHidden

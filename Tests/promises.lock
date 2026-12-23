@@ -2596,6 +2596,12 @@ bug-2262 Packages/PestoCore/Tests/PestoCoreTests/ImportFlowTests.swift::aLinkFro
 bug-2264 Packages/PestoCore/Tests/PestoCoreTests/TabSearchScopeTests.swift::aBlankTabIsNotOffered  c54d8b9f9190
 bug-2265 Packages/PestoCore/Tests/PestoCoreTests/HomeExtrasTests.swift::theResultsCoverWhatIsUnderTheBox  d1e78e25f705
 bug-2268 Packages/PestoCore/Tests/PestoCoreTests/SidebarAddressFieldTests.swift::aNoteHasNoAddressToShow  2d09a80e079d
+bug-2269 Tests/FloatingSidebarTests.swift::lightsOnThePagesBarStay  a10d63b92562
+bug-2270 Tests/CommandBarViewTests.swift::lightsKeepTheirPlace  2f70e81517a7
+bug-2271 Tests/CommandBarViewTests.swift::sidebarKeepsItsIcons  8d4325d8f2a0
+bug-2272 Tests/CommandBarViewTests.swift::listHangsFromThePressedButton  bcd948835869
+bug-2273 Tests/CommandBarViewTests.swift::sidebarButtonStaysThroughTheSlide  09bf4c381021
+bug-2274 Tests/CommandBarViewTests.swift::tipShowsWhereTheBarDoesNotFit  7385816709e9
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::aReopenedCopyNeverOpensAnother  6c48441cb9a5
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::anEngineGoneAtLaunchWaitsForTheNewCopyAndOpensIt  52e38408df1e
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::theFileLookedAtIsICUsDataInTheVersionedFolder  dfcfcbc1aef6

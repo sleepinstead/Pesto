@@ -44,29 +44,18 @@ enum HomeExtraAction {
     case newNote
 }
 
-/// The Default Browser bar at the page's foot, after Dia's "Dia works best as your default browser" (10 Dec
-/// 2026): the Pesto mark and a line on the left; the page's own buttons on the right, the quiet one grey and the
-/// main one blue; a × at the end.
+/// The Default Browser bar at the page's foot: its two buttons, the quiet one grey and the main one blue, and a × at the end.
 final class HomeDefaultBar: NSView {
     var light = true { didSet { restyle() } }
     var onPrimary: (() -> Void)?
     var onSecondary: (() -> Void)?
     var onClose: (() -> Void)?
-    private let icon = NSImageView()
-    private let label = NSTextField(labelWithString: "")
     private lazy var secondary = FlatButton("", size: .medium) { [weak self] in self?.onSecondary?() }
     private lazy var primary = FlatButton("", kind: .hue(.blue), size: .medium) { [weak self] in self?.onPrimary?() }
     private lazy var close = GlyphButton("xmark", points: 11, label: "Close") { [weak self] _ in self?.onClose?() }
-    static let height: CGFloat = 32
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        icon.image = BrandMark.image
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        addSubview(icon)
-        label.font = .systemFont(ofSize: 13)
-        label.lineBreakMode = .byTruncatingTail
-        addSubview(label)
         for b in [secondary, primary, close] as [NSView] { addSubview(b) }
         restyle()
     }
@@ -76,62 +65,29 @@ final class HomeDefaultBar: NSView {
 
     func show(_ bar: HomeDefaultBrowser.Bar) {
         switch bar {
-        case .none:
-            break
-        case .ask:
-            show(icon: BrandMark.image, text: HomeDefaultBrowser.askText, secondary: HomeDefaultBrowser.tryLabel, primary: HomeDefaultBrowser.setLabel)
-        case .trialEnded(let previous):
-            show(icon: BrandMark.image, text: HomeDefaultBrowser.endedText(previous: previous),
-                 secondary: HomeDefaultBrowser.switchBackLabel(previous: previous), primary: HomeDefaultBrowser.keepLabel)
+        case .none: return
+        case .ask: (secondary.title, primary.title) = (HomeDefaultBrowser.tryLabel, HomeDefaultBrowser.setLabel)
+        case .trialEnded(let previous): (secondary.title, primary.title) = (HomeDefaultBrowser.switchBackLabel(previous: previous), HomeDefaultBrowser.keepLabel)
         }
-    }
-
-    /// Any line of the bar's shape (What's New's Bar at the Bottom): an icon, the line, a button or two, and ×.
-    func show(icon: NSImage?, text: String, secondary second: String?, primary first: String) {
-        self.icon.image = icon
-        label.stringValue = text
-        secondary.title = second ?? ""
-        secondary.isHidden = second == nil
-        primary.title = first
         needsLayout = true
     }
 
-    /// As wide as its line and buttons want, for the page to centre it.
-    var fittingWidth: CGFloat {
-        16 + 10 + ceil(label.attributedStringValue.size().width) + 28 + (secondary.isHidden ? 0 : secondary.intrinsicContentSize.width + 8)
-            + primary.intrinsicContentSize.width + 6 + 28
-    }
-
-    /// The narrowest that still reads: both buttons and the line's first words.
-    var leastWidth: CGFloat {
-        let line = ceil(label.attributedStringValue.size().width)
-        return fittingWidth - line + min(line, 120)
-    }
+    /// As wide as its buttons, for the page to centre it.
+    var fittingWidth: CGFloat { secondary.intrinsicContentSize.width + 8 + primary.intrinsicContentSize.width + 6 + 28 }
 
     private func restyle() {
-        let ink: NSColor = light ? .black : .white
-        icon.contentTintColor = ink.withAlphaComponent(0.45)
-        label.textColor = ink.withAlphaComponent(0.6)
-        close.tint = ink.withAlphaComponent(0.45)
+        close.tint = (light ? NSColor.black : .white).withAlphaComponent(0.45)
         // The page's ground says whether they are light or dark, not the Mac.
         appearance = NSAppearance(named: light ? .aqua : .darkAqua)
     }
 
     override func layout() {
         super.layout()
-        let h = bounds.height, w = bounds.width
-        close.frame = NSRect(x: w - 28, y: (h - 28) / 2, width: 28, height: 28)
-        let pw = primary.intrinsicContentSize.width, sw = secondary.intrinsicContentSize.width
-        primary.frame = NSRect(x: max(26, close.frame.minX - 6 - pw), y: (h - 28) / 2, width: pw, height: 28)
-        // A bar too narrow for both buttons beside the mark keeps the main one; the other steps out rather than drawing
-        // past the bar's left edge, where it couldn't be clicked (review, 11 Dec 2026).
-        let secondaryFits = primary.frame.minX - 8 - sw >= 26
-        secondary.alphaValue = secondaryFits ? 1 : 0
-        secondary.frame = secondary.isHidden || !secondaryFits ? NSRect(x: primary.frame.minX, y: 0, width: 0, height: 0)
-            : NSRect(x: primary.frame.minX - 8 - sw, y: (h - 28) / 2, width: sw, height: 28)
-        icon.frame = NSRect(x: 0, y: (h - 16) / 2, width: 16, height: 16)
-        let lh = ceil(label.intrinsicContentSize.height)
-        label.frame = NSRect(x: 26, y: (h - lh) / 2, width: max(0, secondary.frame.minX - 16 - 26), height: lh)
+        var x: CGFloat = 0
+        for (b, width, gap) in [(secondary, secondary.intrinsicContentSize.width, 8), (primary, primary.intrinsicContentSize.width, 6), (close, 28, 0)] as [(NSView, CGFloat, CGFloat)] {
+            b.frame = NSRect(x: x, y: (bounds.height - 28) / 2, width: width, height: 28)
+            x += width + gap
+        }
     }
 }
 

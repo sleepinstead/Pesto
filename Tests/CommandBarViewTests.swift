@@ -80,6 +80,11 @@ enum CommandBarViewTests {
         keys(engine: engine, store: store)
         pasteAndGo()
         plusMenu(store: store)
+        lightsKeepTheirPlace()
+        sidebarKeepsItsIcons(favicons: favicons)
+        listHangsFromThePressedButton(store: store)
+        sidebarButtonStaysThroughTheSlide(favicons: favicons)
+        tipShowsWhereTheBarDoesNotFit(favicons: favicons)
         print("CommandBarViewTests: \(checks) checks passed")
         exit(0)
     }
@@ -116,6 +121,140 @@ enum CommandBarViewTests {
         board.clearContents()
         expect(editor.withPasteAndGo(plain) === plain, "with nothing copied it isn't there")
         board.releaseGlobally()
+    }
+
+    /// AppKit puts the window's lights back in its own corner whenever it lays the title bar out again (the keys going to a
+    /// panel, a new title). They were there for a frame, up and to the left, before the window's next layout moved them back.
+    // promise: bug-2270
+    @MainActor private static func lightsKeepTheirPlace() {
+        let window = PestoWindow(contentRect: NSRect(x: -10000, y: -10000, width: 900, height: 600),
+                                 styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let lights = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+        let system = lights.map(\.frame.origin)
+        window.positionTrafficLights()
+        let own = lights.map(\.frame.origin)
+        expect(lights.count == 3 && own[0].x == CGFloat(TrafficLightLayout.leading) && own != system, "the lights go to the title row (\(own))")
+        for (n, (b, at)) in zip(lights, system).enumerated() {
+            b.setFrameOrigin(at)
+            expect(lights.map(\.frame.origin) == own, "light \(n + 1) put back in the corner is in its row again before anything is drawn (\(lights.map(\.frame.origin)))")
+        }
+        // Moving one can make AppKit lay the others out again, in the middle of it.
+        var again = true
+        let watch = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: lights[0], queue: nil) { _ in
+            MainActor.assumeIsolated {
+                guard again, lights[0].frame.origin == own[0] else { return }
+                again = false
+                lights[2].setFrameOrigin(system[2])
+            }
+        }
+        for (b, at) in zip(lights, system) { b.setFrameOrigin(at) }
+        NotificationCenter.default.removeObserver(watch)
+        expect(!again && lights.map(\.frame.origin) == own, "so does one moved while the others are put back (\(lights.map(\.frame.origin)))")
+        window.close()
+    }
+
+    /// The sidebar has its Search and Downloads buttons at every width and with every button of the toolbar off. Downloads
+    /// followed the toolbar's, and Search was gone from a narrow sidebar with the toolbar hidden.
+    // promise: bug-2271
+    @MainActor private static func sidebarKeepsItsIcons(favicons: FaviconCache) {
+        let store = SidebarStore(), ui = SidebarUIState()
+        ui.windowID = store.activeWindowID
+        let was = store.settings
+        defer { store.settings = was }
+        for b in ToolbarOptions.Button.allCases { store.settings.toolbar.set(b, shown: false) }
+        for toolbar in [true, false] {
+            store.settings.showToolbar = toolbar
+            let sidebar = SidebarView(store: store, ui: ui, actions: SidebarActions(), favicons: favicons)
+            for width in [164, 192, 211, 212, 243, 244, 300, 164] as [CGFloat] {
+                sidebar.frame = NSRect(x: 0, y: 0, width: width, height: 600)
+                sidebar.layoutSubtreeIfNeeded()
+                let shown = all(SidebarGlyphButton.self, in: sidebar).filter { !$0.isHiddenOrHasHiddenAncestor }
+                let frames = shown.map { $0.convert($0.bounds, to: sidebar) }
+                for name in ["Search Tabs and History", "Downloads", "New"] {
+                    expect(shown.filter { $0.accessibilityLabel() == name }.count == 1, "\(name) shows at \(width) pt, toolbar \(toolbar ? "shown" : "hidden")")
+                }
+                expect(frames.allSatisfy(sidebar.bounds.contains), "all inside the sidebar at \(width) pt (\(frames))")
+                let clash = frames.indices.contains { i in frames.indices.contains { $0 > i && frames[i].insetBy(dx: 0.5, dy: 0.5).intersects(frames[$0]) } }
+                if let search = shown.first(where: { $0.accessibilityLabel() == "Search Tabs and History" }) {
+                    expect(search.active == (search.superview is SpaceDockView ? nil : ui.appActive), "Search has its row's tone at \(width) pt")
+                }
+                expect(!clash, "no two on top of each other at \(width) pt (\(frames))")
+            }
+        }
+    }
+
+    /// With a Downloads button in the toolbar too, the list hangs from the one pressed. It always took the one furthest right.
+    // promise: bug-2272
+    @MainActor private static func listHangsFromThePressedButton(store: SidebarStore) {
+        let ui = SidebarUIState(), actions = SidebarActions()
+        ui.windowID = store.activeWindowID
+        var from: NSView?
+        actions.toggleDownloadsPanel = { from = ui.downloadsAnchor }
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 600, height: 60), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let dock = SpaceDockView(store: store, ui: ui, actions: actions), toolbars = NSView(frame: NSRect(x: 500, y: 10, width: 32, height: 32))
+        dock.frame = NSRect(x: 0, y: 0, width: 260, height: 60)
+        for v in [dock, toolbars] { window.contentView!.addSubview(v) }
+        ui.downloadsAnchors.add(toolbars)
+        dock.layoutSubtreeIfNeeded()
+        window.orderFront(nil)
+        expect(ui.downloadsAnchor === toolbars, "from the keyboard it is the toolbar's")
+        guard let downloads = all(SidebarGlyphButton.self, in: dock).first(where: { $0.accessibilityLabel() == "Downloads" }) else { return expect(false, "the dock has Downloads") }
+        click(downloads.convert(NSPoint(x: downloads.bounds.midX, y: downloads.bounds.midY), to: nil), in: window)
+        expect(from === downloads, "pressed in the sidebar, the list hangs from the sidebar's button")
+        window.close()
+    }
+
+    /// ⌘S hides the sidebar's own button only when there is another at its spot for the slide. With no page's bar to take
+    /// one from, it was gone until the slide ended.
+    // promise: bug-2273
+    @MainActor private static func sidebarButtonStaysThroughTheSlide(favicons: FaviconCache) {
+        let store = SidebarStore(), ui = SidebarUIState()
+        ui.windowID = store.activeWindowID
+        store.settings.showToolbar = true
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let sidebar = SidebarView(store: store, ui: ui, actions: SidebarActions(), favicons: favicons)
+        let shell = ShellView(frame: window.contentView!.bounds, background: NSView(), sidebar: sidebar, toolbar: NSView(), status: NSView(), find: NSView())
+        window.contentView = shell
+        shell.layoutSubtreeIfNeeded()
+        shell.animateSidebar(visible: false, floating: false, fullscreen: false, width: 260)
+        expect(shell.panesShowBars && sidebar.topBar.toggleStandsStill, "the slide is one a stand-in is for")
+        expect(!sidebar.topBar.standInShowsToggle && sidebar.topBar.sidebarToggleButton?.alphaValue == 1, "the sidebar's button is there while it slides")
+        window.close()
+    }
+
+    private final class HomeHost: HomeDesignHost {
+        let favicons: FaviconCache
+        init(_ favicons: FaviconCache) { self.favicons = favicons }
+        func designSearch() {}
+        func designOpen(_ site: FrequentSites.Site, _ mods: NSEvent.ModifierFlags) {}
+        func designHide(_ site: FrequentSites.Site) {}
+        func designExtras() -> HomeExtrasData {
+            var d = HomeExtrasData()
+            d.defaultBar = .ask
+            d.tip = (["⌘", "T"], "New Tab")
+            return d
+        }
+        func designExtra(_ action: HomeExtraAction) {}
+        func designBackground() -> HomeBackground? { nil }
+    }
+
+    /// The home page's foot has the default browser's buttons, or the tip where a narrow page has no room for them. It had neither.
+    // promise: bug-2274
+    @MainActor private static func tipShowsWhereTheBarDoesNotFit(favicons: FaviconCache) {
+        let host = HomeHost(favicons), home = RiseHomeView(frame: .zero)
+        home.host = host
+        home.appear(first: false)
+        for (width, bar) in [(900, true), (360, false), (900, true)] as [(CGFloat, Bool)] {
+            home.frame = NSRect(x: 0, y: 0, width: width, height: 800)
+            home.needsLayout = true
+            home.layoutSubtreeIfNeeded()
+            expect(all(HomeDefaultBar.self, in: home).first?.isHidden == !bar, "the bar \(bar ? "shows" : "is away") at \(width) pt")
+            let tip = all(HomeTipView.self, in: home).first
+            expect(tip?.isHidden == bar && (bar || (tip?.frame.height ?? 0) > 0), "the tip \(bar ? "is away" : "shows") at \(width) pt")
+        }
     }
 
     /// The dock's + opens Dia's list under its own rows, a row runs its command, and a second press closes it.

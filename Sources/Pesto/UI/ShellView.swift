@@ -1927,7 +1927,9 @@ final class ShellView: NSView {
         let hiddenX: CGFloat, dockedX: CGFloat
     }
     private var sidebarReveal: SidebarReveal?
-    private var standInToggle: ToolbarGlyphButton?
+    /// The sidebar's and the bar's sidebar buttons at the same spot, each drawn on its own side of the card's edge. One of them
+    /// alone was in the wrong colour until the edge had passed it, all but gone on a light sidebar beside a dark page.
+    private var standInToggles: [ToolbarGlyphButton] = []
 
     private func beginSidebarReveal(visible: Bool, width: CGFloat) {
         let docked = frames(sidebarVisible: true, floating: false, fullscreen: false, width: width)
@@ -1944,21 +1946,45 @@ final class ShellView: NSView {
     }
 
     private func placeStandInToggle(visible: Bool) {
-        standInToggle?.removeFromSuperview()
-        standInToggle = nil
+        removeStandInToggles()
         sidebarHost.layoutSubtreeIfNeeded()
         let sidebar = (sidebarHost as? SidebarView)?.topBar
         // Only where both of them stand at the same spot: on the left, with the page's bar shown.
-        let stands = sidebarSide == .left && panesShowBars && sidebar?.toggleStandsStill == true
+        let still = sidebarSide == .left && panesShowBars && sidebar?.toggleStandsStill == true
+        let under = still ? sidebar?.makeStandInToggle() : nil, over = still ? slidingBars.first?.makeStandInToggle() : nil
+        // Without both, the real ones stay: hidden with nothing in their place, the button was gone for the slide.
+        let stands = under != nil && over != nil
         sidebar?.standInShowsToggle = stands
         for bar in slidingBars { bar.standInShowsToggle = stands }
-        guard stands, let toggle = visible ? sidebar?.makeStandInToggle() : slidingBars.first?.makeStandInToggle() else { return }
-        let size = NSSize(width: toggle.width, height: 28)
-        toggle.frame = NSRect(x: CGFloat(PaneBar.toggleCentre) - size.width / 2, y: bounds.height - PestoMetrics.titleRowCenter - size.height / 2,
-                              width: size.width, height: size.height)
-        toggle.layer?.zPosition = 2
-        addSubview(toggle)
-        standInToggle = toggle
+        guard let under, let over else { return }
+        for toggle in [under, over] {
+            let size = NSSize(width: toggle.width, height: 28)
+            toggle.wantsLayer = true
+            toggle.frame = NSRect(x: CGFloat(PaneBar.toggleCentre) - size.width / 2, y: bounds.height - PestoMetrics.titleRowCenter - size.height / 2,
+                                  width: size.width, height: size.height)
+            toggle.layer?.zPosition = 2
+            toggle.layer?.mask = CALayer()
+            toggle.layer?.mask?.backgroundColor = .black
+        }
+        // The one that stays is on top, for a second click.
+        for toggle in visible ? [over, under] : [under, over] { addSubview(toggle) }
+        standInToggles = [under, over]
+    }
+
+    private func removeStandInToggles() {
+        for toggle in standInToggles { toggle.removeFromSuperview() }
+        standInToggles = []
+    }
+
+    private func cutStandInToggles() {
+        guard standInToggles.count == 2 else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (toggle, underCard) in zip(standInToggles, [true, false]) {
+            let all = toggle.bounds, cut = min(all.width, max(0, contentContainer.frame.minX - toggle.frame.minX))
+            toggle.layer?.mask?.frame = NSRect(x: underCard ? 0 : cut, y: 0, width: underCard ? cut : all.width - cut, height: all.height)
+        }
+        CATransaction.commit()
     }
 
     /// The bars with the sidebar button in them once the sidebar is hidden: the strip over a split, or the one page's.
@@ -1974,6 +2000,7 @@ final class ShellView: NSView {
         let shown = sidebarSide == .left && r.dockedX != r.hiddenX ? (contentContainer.frame.minX - r.hiddenX) / (r.dockedX - r.hiddenX) : nil
         for bar in slidingBars { bar.sidebarSlide = shown.map { SidebarSlideLead(shown: $0, hiddenX: r.hiddenX) } }
         if showsStrip { cutSidebarAtContent() }
+        cutStandInToggles()
     }
 
     /// The strip over a split has no background, so the sidebar's top row would show through its pill: the sidebar ends where
@@ -1996,8 +2023,7 @@ final class ShellView: NSView {
         sidebarHost.alphaValue = 1
         sidebarHost.layer?.mask = nil
         contentContainer.layer?.zPosition = 0
-        standInToggle?.removeFromSuperview()
-        standInToggle = nil
+        removeStandInToggles()
         (sidebarHost as? SidebarView)?.topBar.standInShowsToggle = false
         for bar in slidingBars {
             bar.sidebarSlide = nil

@@ -47,7 +47,7 @@ public struct ToolbarOptions: Codable, Equatable, Sendable {
         public static let trailing: [Button] = allCases.filter { !navigation.contains($0) }
     }
 
-    /// Where the Downloads button is while the sidebar is shown: its header has one too.
+    /// When the toolbar has its Downloads button: the sidebar has one of its own.
     public enum Downloads: String, Codable, CaseIterable, Sendable, Identifiable {
         case automatic, always, whileDownloading
         public var id: String { rawValue }
@@ -94,8 +94,6 @@ public struct ToolbarOptions: Codable, Equatable, Sendable {
     public var labelsAdd = true
     /// The thin line under the bar.
     public var showsLine = true
-    /// The Downloads button in the sidebar's header.
-    public var sidebarDownloads = true
 
     public static let standardOrder: [Button] = [.search, .newTab, .copyLink, .capture, .reader, .downloads, .pinnedExtensions, .extensions, .add]
     public static let standardHidden: Set<Button> = [.search, .newTab, .copyLink, .capture]
@@ -103,7 +101,7 @@ public struct ToolbarOptions: Codable, Equatable, Sendable {
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
-        case order, hidden, downloads, height, iconSize, address, showsPageTitle, labelsAdd, showsLine, sidebarDownloads
+        case order, hidden, downloads, height, iconSize, address, showsPageTitle, labelsAdd, showsLine
     }
 
     /// A value this version doesn't know is left out, never the whole file.
@@ -119,7 +117,6 @@ public struct ToolbarOptions: Codable, Equatable, Sendable {
         showsPageTitle = (try? c.decode(Bool.self, forKey: .showsPageTitle)) ?? true
         labelsAdd = (try? c.decode(Bool.self, forKey: .labelsAdd)) ?? true
         showsLine = (try? c.decode(Bool.self, forKey: .showsLine)) ?? true
-        sidebarDownloads = (try? c.decode(Bool.self, forKey: .sidebarDownloads)) ?? true
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -134,7 +131,6 @@ public struct ToolbarOptions: Codable, Equatable, Sendable {
         try c.encode(showsPageTitle, forKey: .showsPageTitle)
         try c.encode(labelsAdd, forKey: .labelsAdd)
         try c.encode(showsLine, forKey: .showsLine)
-        try c.encode(sidebarDownloads, forKey: .sidebarDownloads)
     }
 
     /// Every right-hand button once: one an older file doesn't have goes where the standard order has it, before Add.
@@ -161,13 +157,13 @@ public struct ToolbarOptions: Codable, Equatable, Sendable {
         order.insert(button, at: min(max(0, index > from ? index - 1 : index), order.count))
     }
 
-    /// Whether the toolbar has the Downloads button now.
+    /// Whether the toolbar has the Downloads button now. The sidebar always has its own.
     public func showsDownloads(sidebarShown: Bool, downloading: Bool) -> Bool {
         guard shows(.downloads) else { return false }
         switch downloads {
         case .always: return true
         case .whileDownloading: return downloading
-        case .automatic: return !(sidebarShown && sidebarDownloads)
+        case .automatic: return !sidebarShown
         }
     }
 }

@@ -3,15 +3,19 @@ import PestoEngine
 
 /// Dia's pop-up lists from this window's buttons: search (⇧⌘A), downloads (⇧⌘J) and extensions. One is open at a time.
 extension MainWindowController {
-    /// Where a panel hangs from while its button isn't on screen: the page's corner nearest to where that button would be.
-    private func panelAnchor(_ button: NSView?, bottom: Bool) -> (view: NSView, rect: NSRect?)? {
-        if let button {
-            // Dia's search list starts at the magnifying glass's own left edge, not its button's.
-            return (button, bottom ? button.bounds.offsetBy(dx: 8, dy: 0) : nil)
-        }
+    /// The button a panel hangs from, or the corner where it would be: the sidebar's side for the ones only it has.
+    private func panelAnchor(_ button: NSView?, side: SidebarSide = .right) -> (view: NSView, rect: NSRect?)? {
+        if let button { return (button, nil) }
         guard let content = window?.contentView else { return nil }
-        let b = content.bounds, inset: CGFloat = 12
-        return (content, NSRect(x: bottom ? b.minX + inset : b.maxX - inset, y: bottom == content.isFlipped ? b.maxY - inset : b.minY + inset, width: 0, height: 0))
+        return (content, PopoverPlacement.corner(in: content.bounds, right: side == .right, clear: PestoMetrics.titleAreaHeight, flipped: content.isFlipped))
+    }
+
+    private func opens(_ anchor: (view: NSView, rect: NSRect?)) -> (rect: NSRect?, side: PopoverPlacement.Side, alignedRight: Bool) {
+        guard let window, let host = anchor.view.window else { return (anchor.rect, .below, true) }
+        let bounds = anchor.view.bounds
+        let to = PopoverPlacement.opens(from: host.convertToScreen(anchor.view.convert(anchor.rect ?? bounds, to: nil)), in: window.frame)
+        // Opening rightwards it starts at the glyph's own edge, as Dia's search list does, not at the button's.
+        return (anchor.rect ?? (to.alignedRight ? nil : bounds.offsetBy(dx: 8, dy: 0)), to.side, to.alignedRight)
     }
 
     private func closesOpenPanel(_ kind: String) -> Bool {
@@ -44,10 +48,11 @@ extension MainWindowController {
     /// `only` opens straight on one longer list, as Show All does.
     func showSearchPanel(_ only: SearchPanelList.Section? = nil) {
         listPopover?.dismiss()
-        guard let anchor = panelAnchor(sidebarUI.searchAnchor, bottom: true) else { return }
+        guard let anchor = panelAnchor(sidebarUI.searchAnchor, side: store.settings.sidebarSide) else { return }
+        let opens = opens(anchor)
         searchPanelSection = only
         let hint = KeyBindingRegistry.shared.action("searchTabs")?.primary?.display ?? ""
-        let panel = ListPopover(kind: "search", anchor: anchor.view, anchorRect: anchor.rect, side: .above, alignedRight: false,
+        let panel = ListPopover(kind: "search", anchor: anchor.view, anchorRect: opens.rect, side: opens.side, alignedRight: opens.alignedRight,
                                 search: ("Search", hint)) { [weak self] query in
             self?.searchRows(query) ?? []
         } onClose: { [weak self] in self?.listPopover = nil }
@@ -160,10 +165,11 @@ extension MainWindowController {
 
     func showDownloadsPanel() {
         listPopover?.dismiss()
-        guard let anchor = panelAnchor(sidebarUI.downloadsAnchor, bottom: false) else { return }
+        guard let anchor = panelAnchor(sidebarUI.downloadsAnchor) else { return }
+        let opens = opens(anchor)
         var views: [String: DownloadsTrayRowView] = [:]
-        let panel = ListPopover(kind: "downloads", anchor: anchor.view, anchorRect: anchor.rect, side: .below,
-                                alignedRight: DownloadsPanel.alignsRight(anchor.view, rect: anchor.rect), search: ("Search downloads", "")) { [weak self] query in
+        let panel = ListPopover(kind: "downloads", anchor: anchor.view, anchorRect: opens.rect, side: opens.side,
+                                alignedRight: opens.alignedRight, search: ("Search downloads", "")) { [weak self] query in
             guard let self else { return [] }
             let history = DownloadHistory.shared
             let found = history.library(query: query, incognito: self.isIncognito)
@@ -279,7 +285,7 @@ extension MainWindowController {
 
     func showExtensionsPanel() {
         listPopover?.dismiss()
-        guard let anchor = panelAnchor(sidebarUI.extensionsAnchor, bottom: false) else { return }
+        guard let anchor = panelAnchor(sidebarUI.extensionsAnchor) else { return }
         let extensions = ExtensionStore.shared
         extensions.reload()
         let panel = ListPopover(kind: "extensions", anchor: anchor.view, anchorRect: anchor.rect, side: .below, alignedRight: true,
@@ -334,12 +340,6 @@ extension MainWindowController {
 enum DownloadsPanel {
     /// The folder downloads go to.
     static var folder: URL { FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSHomeDirectory()) }
-
-    /// The button is in the window's right half (the toolbar's end): the panel's right side lines up with it.
-    @MainActor static func alignsRight(_ view: NSView, rect: NSRect?) -> Bool {
-        guard let content = view.window?.contentView else { return true }
-        return view.convert(rect ?? view.bounds, to: content).midX > content.bounds.midX
-    }
 }
 
 extension DownloadList.Listed {

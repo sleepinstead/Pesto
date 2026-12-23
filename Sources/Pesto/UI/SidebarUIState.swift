@@ -109,9 +109,9 @@ final class SidebarUIState {
         return palette
     }
 
-    /// The sidebar's search button, which the search panel hangs from.
+    /// The search buttons (sidebar, toolbar), which the search panel hangs from.
     @ObservationIgnored let searchAnchors = PanelAnchors()
-    /// The Downloads buttons (sidebar header, toolbar, a split's strip): a download flies to the one on screen, and its panel
+    /// The Downloads buttons (sidebar's foot, toolbar, a split's strip): a download flies to the one on screen, and its panel
     /// hangs from it.
     @ObservationIgnored let downloadsAnchors = PanelAnchors()
     @ObservationIgnored let extensionsAnchors = PanelAnchors()
@@ -265,12 +265,16 @@ extension SidebarUIState {
 final class PanelAnchors {
     private let views = NSHashTable<NSView>.weakObjects()
     func add(_ view: NSView) { views.add(view) }
+    /// The button being pressed; from the keyboard, the one on screen furthest to the right.
     var shown: NSView? {
-        views.allObjects.filter { v in
+        let press = NSApp?.currentEvent.flatMap { [.leftMouseDown, .leftMouseUp].contains($0.type) ? $0 : nil }
+        let seen = views.allObjects.filter { v in
             guard let w = v.window, w.isVisible, !v.isHiddenOrHasHiddenAncestor, v.bounds.width > 0 else { return false }
             // A hidden sidebar and a floating toolbar put away wait outside the window.
             return w.contentView.map { $0.bounds.intersects(v.convert(v.bounds, to: $0)) } ?? false
-        }.max { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        }
+        return seen.first { v in press.map { v.window === $0.window && v.bounds.contains(v.convert($0.locationInWindow, from: nil)) } ?? false }
+            ?? seen.max { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
     }
 }
 

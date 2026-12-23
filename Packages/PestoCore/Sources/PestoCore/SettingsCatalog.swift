@@ -371,7 +371,6 @@ public enum SettingsCatalog {
             SettingsSection("Downloads and Add", rows: [
                 choice("Downloads button", ToolbarOptions.Downloads.allCases.map { ($0.title, $0) }, \.toolbar.downloads,
                        enabled: { $0.toolbar.shows(.downloads) }),
-                toggle("Downloads in the sidebar", \.toolbar.sidebarDownloads, "The button at the top of the sidebar."),
                 toggle("“Add” beside the plus", \.toolbar.labelsAdd, keywords: "label", enabled: { $0.toolbar.shows(.add) }),
             ]),
             SettingsSection(rows: [

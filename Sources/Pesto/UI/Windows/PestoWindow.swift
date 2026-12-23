@@ -262,6 +262,8 @@ final class PestoWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         }
     }
 
+    var lightsStandOnBar: Bool { (contentView as? ShellView)?.panesShowBars == true }
+
     /// The frame's hover area for the lights (Option, and the ×, − and + on hover) is laid out once, where AppKit put the
     /// buttons, and never follows them: moved buttons only lit for a pointer where they used to be.
     ///
@@ -406,8 +408,28 @@ final class PestoWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
         inWindowPanels.syncKeys()
     }
 
-    /// Also from the shell's layout while the sidebar is on the right, where the lights go with it.
+    private var systemLightsX: [Double] = []
+    private var lightsMoved: [NSObjectProtocol] = []
+    private var placingLights = false, lightsMovedMeanwhile = false
+
+    deinit { lightsMoved.forEach(NotificationCenter.default.removeObserver) }
+
+    /// Also from the shell's layout while the sidebar is on the right, where the lights go with it, and whenever AppKit moves
+    /// them: it lays the title bar out again as the keys or the title change, with them in its own corner. Left to the next
+    /// layout, they were drawn there for a frame (bug-2270).
     func positionTrafficLights() {
+        guard !placingLights else { lightsMovedMeanwhile = true; return }
+        placingLights = true
+        defer { placingLights = false }
+        // Moving one can make AppKit put another back meanwhile. Not for ever, should the two disagree.
+        for _ in 0..<4 {
+            lightsMovedMeanwhile = false
+            placeTrafficLights()
+            guard lightsMovedMeanwhile else { return }
+        }
+    }
+
+    private func placeTrafficLights() {
         // Full screen is the system's to place, except lights still out of the window (bug-449).
         let fullScreen = styleMask.contains(.fullScreen)
         // The system's spacing between the buttons stays (20 pt on macOS 15, 23 on 26, bug-445).
@@ -422,7 +444,17 @@ final class PestoWindow: NSWindow, FloatingLightsWindow, InWindowPanelHosting {
             : Double(shell?.trafficLightsOffset ?? 0)
         let shift = fullScreen || parked ? .zero : (floatingLightsShift ?? .zero)
         var moved = false
-        let xs = TrafficLightLayout.originsX(system: buttons.map { Double($0.frame.minX) }, leading: TrafficLightLayout.leading + offset)
+        // As AppKit first spaced them: it moves them one at a time, so the gaps between them now can be anything.
+        if systemLightsX.count != buttons.count {
+            systemLightsX = buttons.map { Double($0.frame.minX) }
+            lightsMoved = buttons.map { b in
+                b.postsFrameChangedNotifications = true
+                return NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: b, queue: nil) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.positionTrafficLights() }
+                }
+            }
+        }
+        let xs = TrafficLightLayout.originsX(system: systemLightsX, leading: TrafficLightLayout.leading + offset)
         for (b, x) in zip(buttons, xs) {
             guard let sv = b.superview else { continue }
             if fullScreen, trafficLightsParked || b.frame.minX > -Self.parkedShift / 2 { continue }

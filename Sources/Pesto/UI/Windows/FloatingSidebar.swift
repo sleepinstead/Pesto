@@ -848,9 +848,33 @@ final class FloatingSidebarController {
 
     /// What slides: the sidebar, its shadow and, drawn in the window, the window's own lights in its top row.
     private var slidingLayers: [CALayer] {
-        let lights = usesWindowLights
-            ? [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { window.standardWindowButton($0)?.layer } : []
-        return ([slider.layer, shadowView.layer] + lights).compactMap { $0 }
+        ([slider.layer, shadowView.layer] + (usesWindowLights ? windowLights.map(\.layer) : [])).compactMap { $0 }
+    }
+
+    private var windowLights: [NSButton] {
+        [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { window.standardWindowButton($0) }
+    }
+
+    /// The window's lights are on the page's bar with the sidebar hidden: they stay in the window as it slides, and only
+    /// step the few points between the bar and its top row. Taken off the bar to ride in with it, they flashed (bug-2269).
+    private var lightsStay: Bool {
+        usesWindowLights && side == .left && !windowFullScreen() && (window as? FloatingLightsWindow)?.lightsStandOnBar == true
+    }
+
+    private func stepLights(shown: Bool) {
+        let lights = windowLights
+        let drawn = lights.map { ($0.layer?.presentation() ?? $0.layer)?.position }
+        if shown { showWindowLights(true) } else { (window as? FloatingLightsWindow)?.floatingLightsShift = .zero }
+        for (b, was) in zip(lights, drawn) {
+            guard let l = b.layer, let was else { continue }
+            let step = CABasicAnimation(keyPath: "position")
+            step.isAdditive = true
+            step.fromValue = NSValue(point: NSPoint(x: was.x - l.position.x, y: was.y - l.position.y))
+            step.toValue = NSValue(point: .zero)
+            step.duration = Metrics.hideDuration
+            step.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            l.add(step, forKey: Self.slideKey)
+        }
     }
 
     private func stopSlide() {
@@ -871,7 +895,8 @@ final class FloatingSidebarController {
         CATransaction.commit()
         placeShadow()
         // Its lights go where it goes, and the same animation takes them there.
-        showWindowLights(true, back: shown ? 0 : abs(slideFrame(shown: true).minX - slideFrame(shown: false).minX))
+        let stay = lightsStay
+        if !stay { showWindowLights(true, back: shown ? 0 : abs(slideFrame(shown: true).minX - slideFrame(shown: false).minX)) }
         let animation: CABasicAnimation
         if shown {
             // Arc's reveal (PestoCore's FloatingSidebarSpring): lands in ~0.115 s, swings ~4 pt past, settles by ~0.25 s.
@@ -898,11 +923,11 @@ final class FloatingSidebarController {
         animation.fromValue = from - layer.position.x
         animation.toValue = 0
         CATransaction.begin()
-        let lag = startLightsReadout(shown: shown)
+        let lag = stay ? nil : startLightsReadout(shown: shown)
         CATransaction.setCompletionBlock { MainActor.assumeIsolated { lag?.end(); completion() } }
-        stopSlide()
+        if stay { stepLights(shown: shown) } else { stopSlide() }
         // In full screen the lights are the system's, not in the sidebar's row.
-        let lightsRide = (window as? FloatingLightsWindow)?.floatingLightsShift != nil
+        let lightsRide = !stay && (window as? FloatingLightsWindow)?.floatingLightsShift != nil
         for l in lightsRide ? slidingLayers : [layer, shadowView.layer].compactMap({ $0 }) { l.add(animation, forKey: Self.slideKey) }
         CATransaction.commit()
     }
@@ -1555,7 +1580,7 @@ final class FloatingSidebarController {
         offEdge.reset()
         transitionGeneration &+= 1
         panel?.ignoresMouseEvents = false
-        showWindowLights(true)
+        if !lightsStay { showWindowLights(true) }
         // The ground's capture may not have drawn yet: its base covers the page for the reveal's first frames (bug-1608), and
         // goes while the panel still slides, which comes in tinted by the page as Arc's does (bug-1689).
         ground.holdBase()
@@ -2190,4 +2215,6 @@ extension NSView {
 /// builds without PestoWindow in its harness.
 @MainActor protocol FloatingLightsWindow: AnyObject {
     var floatingLightsShift: CGSize? { get set }
+    /// They show at the left end of the page's bar while the sidebar is hidden.
+    var lightsStandOnBar: Bool { get }
 }

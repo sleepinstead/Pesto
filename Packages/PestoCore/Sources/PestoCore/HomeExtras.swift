@@ -26,7 +26,7 @@ public enum HomeDefaultBrowser {
 
     public enum Bar: Equatable, Sendable {
         case none
-        /// Another browser has the links: "Pesto works best as your default browser", Try It for a Week, Set Pesto as Default.
+        /// Another browser has the links: Try It for a Week, Set Pesto as Default.
         case ask
         /// A week's try is up with Pesto still the default: keep it, or switch back to `previous` (its name, if known).
         case trialEnded(previous: String?)
@@ -49,11 +49,8 @@ public enum HomeDefaultBrowser {
     /// When a × pressed at `now` lets it ask again.
     public static func snooze(from now: Date) -> Date { now.addingTimeInterval(TimeInterval(snoozeDays) * 24 * 60 * 60) }
 
-    public static let askText = "Pesto works best as your default browser"
     public static let tryLabel = "Try It for a Week"
     public static let setLabel = "Set Pesto as Default"
-
-    public static func endedText(previous: String?) -> String { "You've had Pesto as your default browser for a week" }
 
     /// The button that goes back to the other browser, by its short name ("Google Chrome" is "Chrome").
     public static func switchBackLabel(previous: String?) -> String {

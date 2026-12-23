@@ -21,9 +21,9 @@ public enum SidebarHeaderLayout {
 
     public static func isNarrow(width: Double) -> Bool { width < narrowBelow }
 
-    /// Where the Downloads button's 32 pt box starts (Dia's, at the header's right end): before ← → ↻ when they are in the
+    /// Where the search button's 32 pt box starts, at the header's right end: before ← → ↻ when they are in the
     /// row, nil where it would touch the sidebar button.
-    public static func downloadsX(width: Double, afterLights: Double, navigation: Bool, developer: Bool = false) -> Double? {
+    public static func searchX(width: Double, afterLights: Double, navigation: Bool, developer: Bool = false) -> Double? {
         guard !(isNarrow(width: width) && (navigation || developer)) else { return nil }
         let end = developer ? width - 107 : navigation ? navButtons(width: width)[0].x : width - edgeInset
         let x = end - 2 - 32

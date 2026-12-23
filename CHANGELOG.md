@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.0.3
+
+- The traffic lights no longer flash or jump when the sidebar opens, closes or slides out, and the sidebar button keeps its color.
+- Search is at the top of the sidebar and Downloads at the bottom. Both always show, whatever the toolbar's settings.
+- The search and downloads lists open from the button you press, and never over the toolbar.
+- The command bar is slightly see-through, like the dialogs.
+- The home page asks to be your default browser with just its buttons, and shows its tip where they don't fit.
+
 ## 0.0.2
 
 - One new look for dialogs, buttons, menus, toasts and Settings, slightly see-through. Settings opens inside the browser window.

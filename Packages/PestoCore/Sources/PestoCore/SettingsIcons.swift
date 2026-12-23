@@ -95,7 +95,7 @@ public enum SettingsIcons {
                      "Suggestions under the address": "text.magnifyingglass", "Edit the address in place": "character.cursor.ibeam"]),
             (.purple, ["Height": "arrow.up.and.down", "Icon size": "textformat.size", "Use the website’s color": "paintbrush.fill",
                        "Line under the toolbar": "minus", "Hide until you need it": "eye.slash.fill", "Slide in without waiting": "hare.fill"]),
-            (.green, ["Downloads button": "arrow.down", "Downloads in the sidebar": "sidebar.left", "“Add” beside the plus": "plus"]),
+            (.green, ["Downloads button": "arrow.down", "“Add” beside the plus": "plus"]),
             (.red, ["Start over": "arrow.counterclockwise"]),
         ],
         .sidebar: [
