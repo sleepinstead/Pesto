@@ -1110,7 +1110,9 @@ final class SuggestionEngine {
                               subtitle: [sid.flatMap { store.space($0)?.title } ?? "", Self.humanURL(tab.tab?.url ?? "")].filter { !$0.isEmpty }.joined(separator: " · "),
                               url: tab.tab?.url, faviconKey: tab.tab?.faviconKey, symbol: tab.tab.flatMap { NativeAddress.symbol(for: $0.url) }, trailing: "Switch to Tab", score: 0, spaceID: sid)
         }
-        let archived = store.archive.lazy.filter { $0.item.tab != nil && self.suggests($0, on: self.barProfile) }.prefix(50).map { $0 }
+        // An array, which counts from 0: the lazy chain itself keeps the archive's own indices, so a position in it was another
+        // profile's tab, or past its start and a crash (crash-command-bar-archive-other-profile).
+        let archived = Array(store.archive.lazy.filter { $0.item.tab != nil && self.suggests($0, on: self.barProfile) }.prefix(50))
         for i in CommandBarRecents.archived(archived.map { $0.item.tab?.url ?? "" }, open: tabs.compactMap { $0.tab?.url }, limit: incognito ? 0 : 2) {
             let entry = archived[i]
             guard let t = entry.item.tab else { continue }

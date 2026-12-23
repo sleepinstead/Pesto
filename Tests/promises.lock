@@ -2617,6 +2617,7 @@ crash-capture-queue-reused-page Tests/BrowserManagerLifecycleTests.swift::captur
 crash-certificate-sheet-unreadable Tests/CertificateWindowTests.swift::anUnreadableIssuerOpensNoSheet  fe243a95ab5a
 crash-certificate-sheet-unreadable Tests/CertificateWindowTests.swift::anUnreadableLeafOpensNoSheet  683ec0251feb
 crash-child-window-attach-exception Tests/DockedWindowAccessibilityTests.swift::attachThatThrowsIsCaught  929a6998fd29
+crash-command-bar-archive-other-profile Tests/CommandBarIndexTests.swift::theEmptyBarListsItsOwnProfilesArchive  d40d9e540d11
 crash-command-bar-undo-after-close Tests/FieldTypingUndoTests.swift::undoAfterTheBarIsGoneDoesNothing  c8aff5f0a254
 crash-date-compare-27-2-beta Packages/PestoCore/Tests/PestoCoreTests/DateComparisonTests.swift::pestoCoreDoesNotCallFoundationsNewDateOperators  c4d763031e27
 crash-date-compare-27-2-beta Packages/PestoCore/Tests/PestoCoreTests/DateComparisonTests.swift::sameAnswersAsLessOrEqual  f96304d548b2

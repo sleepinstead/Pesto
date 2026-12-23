@@ -27,6 +27,7 @@ enum CommandBarIndexTests {
         scopeHintReflectsSpaceTriggerSetting()
         pestosOwnEnginesTakeTab()
         customSearchEnginesTakeTab()
+        theEmptyBarListsItsOwnProfilesArchive()
         print("Command bar index: \(checks) checks passed")
     }
 
@@ -357,5 +358,35 @@ enum CommandBarIndexTests {
         engine.resetIndex()
         check(store.settings.customSearchEngines.isEmpty, "the remove button takes it out of the list")
         check(engine.suggestions(for: "ex", mode: .newTab, currentTabID: nil).scope == nil, "a removed engine's keyword offers nothing")
+    }
+
+    /// 23 Dec 2026: with the newest archived tab on another profile, ⌘T, the home page or a swipe to the space crashed Pesto
+    /// ("Index out of bounds"); with another profile's tab further down, the empty bar offered that tab instead of its own.
+    // promise: crash-command-bar-archive-other-profile
+    @MainActor
+    private static func theEmptyBarListsItsOwnProfilesArchive() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let bindings = KeyBindingRegistry()
+        let engine = SuggestionEngine(store: store, bindings: bindings)
+        let home = store.orderedSpaces[0].id
+        let work = store.createSpace(title: "Work", emoji: "").id
+        store.setProfile(store.createProfile(name: "Work").id, forSpace: work)
+        func archive(_ url: String, in space: UUID) {
+            store.archiveTab(store.createTab(url: url, title: "", in: space, select: false).id, reason: .manual)
+        }
+        func offered(in space: UUID) -> [String] {
+            engine.suggestions(for: "", mode: .newTab, currentTabID: nil, spaceShown: space).items
+                .filter { $0.id.hasPrefix("arch:") }.compactMap(\.url)
+        }
+        for entry in store.archive { store.removeFromArchive(entry.id) }
+
+        archive("https://work-1.test/", in: work)
+        archive("https://home-1.test/", in: home)
+        archive("https://work-2.test/", in: work)
+        check(offered(in: work) == ["https://work-2.test/", "https://work-1.test/"], "the bar passes over another profile's archived tab (got \(offered(in: work)))")
+
+        archive("https://home-2.test/", in: home)
+        check(offered(in: work) == ["https://work-2.test/", "https://work-1.test/"], "the newest archived tab is another profile's")
+        check(offered(in: home) == ["https://home-2.test/", "https://home-1.test/"], "each profile's bar lists its own")
     }
 }
