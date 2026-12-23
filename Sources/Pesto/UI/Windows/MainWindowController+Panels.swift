@@ -1,0 +1,497 @@
+import AppKit
+import PestoEngine
+
+/// Dia's pop-up lists from this window's buttons: search (⇧⌘A), downloads (⇧⌘J) and extensions. One is open at a time.
+extension MainWindowController {
+    /// Where a panel hangs from while its button isn't on screen: the page's corner nearest to where that button would be.
+    private func panelAnchor(_ button: NSView?, bottom: Bool) -> (view: NSView, rect: NSRect?)? {
+        if let button {
+            // Dia's search list starts at the magnifying glass's own left edge, not its button's.
+            return (button, bottom ? button.bounds.offsetBy(dx: 8, dy: 0) : nil)
+        }
+        guard let content = window?.contentView else { return nil }
+        let b = content.bounds, inset: CGFloat = 12
+        return (content, NSRect(x: bottom ? b.minX + inset : b.maxX - inset, y: bottom == content.isFlipped ? b.maxY - inset : b.minY + inset, width: 0, height: 0))
+    }
+
+    private func closesOpenPanel(_ kind: String) -> Bool {
+        guard let open = listPopover else { return MenuPresses.shared.staysClosed(kind) }
+        let same = open.kind == kind
+        open.dismiss()
+        return same
+    }
+
+    private func open(_ panel: ListPopover, reloadsOn changes: @escaping () -> Void = {}) {
+        listPopover = panel
+        panel.show()
+        // Tabs that close and downloads that move on show in the open list.
+        func watch() {
+            withObservationTracking(changes) { [weak self, weak panel] in
+                DispatchQueue.main.async {
+                    guard let self, let panel, self.listPopover === panel, !panel.isClosing else { return }
+                    panel.reload(keepingSelection: true)
+                    watch()
+                }
+            }
+        }
+        watch()
+    }
+
+    // MARK: Search
+
+    func toggleSearchPanel() { if !closesOpenPanel("search") { showSearchPanel() } }
+
+    /// `only` opens straight on one longer list, as Show All does.
+    func showSearchPanel(_ only: SearchPanelList.Section? = nil) {
+        listPopover?.dismiss()
+        guard let anchor = panelAnchor(sidebarUI.searchAnchor, bottom: true) else { return }
+        searchPanelSection = only
+        let hint = KeyBindingRegistry.shared.action("searchTabs")?.primary?.display ?? ""
+        let panel = ListPopover(kind: "search", anchor: anchor.view, anchorRect: anchor.rect, side: .above, alignedRight: false,
+                                search: ("Search", hint)) { [weak self] query in
+            self?.searchRows(query) ?? []
+        } onClose: { [weak self] in self?.listPopover = nil }
+        open(panel) { [weak self] in
+            guard let self else { return }
+            _ = (self.store.archive.count, self.store.allTabs().count)
+        }
+    }
+
+    private func searchRows(_ query: String) -> [ListPopover.Row] {
+        let list = searchLists()
+        let rows = SearchPanelList.rows(open: list.open, closed: list.closed, visited: list.visited, query: query, only: searchPanelSection,
+                                        links: isIncognito ? [.downloads, .bookmarks] : SearchPanelList.Link.allCases)
+        return rows.map(searchRow)
+    }
+
+    private func searchLists() -> (open: [SearchPanelList.Entry], closed: [SearchPanelList.Entry], visited: [SearchPanelList.Entry]) {
+        let here = focusedSpaceID
+        let open: [SearchPanelList.Entry] = openRecentCards(limit: .max, allSpaces: true).flatMap(\.panes).compactMap { id in
+            guard let item = store.item(id), let tab = item.tab, !item.isEmptyTab else { return nil }
+            let space = store.spaceID(ofItem: id, window: windowID)
+            return .init(.open(id), title: item.displayTitle, url: tab.url, place: space == here ? nil : space.flatMap(store.space)?.title)
+        }
+        // An incognito window shows nothing of what the others did.
+        guard !isIncognito else { return (open, [], []) }
+        let closed: [SearchPanelList.Entry] = store.archive.compactMap { a in
+            guard let tab = a.item.tab, !a.item.isEmptyTab else { return nil }
+            return .init(.closed(a.id), title: a.item.displayTitle, url: tab.url, date: a.archivedAt)
+        }
+        let profile = store.profileID(space: here)
+        let visited = store.history.values.filter { CommandBarProfileScope.suggests($0, on: profile) }
+            .sorted { $0.lastVisit > $1.lastVisit }
+            .map { SearchPanelList.Entry(.visited($0.url), title: $0.title.isEmpty ? SuggestionEngine.humanURL($0.url) : $0.title, url: $0.url, date: $0.lastVisit) }
+        return (open, closed, visited)
+    }
+
+    private func searchRow(_ row: SearchPanelList.Row) -> ListPopover.Row {
+        switch row {
+        case .heading(let title): return .heading(title)
+        case .separator: return .separator
+        case .none(let text): return .note(text)
+        case .more(let section):
+            return .init(title: section.more, symbol: "ellipsis", trailing: .chevron) { [weak self] in self?.setSearchSection(section) ?? false }
+        case .back(let section):
+            return .init(title: section.title, symbol: "chevron.left") { [weak self] in self?.setSearchSection(nil) ?? false }
+        case .link(let link):
+            return .init(title: link.title, symbol: link.symbol, trailing: .chevron) { [weak self] in
+                guard let self else { return false }
+                switch link {
+                case .downloads: DispatchQueue.main.async { self.showDownloadsPanel() }
+                case .history: self.app.perform(HistoryPage.action)
+                case .bookmarks: self.store.createTab(url: "chrome://bookmarks", window: self.windowID)
+                }
+                return false
+            }
+        case .entry(let e):
+            let icon = app.favicons.image(for: e.url)
+            var out = ListPopover.Row(title: e.title.isEmpty ? SuggestionEngine.humanURL(e.url) : e.title, icon: icon, symbol: icon == nil ? "globe" : nil)
+            if let place = e.place { out.trailing = .text(place) }
+            out.run = { [weak self] in
+                guard let self else { return false }
+                switch e.target {
+                case .open(let id): self.showPickedTab(id)
+                case .closed(let id): self.sidebarActions.restoreArchived(id)
+                case .visited(let url): self.store.createTab(url: url, window: self.windowID, fresh: true)
+                }
+                return false
+            }
+            out.menu = { [weak self] in self?.searchMenu(e) }
+            return out
+        }
+    }
+
+    private func setSearchSection(_ section: SearchPanelList.Section?) -> Bool {
+        searchPanelSection = section
+        listPopover?.reload()
+        return true
+    }
+
+    private func searchMenu(_ e: SearchPanelList.Entry) -> NSMenu {
+        let menu = NSMenu()
+        MenuItems.add(menu, "Copy URL") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(e.url, forType: .string)
+        }
+        switch e.target {
+        case .open(let id):
+            menu.addItem(.separator())
+            MenuItems.add(menu, "Close Tab") { [weak self] in self?.sidebarActions.archiveTab(id) }
+        case .closed(let id):
+            menu.addItem(.separator())
+            MenuItems.add(menu, "Remove") { [weak self] in
+                self?.store.removeFromArchive(id)
+                self?.listPopover?.reload(keepingSelection: true)
+            }
+        case .visited(let url):
+            menu.addItem(.separator())
+            MenuItems.add(menu, "Remove from History") { [weak self] in
+                guard let self else { return }
+                self.store.deleteHistoryPage(url, profile: self.store.profileID(space: self.focusedSpaceID))
+                self.listPopover?.reload(keepingSelection: true)
+            }
+        }
+        return menu
+    }
+
+    // MARK: Downloads
+
+    func toggleDownloadsPanel() { if !closesOpenPanel("downloads") { showDownloadsPanel() } }
+
+    func showDownloadsPanel() {
+        listPopover?.dismiss()
+        guard let anchor = panelAnchor(sidebarUI.downloadsAnchor, bottom: false) else { return }
+        var views: [String: DownloadsTrayRowView] = [:]
+        let panel = ListPopover(kind: "downloads", anchor: anchor.view, anchorRect: anchor.rect, side: .below,
+                                alignedRight: DownloadsPanel.alignsRight(anchor.view, rect: anchor.rect), search: ("Search downloads", "")) { [weak self] query in
+            guard let self else { return [] }
+            let history = DownloadHistory.shared
+            let found = history.library(query: query, incognito: self.isIncognito)
+            var rows: [ListPopover.Row] = found.prefix(100).map { listed in
+                let view = views[listed.key] ?? DownloadsTrayRowView()
+                views[listed.key] = view
+                var colors = SidebarColors()
+                colors.isDark = SystemAppearance.shared.isDark
+                let ink: NSColor = colors.isDark ? .white : .black
+                (colors.hoverFill, colors.selectedFill) = (ink.withAlphaComponent(0.10), ink.withAlphaComponent(0.16))
+                view.colors = colors
+                view.now = Date()
+                view.listOpen = true
+                view.show(listed)
+                return .init(title: listed.name, view: view)
+            }
+            if rows.isEmpty { rows = [.note(query.isEmpty ? "No downloads yet" : "No Results")] }
+            rows += [.separator, .init(title: "Open Downloads Folder", symbol: "folder") {
+                NSWorkspace.shared.open(DownloadsPanel.folder)
+                return false
+            }]
+            if !self.isIncognito {
+                rows.append(.init(title: "Show All Downloads", symbol: "arrow.down.circle", trailing: .chevron) { [weak self] in
+                    guard let self else { return false }
+                    self.store.createTab(url: "chrome://downloads", window: self.windowID)
+                    return false
+                })
+            }
+            return rows
+        } onClose: { [weak self] in self?.listPopover = nil }
+        open(panel) { _ = (DownloadHistory.shared.entries.count, DownloadHistory.shared.live.map(\.percent)) }
+    }
+
+    // MARK: Add
+
+    /// The toolbar's and the split strip's Add button.
+    func toggleAddPanel(from button: NSView) { if !closesOpenPanel("add") { showAddPanel(from: button) } }
+
+    private func showAddPanel(from button: NSView) {
+        listPopover?.dismiss()
+        let width = ListPopover.Metrics.addWidth
+        let hasPage = selectedTab.map { !$0.isEmptyTab } ?? false
+        let tiles = AddTilesView(width: width - 2 * ListPopover.Metrics.inset, tiles: AddPanelList.tiles(hasPage: hasPage, incognito: isIncognito)) { [weak self] dots in
+            guard let self else { return }
+            let menu = AddMenu.make(store: self.store, ui: self.sidebarUI, actions: self.sidebarActions) { [weak self] in self?.listPopover?.dismiss() }
+            menu.toggle(from: dots, at: NSPoint(x: 0, y: -4))
+        } run: { [weak self] tile in
+            guard let self else { return }
+            self.listPopover?.dismiss()
+            DispatchQueue.main.async {
+                switch tile {
+                case .webpage: self.addSplitPane()
+                case .note: self.addNotePane()
+                case .capture: self.app.perform("capturePage")
+                }
+            }
+        }
+        let lists = searchLists(), here = selectedTabID
+        let open = lists.open.filter { e in if case .open(let id) = e.target { return id != here } else { return true } }
+        let panel = ListPopover(kind: "add", anchor: button, side: .below, alignedRight: true, search: ("Search or enter an address", ""),
+                                width: width, look: .add) { [weak self] query in
+            AddPanelList.rows(query: query, tiles: [], open: open, visited: lists.visited).compactMap { row in
+                switch row {
+                case .tiles:
+                    var r = ListPopover.Row()
+                    r.view = tiles
+                    r.viewHeight = AddTilesView.height
+                    return r
+                case .go(let typed, let isAddress):
+                    let engine = self?.commandBar.engine
+                    return .init(title: typed, detail: isAddress ? "Open" : "Search",
+                                 symbol: isAddress ? "globe" : "magnifyingglass") { [weak self] in
+                        self?.addPage(isAddress ? TypedURL.fromInput(typed) : engine?.searchURL(typed) ?? typed)
+                        return false
+                    }
+                case .entry(let e):
+                    let icon = self?.app.favicons.image(for: e.url)
+                    return .init(title: e.title.isEmpty ? SuggestionEngine.humanURL(e.url) : e.title, detail: SuggestionEngine.humanURL(e.url),
+                                 icon: icon, symbol: icon == nil ? "globe" : nil) { [weak self] in
+                        if case .open(let id) = e.target { self?.addPane(id) } else { self?.addPage(e.url) }
+                        return false
+                    }
+                }
+            }
+        } onClose: { [weak self, weak button] in
+            self?.listPopover = nil
+            (button as? ToolbarGlyphButton)?.openSymbol = nil
+        }
+        (button as? ToolbarGlyphButton)?.openSymbol = "rectangle.righthalf.inset.filled"
+        panel.onCommand = { [weak tiles] in tiles?.command($0) ?? false }
+        self.open(panel)
+    }
+
+    /// A page beside this one, in the split's empty pane that is open, or in a tab of its own with nothing open.
+    private func addPage(_ url: String) {
+        guard let current = selectedTabID else { store.createTab(url: url, window: windowID, fresh: true); return }
+        if store.item(current)?.isEmptyTab == true { loadInSelectedTab(url); return }
+        guard store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast("Cannot Add New Pane"); return }
+        openTabInSplit(store.createTab(url: url, select: false, window: windowID).id)
+        refresh()
+    }
+
+    /// An open tab beside this page.
+    private func addPane(_ id: UUID) {
+        guard let current = selectedTabID else { store.selectTab(id, window: windowID); return }
+        if store.item(current)?.isEmptyTab == true { fillEmptyPane(current, with: id) } else { openTabInSplit(id) }
+        refresh()
+    }
+
+    // MARK: Extensions
+
+    func toggleExtensionsPanel() { if !closesOpenPanel("extensions") { showExtensionsPanel() } }
+
+    func showExtensionsPanel() {
+        listPopover?.dismiss()
+        guard let anchor = panelAnchor(sidebarUI.extensionsAnchor, bottom: false) else { return }
+        let extensions = ExtensionStore.shared
+        extensions.reload()
+        let panel = ListPopover(kind: "extensions", anchor: anchor.view, anchorRect: anchor.rect, side: .below, alignedRight: true,
+                                search: extensionEntries.count > 8 ? ("Search extensions", "") : nil) { [weak self] query in
+            guard let self else { return [] }
+            let profile = self.profileDirectoryName, tab = self.selectedTabID
+            let entries = self.extensionEntries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                .filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+            var rows: [ListPopover.Row] = entries.map { e in
+                let id = e.extensionID, pinned = extensions.isPinned(id, inProfile: profile)
+                let icon = extensions.badged(extensions.toolbarIcon(for: e, profile: profile, tab: tab), extensions.badge(for: e, profile: profile, tab: tab),
+                                             tint: .labelColor)
+                let menu = { [weak self] in
+                    ExtensionsMenu.actionMenu(for: e, profile: profile, pinned: extensions.isPinned(id, inProfile: profile)) { url in
+                        self?.listPopover?.dismiss()
+                        self?.sidebarActions.openURL(url)
+                    }
+                }
+                var row = ListPopover.Row(title: e.name, icon: icon, symbol: icon == nil ? "puzzlepiece.extension" : nil)
+                row.trailing = .buttons([
+                    (pinned ? "pin.fill" : "pin", pinned ? "Unpin from Toolbar" : "Pin to Toolbar", { [weak self] _ in
+                        extensions.setPinned(id, !pinned, inProfile: profile)
+                        self?.listPopover?.reload(keepingSelection: true)
+                    }),
+                    ("ellipsis", "More", { button in menu().toggle(from: button, at: .zero) }),
+                ])
+                row.menu = menu
+                row.run = { [weak self] in
+                    // Its pop-up hangs from the puzzle piece the list hung from.
+                    let at = self?.sidebarUI.extensionsAnchor.flatMap { v in v.window?.convertToScreen(v.convert(v.bounds, to: nil)) }
+                    DispatchQueue.main.async { self?.runExtensionAction(id, triggerFrame: at, withoutButton: at == nil) }
+                    return false
+                }
+                return row
+            }
+            if rows.isEmpty { rows = [.note(query.isEmpty ? "No extensions yet" : "No Results")] }
+            rows += [.separator,
+                     .init(title: "Add Extension…", symbol: "plus") { [weak self] in
+                         self?.sidebarActions.openURL(ExtensionsMenu.webStore)
+                         return false
+                     },
+                     .init(title: "Manage Extensions…", symbol: "gearshape") { [weak self] in
+                         self?.app.perform("manageExtensions")
+                         return false
+                     }]
+            return rows
+        } onClose: { [weak self] in self?.listPopover = nil }
+        open(panel)
+    }
+}
+
+enum DownloadsPanel {
+    /// The folder downloads go to.
+    static var folder: URL { FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSHomeDirectory()) }
+
+    /// The button is in the window's right half (the toolbar's end): the panel's right side lines up with it.
+    @MainActor static func alignsRight(_ view: NSView, rect: NSRect?) -> Bool {
+        guard let content = view.window?.contentView else { return true }
+        return view.convert(rect ?? view.bounds, to: content).midX > content.bounds.midX
+    }
+}
+
+extension DownloadList.Listed {
+    /// The same for a download's row from its start to its end, so its view is kept.
+    var key: String {
+        switch self {
+        case .finished(let e): return "file " + e.path
+        case .live(let l): return "live \(l.id)"
+        }
+    }
+}
+
+/// The Downloads buttons' glyph: an arrow in a ring, which fills with the running downloads' progress.
+@MainActor
+enum DownloadsGlyph {
+    private static var cache: [String: NSImage] = [:]
+    static var help: String { "Downloads" + (KeyBindingRegistry.shared.action("viewDownloads")?.primary.map { " (\($0.display))" } ?? "") }
+
+    static func image(side: CGFloat, progress: Double?) -> NSImage {
+        // A step a pixel of ring wide: the glyph is drawn again only when it looks different.
+        let step = progress.map { Int((min(1, max(0, $0)) * 60).rounded()) }
+        let key = "\(side) \(step ?? -1)"
+        if let hit = cache[key] { return hit }
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            let line: CGFloat = 1.25, r = side / 2 - line / 2, c = NSPoint(x: rect.midX, y: rect.midY)
+            let ring = NSBezierPath()
+            ring.appendArc(withCenter: c, radius: r, startAngle: 0, endAngle: 360)
+            ring.lineWidth = line
+            NSColor.black.withAlphaComponent(step == nil ? 1 : 0.28).setStroke()
+            ring.stroke()
+            NSColor.black.setStroke()
+            if let step, step > 0 {
+                let arc = NSBezierPath()
+                arc.appendArc(withCenter: c, radius: r, startAngle: 90, endAngle: 90 - CGFloat(step) * 6, clockwise: true)
+                arc.lineWidth = line + 0.25
+                arc.lineCapStyle = .round
+                arc.stroke()
+            }
+            let arrow = NSBezierPath(), h = side * 0.23, head = side * 0.16
+            arrow.move(to: NSPoint(x: c.x, y: c.y + h))
+            arrow.line(to: NSPoint(x: c.x, y: c.y - h))
+            arrow.move(to: NSPoint(x: c.x - head, y: c.y - h + head))
+            arrow.line(to: NSPoint(x: c.x, y: c.y - h))
+            arrow.line(to: NSPoint(x: c.x + head, y: c.y - h + head))
+            arrow.lineWidth = line
+            arrow.lineCapStyle = .round
+            arrow.lineJoinStyle = .round
+            arrow.stroke()
+            return true
+        }
+        image.isTemplate = true
+        if cache.count > 200 { cache.removeAll() }
+        cache[key] = image
+        return image
+    }
+}
+
+/// The window's three lights drawn in the sidebar's header and the toolbar in full screen, where the system hides its own
+/// until the pointer reaches the top: grey at rest, in colour under the pointer, as Dia has them.
+@MainActor
+final class FullScreenLights: NSView {
+    private static let diameter: CGFloat = 12, pitch: CGFloat = 20
+    static let size = NSSize(width: diameter + 2 * pitch, height: 14)
+    private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
+    private var pressed: Int?
+    var dark = true { didSet { if dark != oldValue { needsDisplay = true } } }
+
+    init() {
+        super.init(frame: NSRect(origin: .zero, size: Self.size))
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("Window controls")
+        for name in [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(appActiveChanged), name: name, object: nil)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func appActiveChanged() { needsDisplay = true }
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private func circle(_ i: Int) -> NSRect {
+        NSRect(x: CGFloat(i) * Self.pitch, y: (bounds.height - Self.diameter) / 2, width: Self.diameter, height: Self.diameter)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        // Dia's stay in colour in full screen; grey only while another app is in front, as the system's do.
+        let colors = [NSColor(srgbRed: 1, green: 0.373, blue: 0.341, alpha: 1), NSColor(srgbRed: 1, green: 0.737, blue: 0.173, alpha: 1),
+                      NSColor(srgbRed: 0.157, green: 0.784, blue: 0.251, alpha: 1)]
+        let lit = hovering || NSApp.isActive
+        for i in 0..<3 {
+            let grey = (dark ? NSColor.white : .black).withAlphaComponent(dark ? 0.22 : 0.16)
+            (lit ? colors[i] : grey).setFill()
+            let path = NSBezierPath(ovalIn: circle(i))
+            path.fill()
+            if pressed == i {
+                NSColor.black.withAlphaComponent(0.25).setFill()
+                path.fill()
+            }
+            guard hovering, i != 1 else { continue }
+            let c = NSPoint(x: circle(i).midX, y: circle(i).midY), mark = NSBezierPath()
+            if i == 0 {
+                for s: CGFloat in [1, -1] {
+                    mark.move(to: NSPoint(x: c.x - 2.7, y: c.y - 2.7 * s))
+                    mark.line(to: NSPoint(x: c.x + 2.7, y: c.y + 2.7 * s))
+                }
+                mark.lineWidth = 1.2
+                NSColor.black.withAlphaComponent(0.55).setStroke()
+                mark.stroke()
+            } else {
+                // Two arrowheads pointing at each other: out of full screen.
+                for s: CGFloat in [1, -1] {
+                    mark.move(to: NSPoint(x: c.x - 0.7 * s, y: c.y + 0.7 * s))
+                    mark.line(to: NSPoint(x: c.x - 4 * s, y: c.y + 0.7 * s))
+                    mark.line(to: NSPoint(x: c.x - 0.7 * s, y: c.y + 4 * s))
+                    mark.close()
+                }
+                NSColor.black.withAlphaComponent(0.55).setFill()
+                mark.fill()
+            }
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+
+    private func light(at event: NSEvent) -> Int? {
+        let p = convert(event.locationInWindow, from: nil)
+        return (0..<3).first { circle($0).insetBy(dx: -3, dy: -3).contains(p) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        pressed = light(at: event)
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { pressed = nil; needsDisplay = true }
+        guard let pressed, light(at: event) == pressed, let window = window?.parent ?? window else { return }
+        switch pressed {
+        case 0: window.performClose(nil)
+        case 2: window.toggleFullScreen(nil)
+        default: break
+        }
+    }
+}

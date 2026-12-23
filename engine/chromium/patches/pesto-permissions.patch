@@ -1,0 +1,27 @@
+diff --git a/chrome/browser/ui/views/permissions/permission_prompt_factory.cc b/chrome/browser/ui/views/permissions/permission_prompt_factory.cc
+--- a/chrome/browser/ui/views/permissions/permission_prompt_factory.cc
++++ b/chrome/browser/ui/views/permissions/permission_prompt_factory.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/permissions/permission_prompt_factory.h"
++
++#include "chrome/browser/pesto_permission_hook.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -323,6 +325,14 @@
+     return nullptr;
+   }
+ 
++  // Pesto: its pages' prompts are Pesto's (pesto_permission_hook.h); Chrome's would hang off its never-shown window.
++  if (pesto::g_permission_prompt) {
++    if (std::unique_ptr<permissions::PermissionPrompt> prompt =
++            pesto::g_permission_prompt(web_contents, delegate)) {
++      return prompt;
++    }
++  }
++
+   if (web_app::AppBrowserController::IsWebApp(GetBrowser(web_contents))) {
+     return CreatePwaPrompt(web_contents, delegate);
+   } else if (delegate->ShouldCurrentRequestUseQuietUI()) {

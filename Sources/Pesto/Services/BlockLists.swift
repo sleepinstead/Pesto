@@ -1,0 +1,604 @@
+import PestoCore
+import PestoEngine
+import Foundation
+import Observation
+
+/// Settings ▸ Privacy ▸ Block lists (bug-507): lists added on top of the one Pesto ships. Each is
+/// fetched (or read, for a file), kept in the data folder's Blocklists folder and fetched again
+/// once it's old (CustomBlocklist.isDue). The engine gets Pesto's own list and every added list's
+/// domains as one set. Each source can be switched independently.
+@MainActor
+@Observable
+final class BlockLists {
+    /// Fetched copies, by address.
+    private(set) var cached: [String: CachedBlocklist] = [:]
+
+    /// Addresses being fetched now.
+    private(set) var fetching: Set<String> = []
+
+    /// Why the last fetch of an address failed; a good fetch clears it.
+    private(set) var failures: [String: String] = [:]
+
+    @ObservationIgnored private var addresses: [String] = []
+
+    /// The lists Standard fetches for YouTube's rules (StandardYouTubeRules): fetched and kept like the person's own,
+    /// but only their YouTube rules run.
+    @ObservationIgnored private var youTubeSources: [String] = []
+
+    /// The list Standard fetches for its `$popup` rules (StandardPopupRules, EasyList): kept like the person's own, but
+    /// only its pop-up rules are used.
+    @ObservationIgnored private var popupSources: [String] = []
+
+    /// Every list fetched and kept: the person's, then Standard's YouTube and pop-up ones.
+    private var fetchedAddresses: [String] { addresses + standardSources }
+
+    /// The lists Standard fetches for its own use.
+    private var standardSources: [String] { youTubeSources + popupSources.filter { !youTubeSources.contains($0) } }
+
+    /// A test's local stand-in for StandardYouTubeRules.sources (a comma-separated list of addresses).
+    nonisolated private static let youTubeSourceOverride: [String]? = ProcessInfo.processInfo.environment["PESTO_STANDARD_YOUTUBE_LISTS"]
+        .map { $0.split(separator: ",").map(String.init) }
+
+    /// A test's local stand-in for StandardPopupRules.sources.
+    nonisolated private static let popupSourceOverride: [String]? = ProcessInfo.processInfo.environment["PESTO_STANDARD_POPUP_LISTS"]
+        .map { $0.split(separator: ",").map(String.init) }
+
+    @ObservationIgnored private var started = false
+
+    @ObservationIgnored private var loaded = false
+
+    @ObservationIgnored private var loadingKept: Set<String> = []
+
+    private(set) var networkFailure: String?
+
+    /// The rules in use and how many lists they come from (Settings ▸ Privacy ▸ Block lists); nil until
+    /// the first set is built, and while a selection over Chromium's limit leaves the previous one active.
+    private(set) var inUse: (rules: Int, lists: Int)?
+
+    /// Each built-in list's rules ("adaway", "anudeep"), switched on or not.
+    private(set) var builtInCounts: [String: BlockListCount] = [:]
+
+    @ObservationIgnored private var refreshTimer: ScheduledWork?
+
+    @ObservationIgnored private var clock: Scheduler = LiveScheduler.shared
+
+    /// What the engine was last given: each address with its fetch date.
+    @ObservationIgnored private var publishedKey: [String]?
+
+    /// Reads and writes the folder and builds the engine's set, one job at a time.
+    @ObservationIgnored private let queue = DispatchQueue(label: "local.armaan.pestobrowser.blocklists", qos: .utility)
+
+    @ObservationIgnored var hidingChanged: (() -> Void)?
+
+    @ObservationIgnored private var hiding = DesktopHidingRules(lines: [])
+
+    /// The lists' procedural hiding (bug-845), by host; their scriptlets go to FilterPageScripts.
+    @ObservationIgnored private var procedural = ProceduralTable()
+
+    /// The lists' `$popup` rules: the new tabs a page may not open (PopupFilters).
+    @ObservationIgnored private var popups = PopupFilters()
+
+    @ObservationIgnored private let styles = NSCache<NSString, NSString>()
+
+    @ObservationIgnored private var personal = ""
+
+    @ObservationIgnored private var bundledSources: [String] = []
+
+    @ObservationIgnored private var pausedHosts: Set<String> = []
+
+    /// The scriptlets last installed, so a paused site reaches the page script at once (setPausedHosts) instead of
+    /// after the whole set is built again, which takes seconds with the built-in lists on.
+    @ObservationIgnored private var scriptlets = ScriptletTable()
+
+    @ObservationIgnored private var hadSyncedOnce = false
+
+    @ObservationIgnored private var deferredConfirm: (() -> Void)?
+
+    private init() {
+        styles.totalCostLimit = 4 << 20
+        styles.countLimit = 32
+        ChromiumFilterLists.onDeferredBrowserWake = { [weak self] in
+            guard let self, let pending = self.deferredConfirm else { return }
+            self.deferredConfirm = nil
+            pending()
+        }
+    }
+}
+
+extension BlockLists {
+    static let shared = BlockLists()
+
+    /// A list bigger than this isn't a block list.
+    nonisolated private static let maxBytes = 64 << 20
+
+    nonisolated private static let session = URLSession(configuration: NetworkRequests.withoutTraces(timeout: 60, headers: ["Accept": "text/plain, */*"]))
+
+    nonisolated(unsafe) private static var lastDomains: [String]? // only accessed on queue
+
+    nonisolated(unsafe) private static var chromiumOwnsDomains = false // accessed on queue
+
+    /// The last accepted inputs survive a restart with an oversized pending selection.
+    private struct AcceptedFilters: Codable {
+        let domains: [String]
+        let hiding: [String]
+        let rules: [DesktopNetworkRules.Rule]
+    }
+
+    nonisolated private static var acceptedURL: URL {
+        ChromiumFilterLists.directory.appendingPathComponent("accepted-filters.json")
+    }
+
+    func setPausedHosts(_ hosts: Set<String>) {
+        guard hosts != pausedHosts else { return }
+        pausedHosts = hosts
+        let table = scriptlets
+        let paused = hosts.sorted()
+        queue.async {
+            let json = table.json(paused: paused)
+            DispatchQueue.main.async { [self] in
+                if pausedHosts.sorted() == paused { FilterPageScripts.install(table: json) }
+            }
+        }
+        if PestoEngineRuntime.responds(to: NSSelectorFromString("setContentBlockingPausedHosts:")) {
+            PestoEngineRuntime.setContentBlockingPausedHosts(hosts.sorted())
+        }
+        hidingChanged?()
+        publish()
+    }
+
+    /// Whether a page at `opener` may not open a tab at `url`, by the lists' `$popup` rules; never from a paused site.
+    func blocksPopup(url: String, opener: String) -> Bool {
+        !isPaused(url: opener) && popups.blocks(url: url, opener: opener)
+    }
+
+    func isPaused(url: String) -> Bool {
+        guard let host = AppSettings.filterHost(url) else { return false }
+        return pausedHosts.contains(host)
+    }
+
+    func setPersonal(_ text: String?) {
+        let next = text ?? ""
+        guard next != personal else { return }
+        personal = next
+        publish()
+    }
+
+    func style(for host: String) -> String {
+        if pausedHosts.contains(host.lowercased()) { return "" }
+        if let value = styles.object(forKey: host as NSString) { return value as String }
+        let value = hiding.css(host: host)
+        styles.setObject(value as NSString, forKey: host as NSString, cost: value.utf8.count)
+        return value
+    }
+
+    /// The procedural selectors a page on `host` runs (bug-845): none while the site is paused.
+    func procedural(for host: String) -> [String] {
+        if pausedHosts.contains(host.lowercased()) { return [] }
+        return procedural.selectors(for: host)
+    }
+
+    nonisolated static var folder: URL {
+        let url = AppPaths.supportDir.appendingPathComponent("Blocklists", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private static func cacheURL(_ address: String) -> URL {
+        folder.appendingPathComponent(CustomBlocklist.cacheFileName(for: address))
+    }
+
+    /// The bundled list (resources/blocklist), read once on `queue`.
+    nonisolated(unsafe) private static var bundled: [String: [String]] = [:]
+
+    /// `settings.customBlocklists` now. The first call (at launch) reads the kept copies, gives the
+    /// engine its set and fetches what's old; later ones forget removed lists and fetch added ones.
+    func set(addresses new: [String], clock: Scheduler) {
+        guard started else {
+            started = true
+            self.clock = clock
+            addresses = new
+            youTubeSources = wantedYouTubeSources()
+            popupSources = wantedPopupSources()
+            let reading = fetchedAddresses
+            loadingKept.formUnion(reading)
+            queue.async {
+                let kept = reading.compactMap { address in
+                    (try? String(contentsOf: Self.cacheURL(address), encoding: .utf8)).flatMap(CachedBlocklist.init(text:))
+                }
+                DispatchQueue.main.async { [self] in
+                    loadingKept.subtract(reading)
+                    loaded = true
+                    for list in kept where fetchedAddresses.contains(list.url) { cached[list.url] = list }
+                    publish()
+                    refreshDue(atLaunch: true)
+                }
+            }
+            refreshTimer = clock.every(6 * 3600) { [weak self] in self?.refreshDue(atLaunch: false) }
+            return
+        }
+        let (removed, added) = CustomBlocklist.changes(from: addresses, to: new)
+        addresses = new
+        let stillFetched = wantedYouTubeSources() + wantedPopupSources()
+        for address in removed where !stillFetched.contains(address) {
+            cached[address] = nil
+            failures[address] = nil
+            queue.async { try? FileManager.default.removeItem(at: Self.cacheURL(address)) }
+            PestoLog.note("block list \(Self.logName(address)) removed")
+        }
+        updateStandardSources()
+        publish()
+        added.forEach { fetch($0) }
+    }
+
+    func setBundledSources(_ sources: [String]) {
+        guard bundledSources != sources else { return }
+        bundledSources = sources
+        updateStandardSources()
+        publish()
+    }
+
+    private func wantedYouTubeSources() -> [String] {
+        StandardYouTubeRules.addresses(builtInSources: bundledSources, subscribed: addresses,
+                                       sources: Self.youTubeSourceOverride ?? StandardYouTubeRules.sources)
+    }
+
+    private func wantedPopupSources() -> [String] {
+        StandardPopupRules.addresses(builtInSources: bundledSources, subscribed: addresses,
+                                     sources: Self.popupSourceOverride ?? StandardPopupRules.sources)
+    }
+
+    /// Standard's YouTube and pop-up lists follow the built-in lists: fetched when they come on, forgotten when they go
+    /// off, left to the person's own subscription while they have one (Strict).
+    private func updateStandardSources() {
+        guard started else { return }
+        let before = standardSources
+        youTubeSources = wantedYouTubeSources()
+        popupSources = wantedPopupSources()
+        let wanted = standardSources
+        guard wanted != before else { return }
+        let (removed, added) = CustomBlocklist.changes(from: before, to: wanted)
+        for address in removed where !addresses.contains(address) {
+            cached[address] = nil
+            failures[address] = nil
+            queue.async { try? FileManager.default.removeItem(at: Self.cacheURL(address)) }
+        }
+        let missing = added.filter { cached[$0] == nil && !loadingKept.contains($0) }
+        guard !missing.isEmpty else { return }
+        let atLaunch = !loaded
+        loadingKept.formUnion(missing)
+        queue.async {
+            let kept = missing.compactMap { address in
+                (try? String(contentsOf: Self.cacheURL(address), encoding: .utf8)).flatMap(CachedBlocklist.init(text:))
+            }
+            DispatchQueue.main.async { [self] in
+                loadingKept.subtract(missing)
+                var changed = false
+                for list in kept where fetchedAddresses.contains(list.url) && cached[list.url] == nil {
+                    cached[list.url] = list
+                    changed = true
+                }
+                if changed { publish() }
+                guard loaded else { return }
+                let active = missing.filter { fetchedAddresses.contains($0) }
+                CustomBlocklist.due(active, fetched: cached.filter { $0.value.hasNetworkSource }.mapValues(\.fetched),
+                                    now: clock.now, atLaunch: atLaunch).forEach { fetch($0) }
+            }
+        }
+    }
+
+    /// A fetched list's rules, as it applies on this engine; nil without a copy yet.
+    func count(_ address: String) -> BlockListCount? {
+        cached[address].map { BlockListCount($0, networkRules: ChromiumFilterLists.available) }
+    }
+
+    /// The person's own filters: what Pesto reads in them.
+    func personalCount(_ text: String?) -> BlockListCount {
+        BlockListCount(DesktopHidingRules.read(text ?? "", address: "", fetched: .distantPast), networkRules: ChromiumFilterLists.available)
+    }
+
+    /// Fetches the lists that are old, or that have no copy yet.
+    private func refreshDue(atLaunch: Bool) {
+        let eligible = fetchedAddresses.filter { !loadingKept.contains($0) }
+        CustomBlocklist.due(eligible, fetched: cached.filter { $0.value.hasNetworkSource }.mapValues(\.fetched), now: clock.now, atLaunch: atLaunch).forEach { fetch($0) }
+    }
+
+    /// Fetches (or reads) one list now. A failure keeps the copy it had.
+    func fetch(_ address: String) {
+        guard fetchedAddresses.contains(address), !fetching.contains(address), let url = URL(string: address) else { return }
+        fetching.insert(address)
+        let fetchedAt = clock.now
+        Task { [weak self] in
+            let outcome = await Self.load(url)
+            let result: Result<CachedBlocklist, BlockListError> = await Task.detached(priority: .utility) {
+                outcome.flatMap { text in
+                    let list = DesktopHidingRules.read(text, address: address, fetched: fetchedAt)
+                    guard !list.domains.isEmpty || !list.hidingRules.isEmpty || !list.networkRules.isEmpty else { return .failure(.noDomains) }
+                    return .success(list)
+                }
+            }.value
+            self?.finish(address, result)
+        }
+    }
+
+    private func finish(_ address: String, _ result: Result<CachedBlocklist, BlockListError>) {
+        fetching.remove(address)
+        guard fetchedAddresses.contains(address) else { return }  // removed while it loaded
+        switch result {
+        case .success(let list):
+            cached[address] = list
+            failures[address] = nil
+            let text = list.text
+            queue.async { try? text.write(to: Self.cacheURL(address), atomically: true, encoding: .utf8) }
+            publish()
+        case .failure(let error):
+            failures[address] = error.message
+            PestoLog.note("block list \(Self.logName(address)) not fetched: \(error.message)")
+        }
+    }
+
+    /// Gives the engine Pesto's list with every added one, when that changed.
+    private func publish() {
+        guard loaded else { return }
+        let pauses = pausedHosts.sorted()
+        let key = [personal, bundledSources.joined(separator: ","), pauses.joined(separator: ",")] + CustomBlocklist.engineKey(fetchedAddresses, fetched: cached.mapValues(\.fetched))
+        guard key != publishedKey else { return }
+        publishedKey = key
+        let lists = addresses.compactMap { cached[$0] }
+        let youTubeLists = youTubeSources.compactMap { cached[$0] }
+        let popupLists = popupSources.compactMap { cached[$0] }
+        let personalText = personal
+        let selected = bundledSources
+        queue.async {
+            for source in selected where Self.bundled[source] == nil {
+                Self.bundled[source] = Self.readBundled(source)
+            }
+            if Self.builtInCounts == nil {
+                let counts = Dictionary(uniqueKeysWithValues: Self.builtInSources.map { source in
+                    (source, BlockListCount(applied: (Self.bundled[source] ?? Self.readBundled(source)).count))
+                })
+                Self.builtInCounts = counts
+                DispatchQueue.main.async { [self] in builtInCounts = counts }
+            }
+            // Hide explicitly marked ad regions when built-in ad blocking is enabled.
+            // Use normal cosmetic rules so personal exceptions still apply.
+            let adRegions = selected.isEmpty ? [] : [
+                #"##[data-component="ad-slot"]"#,
+                "##.ad-container",
+                "##.dfp-slot",
+                "##[data-ad][data-ad-unit]:empty",
+                #"##[id^="div-gpt-ad"]"#,
+                #"##[class~="adContainer"][aria-label="Advertisement"]"#,
+            ]
+            let base = selected.flatMap { Self.bundled[$0] ?? [] }
+            // Standard's YouTube rules (uBlock Origin's, fetched while the built-in lists are on) run as their lists'.
+            let builtInPageRules = selected.isEmpty ? [] : youTubeLists.flatMap { list in
+                StandardYouTubeRules.rules(list).filter { ScriptletTable.counts($0, trusted: Scriptlets.isTrusted(source: list.url)) || Scriptlets.parse($0) == nil }
+            }
+            let user = DesktopHidingRules.read(personalText, address: "", fetched: .distantPast)
+            let sources = lists + [user]
+            let lines = sources.flatMap(\.networkRules)
+            // Pesto checks these itself when a page opens a tab, so Chromium's rule limit doesn't apply to them. Standard
+            // adds EasyList's (StandardPopupRules) while the built-in lists are on.
+            let standardPopupLines = selected.isEmpty ? [] : popupLists.flatMap(StandardPopupRules.rules)
+            let popupFilters = PopupFilters(lines: lines + standardPopupLines)
+            let mergedDomains = CustomBlocklist.merged([base] + sources.map(\.domains))
+            let hosts = ChromiumFilterLists.available ? (lines.isEmpty ? mergedDomains : CustomBlocklist.merged([base] + sources.map(\.plainDomains))) : []
+            let useNetwork = ChromiumFilterLists.available && (!lines.isEmpty || !hosts.isEmpty)
+            // Arm PestoContentBlocker before compiling DNR/WebKit/scriptlet rules so bundled domains block during slow launches.
+            if !Self.chromiumOwnsDomains && lines.isEmpty && !mergedDomains.isEmpty {
+                Self.setNativeDomains(mergedDomains)
+            }
+            let candidate = AcceptedFilters(domains: mergedDomains,
+                                            hiding: adRegions + builtInPageRules + sources.flatMap(\.hidingRules),
+                                            rules: useNetwork ? DesktopNetworkRules.compile(domains: hosts, lines: lines) : [])
+            var active = candidate
+            var notice: String?
+            let count = candidate.rules.count
+            if count > DesktopNetworkRules.dynamicRuleLimit {
+                let prior = (try? Data(contentsOf: Self.acceptedURL)).flatMap { try? JSONDecoder().decode(AcceptedFilters.self, from: $0) }
+                active = prior ?? AcceptedFilters(domains: base, hiding: [], rules: [])
+                let kept = prior == nil ? "Only the selected built-in lists are active." : "Your previous filters remain active."
+                notice = "Selection needs \(count) network rules. Chromium allows \(DesktopNetworkRules.dynamicRuleLimit). " + kept
+            }
+            let limitNotice = notice
+            let personalRules = BlockListCount(user, networkRules: useNetwork).applied
+            let total = BlockListCount.total(builtIn: selected.map { Self.bundled[$0] ?? [] }, builtInHiding: adRegions + builtInPageRules,
+                                             lists: sources, networkRules: useNetwork)
+            let listsInUse = selected.filter { !(Self.bundled[$0] ?? []).isEmpty }.count
+                + lists.filter { BlockListCount($0, networkRules: useNetwork).applied > 0 }.count + (personalRules > 0 ? 1 : 0)
+            let usage: (rules: Int, lists: Int)? = notice == nil ? (total, listsInUse) : nil
+            let domains = active.domains
+            let hiding = DesktopHidingRules(lines: active.hiding)
+            // Scriptlets and procedural hiding (bug-845), each list with its own trust (`trusted-` scriptlets and
+            // `:style()` only from uBlock Origin's lists and My filters).
+            var scriptlets = ScriptletTable()
+            var procedural = ProceduralTable()
+            for list in youTubeLists where !selected.isEmpty {
+                let trusted = Scriptlets.isTrusted(source: list.url)
+                scriptlets.add(lines: StandardYouTubeRules.rules(list), trusted: trusted)
+                procedural.add(lines: StandardYouTubeRules.rules(list), trusted: trusted)
+            }
+            let builtInPageCounts = (scriptlets.count, procedural.count)
+            for list in lists {
+                let trusted = Scriptlets.isTrusted(source: list.url)
+                scriptlets.add(lines: list.hidingRules, trusted: trusted)
+                procedural.add(lines: list.hidingRules, trusted: trusted)
+            }
+            scriptlets.add(lines: user.hidingRules, trusted: true)
+            procedural.add(lines: user.hidingRules, trusted: true)
+            let scriptletTable = scriptlets.json(paused: pauses)
+            let pageRuleCounts = (scriptlets.count - builtInPageCounts.0, procedural.count - builtInPageCounts.1)
+            DispatchQueue.main.async { [self] in
+                guard publishedKey == key else { return }
+                inUse = usage
+                self.hiding = hiding
+                self.procedural = procedural
+                self.scriptlets = scriptlets
+                popups = popupFilters
+                styles.removeAllObjects()
+                FilterPageScripts.install(table: scriptletTable)
+                hidingChanged?()
+            }
+            let rules = active.rules
+            if !ChromiumFilterLists.available || rules.isEmpty || !Self.chromiumOwnsDomains {
+                Self.setNativeDomains(domains)
+            }
+            if ChromiumFilterLists.available {
+                let hasRules = !rules.isEmpty
+                do {
+                    let exceptions = hasRules ? DesktopNetworkRules.siteExceptions(for: pauses, after: 0) : []
+                    let revision = try ChromiumFilterLists.publish(rules, siteExceptions: exceptions)
+                    DispatchQueue.main.async { [self] in
+                        guard publishedKey == key else { return }
+                        deferredConfirm = nil
+                        if hasRules {
+                            let woke = ChromiumFilterLists.wakeForRevision(revision)
+                            if !woke && hadSyncedOnce && PestoEngineRuntime.liveBrowserCount() == 0 {
+                                networkFailure = limitNotice
+                                deferredConfirm = { [weak self] in
+                                    guard let self, self.publishedKey == key else { return }
+                                    self.confirm(revision, key: key, hasNetworkRules: hasRules, filters: candidate, fallback: domains, notice: limitNotice)
+                                }
+                                return
+                            }
+                        } else {
+                            ChromiumFilterLists.clearSyncedRevisions()
+                        }
+                        confirm(revision, key: key, hasNetworkRules: hasRules, filters: candidate, fallback: domains, notice: limitNotice)
+                    }
+                } catch {
+                    ChromiumFilterLists.expectNetworkRules(false)
+                    Self.setNativeDomains(domains)
+                    Self.chromiumOwnsDomains = false
+                    DispatchQueue.main.async { [self] in
+                        if publishedKey == key { networkFailure = "Couldn’t save the network filters on this Mac." }
+                    }
+                }
+            }
+            PestoLog.note("block lists: \(domains.count) domains, \(lists.count) added \(lists.count == 1 ? "list" : "lists")"
+                + (usage.map { ", \($0.rules) rules in use from \($0.lists)" } ?? "")
+                + ", \(pageRuleCounts.0) scriptlets, \(pageRuleCounts.1) procedural"
+                + (builtInPageRules.isEmpty ? "" : "; YouTube: \(builtInPageCounts.0) scriptlets, \(builtInPageCounts.1) procedural")
+                + (standardPopupLines.isEmpty ? "" : "; pop-ups: \(standardPopupLines.count) rules"))
+        }
+    }
+
+    /// Keep native host protection during startup and compilation. An acknowledgement means
+    /// Chromium has swapped rules atomically. A superseded acknowledgement cannot change the engine.
+    private func confirm(_ revision: String, key: [String], hasNetworkRules: Bool, filters: AcceptedFilters, fallback: [String], notice: String?) {
+        networkFailure = notice
+        if !hasNetworkRules && PestoEngineRuntime.responds(to: NSSelectorFromString("synchronizeBundledNetworkFilter")) {
+            PestoEngineRuntime.synchronizeBundledNetworkFilter()
+            queue.async {
+                guard ChromiumFilterLists.isCurrent(revision) else { return }
+                Self.chromiumOwnsDomains = false
+                if notice == nil { Self.keep(filters) }
+                Self.setNativeDomains(fallback)
+                PestoLog.note("native domain filters active: " + revision)
+            }
+            return
+        }
+        Task { [weak self] in
+            for _ in 0..<100 {
+                guard let self, publishedKey == key else { return }
+                let folder = ChromiumFilterLists.directory
+                if (try? String(contentsOf: folder.appendingPathComponent("applied"), encoding: .utf8)) == revision {
+                    hadSyncedOnce = true
+                    ChromiumFilterLists.noteDefaultProfileSynced(revision)
+                    queue.async {
+                        guard ChromiumFilterLists.isCurrent(revision) else { return }
+                        if notice == nil { Self.keep(filters) }
+                        if hasNetworkRules {
+                            Self.setNativeDomains([])
+                            Self.chromiumOwnsDomains = true
+                        } else {
+                            Self.chromiumOwnsDomains = false
+                        }
+                        PestoLog.note("network filter revision active: " + revision)
+                    }
+                    return
+                }
+                if (try? String(contentsOf: folder.appendingPathComponent("failed"), encoding: .utf8)) == revision { break }
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            guard let self, publishedKey == key else { return }
+            queue.async {
+                guard ChromiumFilterLists.isCurrent(revision) else { return }
+                ChromiumFilterLists.expectNetworkRules(false)
+                Self.setNativeDomains(fallback)
+                Self.chromiumOwnsDomains = false
+            }
+            networkFailure = "Chromium couldn’t apply these network filters. The domain blocker is active. Try fewer lists and update again."
+        }
+    }
+
+    nonisolated private static func keep(_ filters: AcceptedFilters) {
+        do {
+            try JSONEncoder().encode(filters).write(to: acceptedURL, options: .atomic)
+        } catch {
+            PestoLog.note("Could not save the accepted filters for restart: " + error.localizedDescription)
+        }
+    }
+
+    /// Pesto's own lists in resources/blocklist, which the Privacy pane switches one by one.
+    nonisolated static let builtInSources = ["adaway", "anudeep"]
+
+    nonisolated(unsafe) private static var builtInCounts: [String: BlockListCount]? // only accessed on queue
+
+    /// A built-in list's domains. Only called on the publication queue.
+    nonisolated private static func readBundled(_ source: String) -> [String] {
+        let path = Bundle.main.path(forResource: source, ofType: "txt", inDirectory: "blocklist")
+        return path.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.map { ParsedBlocklist(text: $0).domains } ?? []
+    }
+
+    /// Only called on the publication queue.
+    nonisolated private static func setNativeDomains(_ domains: [String]) {
+        guard domains != lastDomains else { return }
+        PestoEngineRuntime.setBlockedDomains(domains)
+        lastDomains = domains
+    }
+
+    /// A list as pesto.log names it: its host, never the whole address (PestoLog).
+    private static func logName(_ address: String) -> String {
+        URL(string: address).flatMap { $0.isFileURL ? "file" : $0.host } ?? "?"
+    }
+
+    nonisolated private static func load(_ url: URL) async -> Result<String, BlockListError> {
+        if url.isFileURL {
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            guard size <= maxBytes else { return .failure(.tooBig) }
+            guard let data = try? Data(contentsOf: url) else { return .failure(.unreadable) }
+            return text(data)
+        }
+        do {
+            let (bytes, response) = try await session.bytes(from: url)
+            defer { bytes.task.cancel() }
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                return .failure(.status(http.statusCode))
+            }
+            guard let data = try await NetworkRequests.body(bytes, limit: maxBytes) else { return .failure(.tooBig) }
+            return text(data)
+        } catch {
+            return .failure(.network)
+        }
+    }
+
+    nonisolated private static func text(_ data: Data) -> Result<String, BlockListError> {
+        guard let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return .failure(.unreadable) }
+        return .success(text)
+    }
+}
+
+enum BlockListError: Error {
+    case network, status(Int), unreadable, tooBig, noDomains
+
+    var message: String {
+        switch self {
+        case .network: return "Couldn’t reach the list. Pesto tries again later."
+        case .status(let code): return "The server answered \(code). Pesto tries again later."
+        case .unreadable: return "Pesto couldn’t read the file."
+        case .tooBig: return "The list is bigger than 64 MB."
+        case .noDomains: return "Pesto found no supported domain, network or element-hiding rules in this list."
+        }
+    }
+}

@@ -1,0 +1,24 @@
+@main
+enum PestoStartupTests {
+    static func main() {
+        let args = ["Pesto", "https://example.org"]
+        let offline = "--disable-background-networking"
+        let launch = PestoStartup.launchArguments(args)
+        precondition(!launch.contains(offline))
+        precondition(launch.starts(with: args))
+        precondition(launch.contains("--disable-sync"))
+        precondition(launch.contains("--optimization-guide-performance-class=8"))
+        precondition(launch.contains("--disable-features=" + PestoStartup.disabled.joined(separator: ",")))
+        precondition(PestoStartup.launchArguments(launch) == launch)
+        // chrome://settings had an "AI innovations" page for these.
+        precondition(Set(["AimEnabled", "GoogleSearchAiModeWorkspace", "SkillsEnabled"]).isSubset(of: PestoStartup.disabled))
+        let optedOut = PestoStartup.launchArguments(args + [offline])
+        precondition(optedOut.contains(offline))
+        precondition(PestoStartup.launchArguments(optedOut) == optedOut)
+        // Started as "Pesto" (a name, not a path), it stopped with "could not apply its startup settings".
+        precondition(PestoStartup.executable(bundled: "/Applications/Pesto.app/Contents/MacOS/Pesto", argument: "Pesto")
+            == "/Applications/Pesto.app/Contents/MacOS/Pesto")
+        precondition(PestoStartup.executable(bundled: nil, argument: "/tmp/Pesto") == "/tmp/Pesto")
+        print("Startup checks passed")
+    }
+}

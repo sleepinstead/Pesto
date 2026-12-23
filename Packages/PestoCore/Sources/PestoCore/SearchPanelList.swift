@@ -1,0 +1,154 @@
+import Foundation
+
+/// Dia's search panel (⇧⌘A, the magnifying glass under the sidebar's lists): open tabs, tabs closed lately and, once
+/// something is typed, visited pages, with links to the longer lists under them. What it lists, in which order.
+public enum SearchPanelList {
+    public struct Entry: Equatable, Sendable {
+        public enum Target: Equatable, Sendable {
+            case open(UUID), closed(UUID), visited(String)
+        }
+        public let target: Target
+        public let title: String
+        public let url: String
+        /// The space an open tab is in, when that isn't the space in front.
+        public let place: String?
+        public let date: Date?
+
+        public init(_ target: Target, title: String, url: String, place: String? = nil, date: Date? = nil) {
+            self.target = target
+            self.title = title
+            self.url = url
+            self.place = place
+            self.date = date
+        }
+    }
+
+    public enum Section: String, Equatable, Sendable, CaseIterable {
+        case open, closed, visited
+
+        public var title: String {
+            switch self {
+            case .open: return "Open Tabs"
+            case .closed: return "Recently Closed"
+            case .visited: return "History"
+            }
+        }
+        public var more: String { self == .open ? "Show All" : "Show More" }
+    }
+
+    public enum Link: String, Equatable, Sendable, CaseIterable {
+        case downloads, history, bookmarks
+
+        public var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+        public var symbol: String {
+            switch self {
+            case .downloads: return "arrow.down.circle"
+            case .history: return "clock"
+            case .bookmarks: return "bookmark"
+            }
+        }
+    }
+
+    public enum Row: Equatable, Sendable {
+        case heading(String)
+        case entry(Entry)
+        case more(Section)
+        case back(Section)
+        case separator
+        case link(Link)
+        case none(String)
+    }
+
+    /// Rows a section shows beside the others, and the most one shows by itself.
+    public static let short = 5, long = 200
+
+    /// The rows for what is typed. `only` is the section Show All opened, with the way back at its top.
+    public static func rows(open: [Entry], closed: [Entry], visited: [Entry], query: String, only: Section? = nil, links: [Link] = Link.allCases) -> [Row] {
+        let words = self.words(query)
+        func found(_ section: Section) -> [Entry] {
+            let all: [Entry]
+            switch section {
+            case .open: all = open
+            case .closed: all = closed
+            // Pages open or closed lately are listed above already.
+            case .visited:
+                let listed = Set((open + closed).map(\.url))
+                all = words.isEmpty ? [] : visited.filter { !listed.contains($0.url) }
+            }
+            return ranked(all, words)
+        }
+        if let only {
+            let hits = found(only).prefix(long)
+            return [.back(only)] + (hits.isEmpty ? [.none("No Results")] : hits.map(Row.entry))
+        }
+        var out: [Row] = []
+        for section in Section.allCases {
+            let hits = found(section)
+            guard !hits.isEmpty else { continue }
+            out.append(.heading(section.title))
+            out += hits.prefix(short).map(Row.entry)
+            if hits.count > short { out.append(.more(section)) }
+        }
+        if words.isEmpty {
+            if !out.isEmpty, !links.isEmpty { out.append(.separator) }
+            return out + links.map(Row.link)
+        }
+        return out.isEmpty ? [.none("No Results")] : out
+    }
+
+    /// The first row the arrows and Return can be on.
+    public static func isSelectable(_ row: Row) -> Bool {
+        switch row {
+        case .heading, .separator, .none: return false
+        case .entry, .more, .back, .link: return true
+        }
+    }
+
+    static func words(_ query: String) -> [String] {
+        fold(query).split(whereSeparator: \.isWhitespace).map(String.init)
+    }
+
+    private static func fold(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }
+
+    /// Every word somewhere in the title or the address; titles that start with the words first, then titles with a word that
+    /// starts with them, and the given order within each.
+    static func ranked(_ entries: [Entry], _ words: [String]) -> [Entry] {
+        guard !words.isEmpty else { return entries }
+        let phrase = words.joined(separator: " ")
+        var groups: [[Entry]] = [[], [], []]
+        for e in entries {
+            let title = fold(e.title), url = fold(e.url)
+            guard words.allSatisfy({ title.contains($0) || url.contains($0) }) else { continue }
+            let starts = title.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            groups[title.hasPrefix(phrase) ? 0 : words.allSatisfy { w in starts.contains { $0.hasPrefix(w) } } ? 1 : 2].append(e)
+        }
+        return groups.flatMap { $0 }
+    }
+}
+
+/// The highlighted row of a list the arrows move through: past either end it goes round, over rows that can't be picked.
+public enum ListSelection {
+    public static func moved(from now: Int?, by step: Int, count: Int, selectable: (Int) -> Bool) -> Int? {
+        guard count > 0, step != 0 else { return now }
+        var i = now ?? (step > 0 ? -1 : count)
+        for _ in 0..<count {
+            i = (i + step % count + count) % count
+            if selectable(i) { return i }
+        }
+        return nil
+    }
+}
+
+/// Where a pop-up panel stands by the button that opened it: above or below it, lined up with one of its sides, and never past
+/// the screen's edge.
+public enum PopoverPlacement {
+    public enum Side: Equatable, Sendable { case above, below }
+
+    public static func frame(size: CGSize, anchor: CGRect, side: Side, alignedRight: Bool, gap: CGFloat = 6, screen: CGRect, margin: CGFloat = 8) -> CGRect {
+        let room = side == .above ? screen.maxY - margin - (anchor.maxY + gap) : anchor.minY - gap - (screen.minY + margin)
+        let height = min(size.height, max(80, room))
+        let x = min(max(alignedRight ? anchor.maxX - size.width : anchor.minX, screen.minX + margin), screen.maxX - margin - size.width)
+        let y = side == .above ? anchor.maxY + gap : anchor.minY - gap - height
+        return CGRect(x: x.rounded(), y: y.rounded(), width: size.width, height: height)
+    }
+}

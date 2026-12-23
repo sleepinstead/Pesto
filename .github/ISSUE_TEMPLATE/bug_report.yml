@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in Pesto doesn't work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Report a security problem on the **Security** tab instead, never here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what Pesto did instead. A screenshot or recording helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      placeholder: |
+        1. Open a new tab with ⌘T
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Pesto version
+      description: Pesto → About Pesto
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Extensions involved, or lines from pesto.log in ~/Library/Application Support/Pesto. Remove private addresses first.

@@ -1,0 +1,21 @@
+name: Feature request
+description: Something Pesto should do.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Pesto has no AI, no account and no telemetry. Requests for those are closed.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What gets in your way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you'd like
+      description: How it would work. If Dia or Arc does it, a screenshot of that helps.
+    validations:
+      required: true

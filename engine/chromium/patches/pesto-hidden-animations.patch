@@ -1,0 +1,145 @@
+Pesto's hidden Chromium host stops producing frames. Finish its Views animations
+on a bounded timer while preserving normal frame delivery in pages and popups.
+
+diff --git a/ui/views/animation/compositor_animation_runner.cc b/ui/views/animation/compositor_animation_runner.cc
+--- a/ui/views/animation/compositor_animation_runner.cc
++++ b/ui/views/animation/compositor_animation_runner.cc
+@@ -4,9 +4,20 @@
+ 
+ #include "ui/views/animation/compositor_animation_runner.h"
+ 
++#include <algorithm>
++
++#include "base/functional/bind.h"
++#include "ui/base/class_property.h"
+ #include "ui/views/widget/widget.h"
+ 
+ namespace views {
++namespace {
++DEFINE_UI_CLASS_PROPERTY_KEY(bool, kPestoHost, false)
++}  // namespace
++
++void CompositorAnimationRunner::MarkPestoHost(Widget* widget) {
++  widget->SetProperty(kPestoHost, true);
++}
+ 
+ ////////////////////////////////////////////////////////////////////////////////
+ // CompositorAnimationRunner
+@@ -62,10 +73,37 @@
+   }
+ 
+   start_tick_ = base::TimeTicks::Now() - elapsed;
+-  compositor_observation_.Observe(compositor);
++  interval_ = min_interval;
++  visibility_observation_.Observe(compositor);
++  OnCompositorVisibilityChanged(compositor, compositor->IsVisible());
++}
++
++void CompositorAnimationRunner::OnCompositorVisibilityChanged(
++    ui::Compositor* compositor, bool visible) {
++  if (!visible && widget_observation_.GetSource()->GetProperty(kPestoHost)) {
++    compositor_observation_.Reset();
++    if (!hidden_runner_) {
++      hidden_runner_ = gfx::AnimationRunner::CreateDefaultAnimationRunner();
++    }
++    hidden_runner_->Start(
++        std::max(interval_, base::Milliseconds(100)), base::TimeDelta(),
++        base::BindRepeating(&CompositorAnimationRunner::OnAnimationStep,
++                            base::Unretained(this)));
++    return;
++  }
++  if (hidden_runner_) {
++    hidden_runner_->Stop();
++  }
++  if (!compositor_observation_.IsObserving()) {
++    compositor_observation_.Observe(compositor);
++  }
+ }
+ 
+ void CompositorAnimationRunner::StopInternal() {
++  visibility_observation_.Reset();
++  if (hidden_runner_) {
++    hidden_runner_->Stop();
++  }
+   compositor_observation_.Reset();
+ }
+ 
+diff --git a/ui/views/animation/compositor_animation_runner.h b/ui/views/animation/compositor_animation_runner.h
+--- a/ui/views/animation/compositor_animation_runner.h
++++ b/ui/views/animation/compositor_animation_runner.h
+@@ -4,6 +4,8 @@
+ 
+ #ifndef UI_VIEWS_ANIMATION_COMPOSITOR_ANIMATION_RUNNER_H_
+ #define UI_VIEWS_ANIMATION_COMPOSITOR_ANIMATION_RUNNER_H_
++
++#include <memory>
+ 
+ #include "base/location.h"
+ #include "base/scoped_observation.h"
+@@ -22,8 +24,11 @@
+ class VIEWS_EXPORT CompositorAnimationRunner
+     : public gfx::AnimationRunner,
+       public ui::CompositorAnimationObserver,
++      public ui::CompositorObserver,
+       public WidgetObserver {
+  public:
++  static void MarkPestoHost(Widget* widget);
++
+   explicit CompositorAnimationRunner(
+       Widget* widget,
+       const base::Location& location = FROM_HERE);
+@@ -38,6 +43,9 @@
+   void OnAnimationStep(base::TimeTicks timestamp) override;
+   void OnCompositingShuttingDown(ui::Compositor* compositor) override;
+ 
++  void OnCompositorVisibilityChanged(ui::Compositor* compositor,
++                                     bool visible) override;
++
+   // WidgetObserver:
+   void OnWidgetDestroying(Widget* widget) override;
+ 
+@@ -51,6 +59,10 @@
+   void StopInternal();
+ 
+   base::TimeTicks start_tick_;
++  base::TimeDelta interval_;
++  std::unique_ptr<gfx::AnimationRunner> hidden_runner_;
++  base::ScopedObservation<ui::Compositor, ui::CompositorObserver>
++      visibility_observation_{this};
+ 
+   // Stops observing when the widget is destroyed. Once it is no longer
+   // observing, `compositor_observation_` must not be observing either.
+diff --git a/ui/views/animation/compositor_animation_runner_unittest.cc b/ui/views/animation/compositor_animation_runner_unittest.cc
+--- a/ui/views/animation/compositor_animation_runner_unittest.cc
++++ b/ui/views/animation/compositor_animation_runner_unittest.cc
+@@ -19,6 +19,30 @@
+ }
+ 
+ using CompositorAnimationRunnerTest = WidgetTest;
++
++TEST_F(CompositorAnimationRunnerTest, PestoHiddenHost) {
++  WidgetAutoclosePtr widget(CreateTopLevelPlatformWidget());
++  widget->Show();
++  CompositorAnimationRunner::MarkPestoHost(widget.get());
++  auto* compositor = widget->GetCompositor();
++  CompositorAnimationRunner runner(widget.get());
++  auto start = [&] {
++    runner.Start(kDuration, base::TimeDelta(),
++                 base::BindLambdaForTesting([](base::TimeTicks) {}));
++  };
++  compositor->SetVisible(true);
++  start();
++  EXPECT_TRUE(compositor->HasAnimationObserver(&runner));
++  compositor->SetVisible(false);
++  EXPECT_FALSE(compositor->HasAnimationObserver(&runner));
++  start();
++  EXPECT_FALSE(compositor->HasAnimationObserver(&runner));
++  compositor->SetVisible(true);
++  EXPECT_TRUE(compositor->HasAnimationObserver(&runner));
++  runner.Stop();
++  EXPECT_FALSE(compositor->HasAnimationObserver(&runner));
++  EXPECT_FALSE(compositor->HasObserver(&runner));
++}
+ 
+ TEST_F(CompositorAnimationRunnerTest, BasicCoverageTest) {
+   WidgetAutoclosePtr widget(CreateTopLevelPlatformWidget());

@@ -1,0 +1,121 @@
+import PestoCore
+import Testing
+
+/// The links Arc peeked from a pinned tab ("Peek and the copy
+/// toast's Share button"), on the lab page at 127.0.0.1.
+struct PeekTriggerTests {
+    static let page = "http://127.0.0.1:8765/lab.html"
+    static let other = "http://localhost:8765/other.html"
+    static let same = "http://127.0.0.1:8765/same.html"
+
+    static func opens(_ url: String, shift: Bool = false, newTab: Bool = false, pinned: Bool = true,
+                      _ change: (inout AppSettings) -> Void = { _ in }) -> Bool {
+        var s = AppSettings()
+        change(&s)
+        return PeekTrigger.opens(url, from: page, shiftClick: shift, newTab: newTab, fromPinned: pinned, settings: s)
+    }
+
+    @Test(.bug(id: "bug-12"))
+    func pinnedTabPeeksAtOtherHosts() {
+        #expect(Self.opens(Self.other))
+        #expect(Self.opens(Self.other, newTab: true))
+        #expect(!Self.opens(Self.same))
+    }
+
+    @Test func aNewTabLinkPeeksEvenOnTheSameHost() {
+        #expect(Self.opens(Self.same, newTab: true))
+    }
+
+    @Test(.bug(id: "bug-12"))
+    func todayTabsLoadUnlessEveryTabIsOn() {
+        #expect(!Self.opens(Self.other, pinned: false))
+        #expect(!Self.opens(Self.same, newTab: true, pinned: false))
+        #expect(Self.opens(Self.other, pinned: false) { $0.peekInEveryTab = true })
+    }
+
+    @Test(.bug(id: "bug-12"))
+    func shiftClickPeeksFromAnyTab() {
+        #expect(Self.opens(Self.same, shift: true, pinned: false))
+        #expect(!Self.opens(Self.same, shift: true) { $0.peekOnShiftClick = false })
+    }
+
+    @Test func settingsAndSchemes() {
+        #expect(!Self.opens(Self.other) { $0.peekLinksToOtherSites = false })
+        #expect(!Self.opens("file:///tmp/a.html", newTab: true))
+        #expect(!Self.opens("pesto://settings", shift: true))
+    }
+
+    /// A pinned tab's or favorite's pop-up, a sign-in window window.open made with features (Colab's Mount Drive asks
+    /// Google so, bug-1371), peeks as the tab's new-tab links do. Not one behind the page (a middle click) or one
+    /// the blocked pop-ups button opens (Open All goes to tabs, bug-357), and not an about:blank a script fills in later.
+    @Test(.bug(id: "bug-1371"))
+    func aPinnedTabsPopUpPeeks() {
+        func peeks(_ url: String = Self.other, background: Bool = false, reopened: Bool = false, pinned: Bool = true,
+                   _ change: (inout AppSettings) -> Void = { _ in }) -> Bool {
+            var s = AppSettings()
+            change(&s)
+            return PeekTrigger.popUpPeeks(url, from: Self.page, inBackground: background, reopenedFromBlocked: reopened,
+                                          fromPinned: pinned, settings: s)
+        }
+        #expect(peeks())
+        #expect(peeks(Self.same))
+        #expect(!peeks(pinned: false))
+        #expect(peeks(pinned: false) { $0.peekInEveryTab = true })
+        #expect(!peeks(background: true))
+        #expect(!peeks(reopened: true))
+        #expect(!peeks { $0.peekLinksToOtherSites = false })
+        #expect(!peeks("about:blank"))
+        #expect(!peeks(""))
+    }
+
+    /// Inside the Peek (bug-202).
+    @Test(.bug(id: "bug-202")) func aNewTabLinkInsideThePeekLeavesIt() {
+        #expect(PeekTrigger.leavesPeek(Self.other, shiftClick: false, newTab: true))
+        #expect(PeekTrigger.leavesPeek(Self.same, shiftClick: false, newTab: true))
+        #expect(PeekTrigger.leavesPeek("HTTPS://example.org/", shiftClick: false, newTab: true))
+        #expect(PeekTrigger.leavesPeek("file:///tmp/a.html", shiftClick: false, newTab: true))
+        // A plain link loads in the Peek, and so does a Shift-click.
+        #expect(!PeekTrigger.leavesPeek(Self.other, shiftClick: false, newTab: false))
+        #expect(!PeekTrigger.leavesPeek(Self.other, shiftClick: true, newTab: false))
+        // Pages a tab can't take without the opener, or that a page must not open.
+        #expect(!PeekTrigger.leavesPeek("about:blank", shiftClick: false, newTab: true))
+        #expect(!PeekTrigger.leavesPeek("", shiftClick: false, newTab: true))
+        #expect(!PeekTrigger.leavesPeek("pesto://settings", shiftClick: false, newTab: true))
+        #expect(!PeekTrigger.leavesPeek("javascript:alert(1)", shiftClick: false, newTab: true))
+    }
+
+    /// A ⇧⌘-clicked link on a pinned tab or a favorite opens in a Today tab in front, as in Arc 1.178, to the same host or
+    /// another; a Chromium page's link with target=_blank peeked, as its pop-up does (popUpPeeks, bug-1771).
+    @Test(.bug(id: "bug-1771"))
+    func aShiftCommandClickAsksForATabNotAPeek() {
+        let shift = KeyChord.Modifiers.shift.rawValue, command = KeyChord.Modifiers.command.rawValue
+        let option = KeyChord.Modifiers.option.rawValue, capsLock: UInt = 1 << 16
+        #expect(PeekPage.clickAsksForTab(clickModifiers: shift | command, clickAge: 0.1))
+        #expect(PeekPage.clickAsksForTab(clickModifiers: shift | command | capsLock, clickAge: 0.1))
+        // Other keys: a ⌘-click's tab behind, a ⇧-click's Peek, ⌥⇧⌘'s Split View, no click: the pop-up still peeks.
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: command, clickAge: 0.1))
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: shift, clickAge: 0.1))
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: option | shift | command, clickAge: 0.1))
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: 0, clickAge: 0.1))
+        // A pop-up long after the click, or with no click in the page (-1), isn't the click's.
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: shift | command, clickAge: 5))
+        #expect(!PeekPage.clickAsksForTab(clickModifiers: shift | command, clickAge: -1))
+    }
+
+    /// A pinned Reddit tab's comment picture (target=_blank to preview.redd.it) peeked the comment again: the Peek
+    /// loaded the picture's address afresh, with no referrer, and Reddit sends such a request to the comment.
+    @Test(.bug(id: "bug-1545"))
+    func aNewTabLinksPeekHostsTheEnginesPage() {
+        #expect(PeekPage.engineMakes(newTab: true, shiftClick: false))
+        // The Peek it fills is the one the link always took: popUpPeeks decides as opens does for a new-tab link.
+        var settings = AppSettings()
+        settings.peekLinksToOtherSites = true
+        settings.peekInEveryTab = false
+        #expect(PeekTrigger.popUpPeeks(Self.page, from: Self.page, inBackground: false, reopenedFromBlocked: false,
+                                       fromPinned: true, settings: settings)
+                == PeekTrigger.opens(Self.page, from: Self.page, shiftClick: false, newTab: true, fromPinned: true, settings: settings))
+        // A plain link to another host and a Shift-click: the Peek loads the address.
+        #expect(!PeekPage.engineMakes(newTab: false, shiftClick: false))
+        #expect(!PeekPage.engineMakes(newTab: false, shiftClick: true))
+    }
+}

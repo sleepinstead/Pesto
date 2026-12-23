@@ -1,0 +1,51 @@
+{
+  "adAwayEnabled" : true,
+  "anudeepEnabled" : true,
+  "autoArchive" : "twelveHours",
+  "autoArchiveEnabled" : true,
+  "autoPictureInPicture" : true,
+  "chromeEngine" : true,
+  "defaultLinkDestination" : {
+    "littleWindow" : {
+
+    }
+  },
+  "developerHosts" : [
+
+  ],
+  "disabledDefaultDeveloperHosts" : [
+
+  ],
+  "edgeToEdgeContent" : false,
+  "folderPreviews" : true,
+  "hapticFeedbackOnReorder" : true,
+  "hasSeenImportPrompt" : true,
+  "httpsOnly" : false,
+  "linkRoutes" : [
+
+  ],
+  "newTabButtonAtTop" : true,
+  "newTabButtonDefaultMigrated" : true,
+  "newTabOpens" : "homePage",
+  "newTabOpensDefaultMigrated" : true,
+  "newTabsAtTop" : true,
+  "openLinksInForeground" : false,
+  "peekInEveryTab" : false,
+  "peekLinksToOtherSites" : true,
+  "peekOnShiftClick" : true,
+  "perfHidesSiteNames" : false,
+  "perfRecording" : true,
+  "personalFiltersEnabled" : true,
+  "searchEngine" : "google",
+  "searchSuggestions" : false,
+  "showSpaceHeaderOnSingleSpace" : true,
+  "showStatusBar" : true,
+  "showToolbar" : true,
+  "tabSleepAfter" : "fourHours",
+  "tabSleepOnMemoryPressure" : false,
+  "tabSleepTimerEnabled" : true,
+  "toolbarDefaultMigrated" : true,
+  "toolbarShowsFullURL" : false,
+  "warnBeforeQuitting" : true,
+  "warnBeforeQuittingDefaultMigrated" : true
+}

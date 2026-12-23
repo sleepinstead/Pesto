@@ -1,0 +1,139 @@
+import PestoCore
+import Foundation
+import Testing
+
+/// What a key does while the tab switcher is open with ⌃ held (Arc's ModalItemSwitcher).
+struct TabSwitcherKeysTests {
+    @Test(.bug(id: "bug-696"))
+    func graveGoesBackLikeTheAppSwitcher() {
+        // ⌃` steps back, as ` does in macOS's ⌘Tab switcher and in Arc; ⌃⇧` forward again.
+        // The key above Tab: kVK_ANSI_Grave (50), and 10 on an ISO keyboard (§, a Danish Mac's ½).
+        #expect(TabSwitcherKeys.action(keyCode: 50, shift: false) == .move(-1))
+        #expect(TabSwitcherKeys.action(keyCode: 10, shift: false) == .move(-1))
+        #expect(TabSwitcherKeys.action(keyCode: 50, shift: true) == .move(1))
+    }
+
+    @Test(.bug(id: "bug-696"))
+    func theOtherKeysStayAsTheyWere() {
+        #expect(TabSwitcherKeys.action(keyCode: 48, shift: false) == .move(1))   // Tab
+        #expect(TabSwitcherKeys.action(keyCode: 48, shift: true) == .move(-1))   // ⇧Tab
+        #expect(TabSwitcherKeys.action(keyCode: 124, shift: false) == .move(1))  // →
+        #expect(TabSwitcherKeys.action(keyCode: 123, shift: false) == .move(-1)) // ←
+        #expect(TabSwitcherKeys.action(keyCode: 53, shift: false) == .cancel)    // Esc
+        #expect(TabSwitcherKeys.action(keyCode: 36, shift: false) == .commit)    // Return
+        #expect(TabSwitcherKeys.action(keyCode: 76, shift: false) == .commit)    // Enter
+        #expect(TabSwitcherKeys.action(keyCode: 0, shift: false) == nil)         // A
+    }
+
+    /// ⌃→ the next card, ⌃← the one before, as in Arc, whichever way the switcher went so far; ⇧ held too
+    /// doesn't turn them round (⇧ turns Tab and ` round). Letting go of ⌃ switches (tab-switcher-arrows.test).
+    @Test(.bug(id: "bug-1611"))
+    func theArrowsMoveEitherWayAsInArc() {
+        for shift in [false, true] {
+            #expect(TabSwitcherKeys.action(keyCode: 124, shift: shift) == .move(1))
+            #expect(TabSwitcherKeys.action(keyCode: 123, shift: shift) == .move(-1))
+        }
+    }
+
+    private static let cmdShift = KeyChord.Modifiers([.command, .shift]).rawValue
+    private static let fnKeypad: UInt = (1 << 23) | (1 << 21)
+
+    /// Next Recent Tab set to ⇧⌘↑, which Add Right Split also has by default: pressing it again while the
+    /// switcher is open moves to the next card. The switcher's own keys are looked up as its own, so a command
+    /// earlier in the list with the same keys doesn't stop them.
+    @Test func itsOwnShortcutMovesOnWhenAnotherCommandSharesIt() {
+        let shortcuts: [String: [KeyChord]] = [
+            "addRightSplit": [KeyChord(key: KeyChord.up, modifiers: Self.cmdShift)],
+            "recentTab": [KeyChord(key: KeyChord.up, modifiers: Self.cmdShift)],
+            "recentTabBackward": [KeyChord(key: KeyChord.down, modifiers: Self.cmdShift)],
+        ]
+        let up = KeyChord.Press(characters: KeyChord.up, keyCode: 126, modifiers: Self.cmdShift | Self.fnKeypad)
+        let down = KeyChord.Press(characters: KeyChord.down, keyCode: 125, modifiers: Self.cmdShift | Self.fnKeypad)
+        #expect(TabSwitcherKeys.direction(of: up, shortcuts: { shortcuts[$0] ?? [] }, typable: { _ in true }) == 1)
+        #expect(TabSwitcherKeys.direction(of: down, shortcuts: { shortcuts[$0] ?? [] }, typable: { _ in true }) == -1)
+    }
+
+    @Test func theDefaultsAndOtherKeys() {
+        let ctrl = KeyChord.Modifiers.control.rawValue
+        let ctrlShift = KeyChord.Modifiers([.control, .shift]).rawValue
+        let ctrlOpt = KeyChord.Modifiers([.control, .option]).rawValue
+        let shortcuts: [String: [KeyChord]] = [
+            "recentTab": [KeyChord(key: KeyChord.tab, modifiers: ctrl)],
+            "recentTabBackward": [KeyChord(key: KeyChord.tab, modifiers: ctrlShift)],
+            "recentTabAllSpaces": [KeyChord(key: KeyChord.tab, modifiers: ctrlOpt)],
+            "recentTabAllSpacesBackward": [KeyChord(key: KeyChord.tab, modifiers: ctrlOpt | KeyChord.Modifiers.shift.rawValue)],
+        ]
+        func direction(_ chars: String, _ mods: UInt) -> Int? {
+            TabSwitcherKeys.direction(of: KeyChord.Press(characters: chars, keyCode: 48, modifiers: mods),
+                                      shortcuts: { shortcuts[$0] ?? [] }, typable: { _ in true })
+        }
+        #expect(direction("\t", ctrl) == 1)
+        #expect(direction("\u{19}", ctrlShift) == -1)
+        #expect(direction("\t", ctrlOpt) == 1)
+        #expect(direction("\u{19}", ctrlOpt | KeyChord.Modifiers.shift.rawValue) == -1)
+        #expect(direction("\t", KeyChord.Modifiers.command.rawValue) == nil)
+    }
+}
+
+struct TabSwitcherRingTests {
+    /// Arc 1.177 (measured 12 Dec 2026): ⌃Tab to a tab in another space shows it only as selected.
+    @Test(.bug(id: "bug-1526"))
+    func aSwitcherPickIsNotRingedAsInArc() {
+        #expect(!TabSwitcherRing.rings(changedSpace: true, ringsAcrossSpaces: false), "into another space: no ring, as in Arc")
+        #expect(!TabSwitcherRing.rings(changedSpace: false, ringsAcrossSpaces: false), "within the space: the selection marks it")
+    }
+
+    /// "Ring tabs the tab switcher brings from another Space": the ring Pesto drew before, on a pick that changed space only.
+    @Test(.bug(id: "bug-1526"))
+    func theSettingRingsOnlyAPickFromAnotherSpace() {
+        #expect(TabSwitcherRing.rings(changedSpace: true, ringsAcrossSpaces: true))
+        #expect(!TabSwitcherRing.rings(changedSpace: false, ringsAcrossSpaces: true))
+    }
+
+    @Test(.bug(id: "bug-1526"))
+    func theTwoSwitchesAreOffByDefaultAndRemembered() throws {
+        #expect(!AppSettings().recentTabsInCurrentSpace)
+        #expect(!AppSettings().tabSwitcherRingsAcrossSpaces)
+        let older = try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8))
+        #expect(!older.recentTabsInCurrentSpace && !older.tabSwitcherRingsAcrossSpaces)
+        var settings = AppSettings()
+        settings.recentTabsInCurrentSpace = true
+        settings.tabSwitcherRingsAcrossSpaces = true
+        let saved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(saved.recentTabsInCurrentSpace && saved.tabSwitcherRingsAcrossSpaces)
+    }
+
+    @Test(.bug(id: "bug-1526"))
+    func theRingGoesWhenTheSelectionLeavesItsTab() {
+        let ringed = UUID(), other = UUID()
+        #expect(TabSwitcherRing.stays(on: ringed, isTab: true, selected: ringed), "still on the tab it landed on")
+        #expect(!TabSwitcherRing.stays(on: ringed, isTab: true, selected: other), "⌃Tab or ⌘1 on: no ring left behind on the old tab")
+        #expect(!TabSwitcherRing.stays(on: ringed, isTab: true, selected: nil), "no tab selected: nothing to ring")
+        #expect(TabSwitcherRing.stays(on: ringed, isTab: false, selected: other), "a folder the command bar revealed keeps its ring")
+    }
+}
+
+/// What the tab switcher lists (bug-1526): Arc 1.177's ⌃Tab lists every space's recent tabs.
+struct TabSwitcherScopeTests {
+    @Test(.bug(id: "bug-1526"))
+    func controlTabListsEverySpaceAsInArc() {
+        #expect(TabSwitcherScope.allSpaces(action: "recentTab", inCurrentSpace: false))
+        #expect(TabSwitcherScope.allSpaces(action: "recentTabBackward", inCurrentSpace: false))
+        #expect(!TabSwitcherScope.labelsSpaces(action: "recentTab"), "Arc's cards show the page alone")
+    }
+
+    @Test(.bug(id: "bug-1526"))
+    func theSettingKeepsControlTabInItsSpace() {
+        #expect(!TabSwitcherScope.allSpaces(action: "recentTab", inCurrentSpace: true))
+        #expect(!TabSwitcherScope.allSpaces(action: "recentTabBackward", inCurrentSpace: true))
+    }
+
+    @Test(.bug(id: "bug-467"))
+    func controlOptionTabAlwaysListsEverySpaceAndNamesThem() {
+        for inSpace in [false, true] {
+            #expect(TabSwitcherScope.allSpaces(action: "recentTabAllSpaces", inCurrentSpace: inSpace))
+            #expect(TabSwitcherScope.allSpaces(action: "recentTabAllSpacesBackward", inCurrentSpace: inSpace))
+        }
+        #expect(TabSwitcherScope.labelsSpaces(action: "recentTabAllSpaces"))
+    }
+}

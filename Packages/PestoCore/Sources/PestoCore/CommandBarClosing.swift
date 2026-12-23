@@ -1,0 +1,62 @@
+/// Where the keys go when the ⌘T / ⌘L bar closes.
+public enum CommandBarClosing: Equatable, Sendable {
+    /// A pick, Escape or a shortcut closed it: the keys were still the bar's.
+    case byBar
+    /// The bar's panel lost the keys and that closed it; `to` is the window that holds them now.
+    case lostKeys(to: KeyHolder)
+
+    /// The window holding the keys a moment after the bar lost them.
+    public enum KeyHolder: Equatable, Sendable {
+        /// None: Pesto is no longer the active app, or nothing took them yet.
+        case none
+        /// The bar's own window, a window over it (its Peek) or one inside it (its page).
+        case barsWindow
+        /// Another Pesto window (a second browser window, a Little Window, Settings).
+        case otherWindow
+    }
+
+    /// Whether the bar closes when its panel loses the keys to `holder`. A click on its window or on
+    /// another Pesto window closes it. Leaving Pesto for another app doesn't (bug-551): Arc keeps the
+    /// bar open with what was typed and gives it the keys again when Pesto comes back.
+    public static func closesBar(lostKeysTo holder: KeyHolder) -> Bool {
+        holder != .none
+    }
+
+    /// How long after opening the bar takes the keys back when they go: a page made behind it (⌘Return's
+    /// background tab, the page coming up as ⌘T opens) takes them on its own.
+    public static let keysGraceAfterOpening: Double = 0.6
+
+    /// Whether the bar's panel, having lost the keys `secondsOpen` after it opened, takes them back
+    /// instead of closing. Only while it is opening, and never from a click (bug-807): a click
+    /// outside the bar closes it whenever it comes, as in Arc.
+    public static func takesKeysBack(secondsOpen: Double, byClick: Bool) -> Bool {
+        !byClick && secondsOpen < keysGraceAfterOpening
+    }
+
+    /// The same, knowing whether Pesto is still the active app when the panel would take them. Another app took the
+    /// keys (⌘T, then ⌘Tab away within the grace): the panel leaves them there, or what's typed in that app goes
+    /// into the bar (bug-1427). The bar stays open for when Pesto comes back (bug-551).
+    public static func takesKeysBack(secondsOpen: Double, byClick: Bool, pestoActive: Bool) -> Bool {
+        pestoActive && takesKeysBack(secondsOpen: secondsOpen, byClick: byClick)
+    }
+
+    /// What takes the keys when Pesto comes back to the front with the bar still open (bug-551).
+    public enum ComingBack: Equatable, Sendable {
+        /// The bar's panel, brought to the front over its window.
+        case panel
+        /// The home page's search field: the bar drawn in the page has no panel to bring back.
+        case pageField
+    }
+
+    /// Where the keys go when Pesto comes back with the bar open: to its field in the page when the bar is the home page's
+    /// own search (its panel was never placed, and brought to the front it showed in the screen's corner), else to its panel.
+    public static func keysOnPestoBack(barInPage: Bool) -> ComingBack {
+        barInPage ? .pageField : .panel
+    }
+
+    /// True when the bar's window takes the keys back and focuses its page. Never from another
+    /// window that took them (bug-429): Arc leaves them where the click put them.
+    public var barsWindowTakesKeys: Bool {
+        self != .lostKeys(to: .otherWindow)
+    }
+}

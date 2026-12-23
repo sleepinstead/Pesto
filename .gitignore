@@ -1,0 +1,10 @@
+.DS_Store
+.build/
+.swiftpm/
+__pycache__/
+xcuserdata/
+*.xcodeproj
+*.xcworkspace
+/build/
+/vendor/
+/Pesto.app/

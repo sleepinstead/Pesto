@@ -1,0 +1,490 @@
+import AppKit
+import PestoEngine
+import ObjectiveC
+import QuickLookThumbnailing
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// The command bar: opening it, what it suggests, and what a commit does.
+/// Split from MainWindowController.swift so that an edit compiles this part, not all of it (docs/development.md).
+extension MainWindowController {
+    // MARK: Command bar
+
+    /// `group`: the group whose + row opened the bar (Open folders on cards); its new tab goes at the group's end.
+    func openCommandBar(_ mode: CommandBarMode, fromSidebarAddress: Bool = false, group: UUID? = nil) {
+        guard let window else { return }
+        // The bar takes the popup's focus, which closes it: its row then closes it rather than opening it again (bug-1654).
+        if !commandBar.isOpen { popupUnderCommandBar = ExtensionPopupWindow.shownExtensionID }
+        // The bar takes over from the sidebar's address field edited in place (bug-344).
+        (shell.sidebarHost as? SidebarView)?.endAddressEditing()
+        // A click on the address that closed the bar leaves it closed (Arc, bug-88).
+        if mode == .editURL, NSApp.currentEvent?.type == .leftMouseUp,
+           commandBarClosingClick.isClosingClick(lastMouseDown: ProcessInfo.processInfo.systemUptime
+                - CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown)) {
+            return
+        }
+        // Settings ▸ Tabs ▸ "New tab opens": Home Page makes a New Tab that shows the home page, and the bar opens on its
+        // box once it is on screen.
+        let newTab = HomePage.newTab(opens: store.settings.newTabOpens, homeShown: homeShown,
+                                     forGroup: group != nil, standalone: isStandalone)
+        // Web Page (bug-2008): a tab loading the page, an extension's new tab page in Chrome's place, and no bar.
+        if mode == .newTab, !fromSidebarAddress, newTab == .pageTab {
+            if commandBar.isOpen { commandBar.close() }
+            openWebPageTab()
+            return
+        }
+        if mode == .newTab, !fromSidebarAddress, newTab == .homeTab {
+            if commandBar.isOpen { commandBar.close() }
+            openHomeTab()
+            return
+        }
+        // An empty split pane gets Arc's "Search or Enter URL…" bar; the result fills the pane.
+        let fillingEmptyPane = selectedTab?.isEmptyTab == true
+        commandBarEmptyPane = fillingEmptyPane ? selectedTabID : nil
+        // A Chromium page's address is shown as pesto:// (bug-944); Return opens it again as chrome://.
+        let prefill = mode == .editURL && !fillingEmptyPane ? selectedTab?.tab.map { ChromePageAddress.display($0.url) } : nil
+        let effectiveMode: CommandBarMode = (mode == .editURL && (selectedTab == nil || fillingEmptyPane)) ? .newTab : mode
+        commandBarAnchor = fromSidebarAddress ? (shell.sidebarHost as? SidebarView)?.addressFrameOnScreen : nil
+        commandBar.compact = commandBarAnchor != nil
+        // Arc's ⌘L on a page that shows the developer bar edits it in place, the suggestions across the card; with "Show
+        // suggestions under the toolbar’s address" on, any toolbar's does, and a click on its address (ToolbarAddressPanel).
+        let devBar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.addressBarOnScreen
+        commandBarOverDeveloperBar = ToolbarAddressPanel.opens(editingURL: effectiveMode == .editURL && !fromSidebarAddress && prefill != nil,
+                                                               barShown: devBar != nil, developer: devBar?.developer == true,
+                                                               enabled: store.settings.suggestionsUnderToolbarAddress)
+        // On the home page the bar opens on its box (PestoCore HomePage), except from the sidebar's address, and except ⌘T from
+        // a folder's + row: Arc's bar over it (the page's own box and keys still open its search).
+        let arcBarOverPage = mode == .newTab && !homeSearchFromPage && newTab == .bar
+        // A window just shown (an incognito or Blank Window with Home Page) asks for the bar before its page is laid out:
+        // the box has no frame yet, and Arc's bar floated over the page (15 Dec 2026). Lay it out first.
+        if homeShown, homePage.boxOnScreen == nil { window.contentView?.layoutSubtreeIfNeeded() }
+        commandBarOnHome = homeShown && !fromSidebarAddress && !commandBarOverDeveloperBar && homePage.boxOnScreen != nil && !arcBarOverPage
+        // One presentation at a time. The panel takes over from the page's own search when that is open: left open, the
+        // panel's close went to it and the panel stayed on screen over the page that loaded (11 Dec 2026; test
+        // home-page-switch-to-command-bar). The page's search takes over from a panel on screen (the sidebar address's,
+        // then ⌘T or ⌘L): the panel goes.
+        if !commandBarOnHome, homePage.searching { homePage.endSearch() }
+        if commandBarOnHome, commandPanel?.isVisible == true { orderOutCommandPanel() }
+        if commandBarOnHome { homeSearchWaits = false }
+        commandBar.developer = commandBarOverDeveloperBar ? devBar.map {
+            CommandBarDeveloperInput(glyphCenterX: $0.glyphCenterX - $0.bar.minX, textX: $0.textX - $0.bar.minX, glyph: $0.glyph,
+                                     glyphTint: $0.tint, topRadius: $0.cardRadius, inputHeight: $0.bar.height, font: $0.font)
+        } : nil
+        commandBar.focusedSpaceID = focusedSpaceID
+        commandBar.quietUntilTyped = commandBarOnHome
+        commandBar.open(mode: effectiveMode, prefill: prefill, group: group)
+        // Arc draws the New Tab row as the active one while the bar makes a new tab; the
+        // sidebar scrolls to it (SpaceListView.revealActiveRow). A group's new tab goes elsewhere.
+        sidebarUI.newTabPlaceholderActive = effectiveMode == .newTab && !fillingEmptyPane && group == nil
+        // On the home page the bar is the page's own search: its field and rows drawn in the page, no panel.
+        if commandBarOnHome {
+            if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
+            // ⌘T on the home page is a new tab's page: it plays in again, as one opened fresh does.
+            if mode == .newTab, !homeSearchFromPage, group == nil { homePage.appear(first: true) }
+            takeKeysFromFloatingSidebar()
+            homePage.beginSearch(commandBar)
+            return
+        }
+        // Centred in the window, also when opened from the toolbar; from the sidebar's address, Arc's
+        // panel over the top of the sidebar, as wide as the address (bug-663).
+        if commandBarOverDeveloperBar, let devBar {
+            commandBar.panelWidth = devBar.bar.width
+        } else if let anchor = commandBarAnchor {
+            let address = (prefill ?? "") as NSString
+            let textWidth = address.size(withAttributes: [.font: NSFont.systemFont(ofSize: CGFloat(SidebarAddressPanel.fontSize), weight: .medium)]).width
+            commandBar.panelWidth = CGFloat(SidebarAddressPanel.width(textWidth: Double(textWidth), available: Double(window.frame.maxX - anchor.minX)))
+        } else {
+            commandBar.panelWidth = min(CommandBarLayout.width, window.frame.width - 80)
+        }
+        // The panel keeps no appearance of its own, so it follows macOS like the menus, sheets and
+        // popovers (bug-171): Arc's bar is dark over a light space while the Mac runs dark (bug-187).
+        commandHost.applyBeforeShowing()
+        positionCommandPanel()
+        if commandPanel.parent == nil { window.addChildWindow(commandPanel, ordered: .above) }
+        commandBarOpenedAt = Date()
+        if !HitchMonitor.background { NSApp.activate(ignoringOtherApps: true) }
+        // Key immediately (typing never waits); CommandBarView fades itself in.
+        commandPanel.makeKeyAndOrderFront(nil)
+        observeCommandBar()
+    }
+
+    private func observeCommandBar() {
+        guard !commandObserving else { return }
+        commandObserving = true
+        withObservationTracking {
+            _ = commandBar.rowPlaces
+            _ = commandBar.isOpen
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.commandObserving = false
+                guard let self, self.commandBar.isOpen else { return }
+                self.positionCommandPanel()
+                self.observeCommandBar()
+            }
+        }
+    }
+
+    func positionCommandPanel() {
+        guard let window else { return }
+        if commandBarOverDeveloperBar, let bar = (shell.focusedCard?.toolbarHost as? PaneToolbarView)?.addressBarOnScreen?.bar {
+            // Its top on the bar's, the card's width; the rows drop across the page (bug-663 follow-up, ToolbarAddressPanel).
+            let h = CGFloat(ToolbarAddressPanel.height(rows: commandBar.rowPlaces, barHeight: Double(bar.height)))
+            commandPanel.setFrame(NSRect(x: bar.minX, y: bar.maxY - h, width: bar.width, height: h), display: true)
+            return
+        }
+        if let opened = commandBarAnchor {
+            // Its top left on the address field's, where the field is now; the rows hang below (bug-663).
+            let anchor = (shell.sidebarHost as? SidebarView)?.addressFrameOnScreen ?? opened
+            let h = CGFloat(SidebarAddressPanel.height(rows: commandBar.rowPlaces))
+            commandPanel.setFrame(NSRect(x: anchor.minX, y: anchor.maxY - h, width: commandBar.panelWidth, height: h), display: true)
+            return
+        }
+        if commandBarOnHome, let box = homePage.boxOnScreen {
+            // Its field on the home page's box; the rows hang below it, over the row of sites.
+            let h = CommandBarView.height(forRows: commandBar.rowPlaces)
+            commandPanel.setFrame(NSRect(x: box.minX, y: box.maxY - h, width: box.width, height: h), display: true)
+            return
+        }
+        let h = CommandBarView.height(forRows: commandBar.rowPlaces)
+        let w = commandBar.panelWidth
+        let wf = window.frame
+        // The field stays put and rows hang below it, its top where Arc's is (PestoCore CommandBarPlacement, bug-2006),
+        // so a shorter list while typing doesn't move what you type into.
+        let top = CGFloat(CommandBarPlacement.top(windowMinY: Double(wf.minY), windowHeight: Double(wf.height)))
+        commandPanel.setFrame(NSRect(x: wf.midX - w / 2, y: top - h, width: w, height: h), display: true)
+    }
+
+    /// The bar's panel off screen, back at its own level.
+    func orderOutCommandPanel() {
+        guard let panel = commandPanel else { return }
+        if panel.parent != nil { window?.removeChildWindow(panel) }
+        panel.orderOut(nil)
+        panel.level = .floating
+    }
+
+    func hideCommandPanel() {
+        defer { homeBarClosed(escaped: commandBar.closingByEscape, typed: commandBar.query) }
+        // Over the developer bar: a click into the page leaves what was typed on the bar, as Arc's does (bug-1736).
+        if commandBarOverDeveloperBar, let bar = shell.focusedCard?.toolbarHost as? PaneToolbarView {
+            let ending: DeveloperAddressEdit.Ending = commandBar.closing == .pick ? .commit : commandBar.closingByEscape ? .cancel : .blur
+            bar.developerPanelClosed(ending, text: commandBar.query)
+        }
+        sidebarUI.newTabPlaceholderActive = false
+        if homePage.searching {
+            homePage.endSearch()
+            // The page's search has no panel; one on screen anyway goes as well, never left over the page.
+            guard commandPanel?.isVisible == true else {
+                commandBarLostKeysTo = nil
+                commandBarEmptyPane = nil
+                return
+            }
+        }
+        orderOutCommandPanel()
+        // Add Split View's empty pane goes with a bar dismissed without a pick, as in Arc (bug-1226); a pick fills it.
+        let emptyPane = commandBarEmptyPane
+        commandBarEmptyPane = nil
+        let stillEmpty = emptyPane.map { store.item($0)?.isEmptyTab == true && store.splitContaining($0) != nil } ?? false
+        if let pane = EmptyPaneBar.paneToClose(openedFor: emptyPane, closing: commandBar.closing, stillEmpty: stillEmpty) {
+            closeSplitPane(pane)
+            refresh()
+        }
+        // Lost to another window (a click in window 2 while ⌘L was open in window 1), the keys stay
+        // there: taking them back went on sending typing to this window's page (bug-429).
+        let lostTo = commandBarLostKeysTo
+        commandBarLostKeysTo = nil
+        let closing: CommandBarClosing = lostTo.map { .lostKeys(to: $0) } ?? .byBar
+        if closing.barsWindowTakesKeys { focusAfterCommandBar() }
+    }
+
+    /// Another app came to the front with the bar open: it stays with what was typed (bug-551, as in Arc),
+    /// below the other app's windows rather than floating over them.
+    private func commandBarWaitsForPesto() {
+        if NSApp.isActive { commandPanel.makeKeyAndOrderFront(nil); return }
+        commandPanel.waitsBehindOtherApps(over: window)
+    }
+
+    /// Pesto stopped being the active app with the bar open: it waits under the app now in front (bug-551), whatever became
+    /// of its keys. Waiting hung on the panel losing them, and at times it didn't, or took them back as Pesto left (the
+    /// 0.6 s grace after ⌘T): the bar stayed floating over the other app (Discord, nyx).
+    func commandBarPestoLeft() {
+        guard commandBar.isOpen, let panel = commandPanel, panel.isVisible, panel.level != .normal else { return }
+        PestoLog.note("command bar: Pesto left with the bar open; it waits for Pesto")
+        panel.waitsBehindOtherApps(over: window)
+    }
+
+    /// Pesto is in front again: the bar that waited takes the keys back. A click that brought Pesto back
+    /// closes it, as any click outside the bar does; the clicked window takes the keys before the
+    /// panel could lose them, so it never hears of that click otherwise.
+    func commandBarPestoCameBack() {
+        guard commandBar.isOpen, let panel = commandPanel else { return }
+        if CommandBarClosing.keysOnPestoBack(barInPage: commandBarOnHome && homePage.searching) == .pageField {
+            if let field = homePage.search?.field, field.currentEditor() == nil { window?.makeFirstResponder(field) }
+            return
+        }
+        panel.level = .floating
+        if let e = NSApp.currentEvent, [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(e.type), !panel.owns(e) {
+            commandBarLostTheKeys()
+            return
+        }
+        if !panel.isKeyWindow { panel.makeKeyAndOrderFront(nil) }
+    }
+
+    /// The bar's panel lost the keys, or a click went past it: a click in Pesto closes the bar, another
+    /// app coming to the front doesn't (CommandBarClosing).
+    func commandBarLostTheKeys() {
+        let event = NSApp.currentEvent
+        let clickAt = event?.type == .leftMouseDown ? event?.timestamp : nil
+        commandPanel.keysWent(owns: { [weak self] w in
+            guard let self else { return false }
+            return w === self.window || self.peeks.contains { $0.peekWindows.contains { $0 === w } }
+        }, finish: { [weak self] holder in
+            guard let self, self.commandBar.isOpen, !self.commandPanel.isKeyWindow else { return }
+            guard CommandBarClosing.closesBar(lostKeysTo: holder) else { self.commandBarWaitsForPesto(); return }
+            self.commandBarClosingClick.panelClosed(byMouseDownAt: clickAt)
+            self.commandBarLostKeysTo = holder
+            self.commandBar.close()
+        })
+    }
+
+    private func focusAfterCommandBar() {
+        // ⌘T from a Peek and Escape: the keys go back to the Peek still over its tab (bug-379).
+        if let peek = peeks.first(where: { !$0.isParked && $0.window?.isVisible == true }) {
+            peek.window?.makeKeyAndOrderFront(nil)
+            peek.focusPage()
+            return
+        }
+        window?.makeKeyAndOrderFront(nil)
+        currentBrowser?.setFocused(true)
+    }
+
+    func handleCommit(_ s: Suggestion?, typed: String, mode: CommandBarMode) {
+        let query = commandBar.query
+        // address: what opens is an address entered, not a search; counted for the completion (bug-667).
+        func open(_ url: String, address: Bool = false) {
+            var url = url, entered = address
+            // Another app's address opens that app, with no tab (bug-604).
+            switch AppLinkPrompt.openTyped(url) {
+            case .load: break
+            case .openApp, .refuse: return
+            case .search: url = commandBar.engine.searchURL(typed); entered = false
+            }
+            store.recordQuerySelection(query: query, url: url)
+            let fillsEmptyPane = selectedTab?.isEmptyTab == true
+            // A pinned tab keeps to its host: another host's address opens a Today tab (Arc).
+            let leavesPinned = !fillsEmptyPane && selectedTabID.map(store.isPinned) == true
+                && PinnedNavigation.typedURLOpensNewTab(url, from: selectedTab?.tab?.url ?? "")
+            // Air Traffic Control routes a typed URL too (bug-421): the tab opens in the route's space and the window
+            // goes there, as in Arc.
+            let route = isStandalone ? nil : store.settings.space(forTypedURL: url).flatMap { id in
+                store.orderedSpaces.contains(where: { $0.id == id }) ? id : nil
+            }
+            // A group's + row asked for a tab at the group's end, while the group is still there.
+            let group = commandBar.group.flatMap { store.item($0)?.isFolder == true ? $0 : nil }
+            let destination = TypedDestination.of(loadsInSelectedTab: (mode == .editURL || fillsEmptyPane) && selectedTabID != nil && !leavesPinned,
+                                                  route: route, focused: focusedSpaceID, group: group)
+            // Counted in the profile it opens in, not the one it was typed in (bug-864).
+            if entered { store.recordTyped(url: url, profile: store.profileID(space: destination.space(focused: focusedSpaceID))) }
+            switch destination {
+            case .selectedTab: loadInSelectedTab(url)
+            case .routed(let space): store.createTab(url: url, in: space, window: windowID, fresh: true)
+            case .newTab:
+                let tab = store.createTab(url: url, window: windowID, fresh: true)
+                if !isStandalone { browsers.beginRedirectRouting(for: tab.id, space: focusedSpaceID) }
+            case .group(let id):
+                let tab = store.createTab(url: url, in: store.spaceID(ofItem: id), parent: id, index: store.item(id)?.children.count,
+                                          window: windowID, fresh: true)
+                if !isStandalone { browsers.beginRedirectRouting(for: tab.id, space: focusedSpaceID) }
+            }
+        }
+        guard let s else {
+            if typed.isEmpty { return }
+            let address = SuggestionEngine.looksLikeURL(typed)
+            open(address ? SuggestionEngine.urlFromInput(typed) : commandBar.engine.searchURL(typed), address: address)
+            return
+        }
+        switch s.kind {
+        case .switchToTab(let id):
+            store.recordQuerySelection(query: query, url: s.url ?? "")
+            showPickedTab(id)
+        case .archived(let id):
+            // Filling a split's empty pane, the closed tab comes back into the split: restored behind, then picked as an
+            // open tab is. Selected by the restore, it left the split and its empty pane behind.
+            if selectedTab?.isEmptyTab == true, selectedTabID.flatMap({ store.splitContaining($0) }) != nil {
+                if store.restoreArchived(id, select: false) != nil { showPickedTab(id) }
+            } else {
+                store.restoreArchived(id)
+            }
+        case .navigate:
+            let address = TypedURL.navigation(typed: typed, rowURL: s.url, rowIsForTyped: typed == commandBar.query)
+            open(address ?? commandBar.engine.searchURL(typed), address: address != nil)
+        case .search:
+            open(s.url ?? commandBar.engine.searchURL(typed))
+        case .history, .topDomain:
+            open(s.url ?? "", address: true)
+        case .command(let id):
+            // Arc's "Extension: <name>" (bug-1580): its action on the page in front, as its toolbar button runs it.
+            if let ext = ExtensionCommand.extensionID(commandID: id) {
+                store.recordCommandUse(id)
+                PestoLog.note("command bar: extension \(ext) runs its action")
+                runExtensionAction(ext, shownBefore: popupUnderCommandBar, withoutButton: true)
+            } else {
+                app.perform(id)
+            }
+        case .switchSpace(let id):
+            store.focusSpace(id, window: windowID)
+        case .moveToSpace(let id):
+            if let t = selectedTabID { store.moveTabAndFollow(t, toSpace: id, window: windowID) }
+        case .revealFolder(let id):
+            guard store.spaceID(ofItem: id) == focusedSpaceID else { return }
+            store.revealInSidebar(id, window: windowID)
+            store.setExpanded(id, true, window: windowID)
+            if !sidebarVisible { toggleSidebar() }
+            sidebarUI.keyboardFocusID = id
+            let ui = sidebarUI, space = focusedSpaceID
+            DispatchQueue.main.async { SpaceListView.jumpToFolder(id, for: ui, space: space) }
+        case .moveToFolder(let id):
+            // Arc's toast says which folder took it, as ⌘D's says which space (bug-1503).
+            if let t = selectedTabID, store.moveTabToFolder(t, folder: id, window: windowID) {
+                showToast(PinTabToast.text(folderTitle: store.item(id)?.title ?? ""))
+            }
+        }
+    }
+
+    /// An open tab picked in the bar: filling Add Split View's new pane it comes into the split, as in Arc (bug-645);
+    /// otherwise the window switches to it.
+    func showPickedTab(_ id: UUID) {
+        let empty = selectedTab?.isEmptyTab == true ? selectedTabID : nil
+        let sameProfile = empty.map { store.profileDirectoryName(item: $0) == store.profileDirectoryName(item: id) } ?? false
+        switch SplitPanePick.of(picked: id, emptyPane: empty, panes: empty.map { store.paneTabIDs(for: $0) } ?? [], sameProfile: sameProfile) {
+        case .switchTo:
+            store.selectTab(id, window: windowID)
+        case .selectPane(let empty):
+            store.selectTab(id, window: windowID)
+            closeSplitPane(empty)
+        case .join(let empty):
+            fillEmptyPane(empty, with: id)
+        }
+    }
+
+    /// ⌘Return in the bar (Arc): the row's page in a new background tab, the current tab staying
+    /// in front; an open tab's row opens its address again rather than switching (bug-85).
+    func openInBackground(_ s: Suggestion?, typed: String) -> Bool {
+        guard let url = pageURL(s, typed: typed) else { return false }
+        store.recordQuerySelection(query: commandBar.query, url: url)
+        let tab = store.createTab(url: url, select: false, window: windowID, fresh: true)
+        store.markUnread(tab.id, false)  // Arc saves these read, unlike a link opened in the background
+        // Creating the page takes key from the bar; it takes key back and stays open, as while
+        // opening (windowDidResignKey).
+        commandBarOpenedAt = Date()
+        browsers.ensureRuntime(for: tab.id)  // load it so the title and favicon fill in
+        toastBackgroundTab(tab.id)
+        return true
+    }
+
+    /// A tab opened behind the page, from the bar or from a page (bug-543): with the sidebar out the
+    /// list scrolls to the new row, as Arc's and Dia's do (SidebarReveal); hidden, Arc says so in its toast.
+    func toastBackgroundTab(_ id: UUID) {
+        let space = store.spaceID(ofItem: id)
+        if SidebarReveal.showsOpenedTab(sidebarVisible: sidebarVisible, tabSpace: space, shownSpace: focusedSpaceID) {
+            SpaceListView.showOpenedTab(id, ui: sidebarUI)
+        }
+        guard let text = BackgroundTabToast.text(sidebarVisible: sidebarVisible, tabSpace: space, shownSpace: focusedSpaceID,
+                                                 tabSpaceTitle: space.flatMap { store.space($0)?.title }) else { return }
+        backgroundTabToasts += 1
+        PestoLog.note("background tab toast \(backgroundTabToasts): \(text)")
+        // Still up from the last one: it bumps and now holds this tab too; up with something else, or gone, it starts over.
+        announcedBackgroundTabs = toast.isTappable ? announcedBackgroundTabs + [id] : [id]
+        showToast(text) { [weak self] in
+            // Arc's toast is a button (bug-543): it opens the tab it announced, in its space.
+            guard let self, let tab = BackgroundTabToast.clickOpens(announced: self.announcedBackgroundTabs,
+                                                                   isOpen: { self.store.item($0)?.isTab == true }) else {
+                PestoLog.note("background tab toast clicked: nothing to open")
+                return
+            }
+            PestoLog.note("background tab toast clicked: \(self.store.item(tab)?.tab?.url ?? "")")
+            self.store.selectTab(tab, window: self.windowID)
+        }
+    }
+
+    /// Arc's "Tab restored to <space>. Click to view." (TabRestoredToast): a click leaves the Library and shows the
+    /// tab in its space, while it is still open (test library-restore-stays). Arc's toast is gone once the tab
+    /// shows (Arc 1.176, 1 Dec 2026: no toast in the picture of the shown tab; on its own it stays 4.85 s).
+    func toastRestoredTab(_ id: UUID) {
+        let title = store.spaceID(ofItem: id).flatMap { store.space($0)?.title } ?? ""
+        showToast(TabRestoredToast.text(spaceTitle: title)) { [weak self] in
+            guard let self, let tab = self.store.item(id), tab.isTab else {
+                PestoLog.note("restored tab toast clicked: nothing to open")
+                return
+            }
+            PestoLog.note("restored tab toast clicked: \(tab.tab?.url ?? "")")
+            self.toast.dismiss()
+            // A Blank Window shows only its own tabs (SidebarStore.selectTab refuses a space's there): the tab shows in a
+            // normal window, as Restore showed it before.
+            guard self.isStandalone, let space = self.store.spaceID(ofItem: id) else {
+                self.store.selectTab(id, window: self.windowID)
+                return
+            }
+            let normal = self.app.useNormalWindow(forSpace: space)
+            self.store.selectTab(id, window: normal.windowID)
+            normal.showWindow(nil)
+        }
+    }
+
+    /// ⌥Return in the bar: the row opens as a split pane beside the current tab instead of in its
+    /// place, an open tab of this space joining the split as it is. False takes it as Return: no
+    /// tab to split, an empty one (the row fills it), a tab in another space, a row with no page.
+    func openInSplit(_ s: Suggestion?, typed: String) -> Bool {
+        guard let current = selectedTabID, store.item(current)?.isEmptyTab == false else { return false }
+        if case .switchToTab(let id)? = s?.kind {
+            guard id != current, store.spaceID(ofItem: id) == store.spaceID(ofItem: current) else { return false }
+            if store.paneTabIDs(for: current).contains(id) {
+                store.selectTab(id, window: windowID)
+                return true
+            }
+        }
+        guard store.paneTabIDs(for: current).count < store.splitPaneLimit else {
+            showToast("Cannot Add New Pane")
+            return true
+        }
+        if case .switchToTab(let id)? = s?.kind {
+            store.recordQuerySelection(query: commandBar.query, url: s?.url ?? "")
+            let split = store.splitContaining(current).map { sp in store.addToSplit(sp.id, tabID: id, at: nil); return store.item(sp.id) }
+                ?? store.createSplit(with: [current, id], at: current)
+            store.selectTab(split.flatMap { store.paneID(for: id, in: $0) } ?? id, window: windowID)
+            return true
+        }
+        guard let url = pageURL(s, typed: typed) else { return false }
+        store.recordQuerySelection(query: commandBar.query, url: url)
+        guard store.addEmptyPane(nextTo: current, placement: .end, url: url) != nil else { return false }
+        refresh()
+        return true
+    }
+
+    /// The page a row opens anew (⌘Return, ⌥Return), nil for rows that open none.
+    private func pageURL(_ s: Suggestion?, typed: String) -> String? {
+        let url: String?
+        switch s?.kind {
+        case nil:
+            url = typed.isEmpty ? nil : SuggestionEngine.looksLikeURL(typed) ? SuggestionEngine.urlFromInput(typed) : commandBar.engine.searchURL(typed)
+        case .navigate?:
+            url = TypedURL.navigation(typed: typed, rowURL: s?.url, rowIsForTyped: typed == commandBar.query) ?? commandBar.engine.searchURL(typed)
+        case .search?:
+            url = s?.url ?? commandBar.engine.searchURL(typed)
+        case .switchToTab?, .archived?, .history?, .topDomain?:
+            url = s?.url
+        default:
+            url = nil
+        }
+        return url?.isEmpty == false ? url : nil
+    }
+
+    /// Arc's toast at the top right of the page (ShinyToast): Pesto's confirmations.
+    /// `accessory`: Arc's link under the toast ("Edit the shortcut ↗" under the full-screen hint, bug-1512).
+    func showToast(_ text: String, keyCap: (keys: String, after: String)? = nil, action: ShinyToast.Action? = nil,
+                   accessory: ShinyToast.Action? = nil, onTap: (() -> Void)? = nil) {
+        guard let window else { return }
+        let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
+        toast.show(text, keyCap: keyCap, action: action, accessory: accessory, page: page, in: window, theme: focusedSpace.theme, onTap: onTap)
+    }
+
+}
