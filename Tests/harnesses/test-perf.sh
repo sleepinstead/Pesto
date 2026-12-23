@@ -24,7 +24,8 @@ while IFS= read -r name; do
   case " $SAMPLES " in *" $name "*) ;; *) { "$TEST_DIR/perf-tests" "$name" > "$TEST_DIR/$name.log" 2>&1; echo $? > "$TEST_DIR/$name.rc"; } & ;; esac
 done < <("$TEST_DIR/perf-tests" --list)
 for name in $SAMPLES; do
-  printf '%s\n' "${names[@]}" | grep -qx "$name" || { echo "no perf test $name to run one at a time"; exit 1; }
+  # Not grep -q: it leaves at the match, and pipefail counts the printf it cut off as a failure.
+  printf '%s\n' "${names[@]}" | grep -x "$name" > /dev/null || { echo "no perf test $name to run one at a time"; exit 1; }
 done
 ( set +e; for name in $SAMPLES; do "$TEST_DIR/perf-tests" "$name" > "$TEST_DIR/$name.log" 2>&1; echo $? > "$TEST_DIR/$name.rc"; done ) &
 wait

@@ -9,7 +9,7 @@ struct DataPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SyncSection()
-            SettingsHeader("Your data").padding(.top, 28)
+            SettingsHeader("Your data").padding(.top, SettingsMetrics.sectionGap)
             SettingsCard {
                 SettingsPlainRow("Import from another browser", detail: importDetail, icon: SettingsIcon("square.and.arrow.down.fill", .blue),
                                  trailing: { Button("Import…") { actions.importData() } })

@@ -18,15 +18,14 @@ enum TabIconPicker {
               item.tab != nil || GroupIcon.picksLikeATab(item, item: { store.item($0) }, cards: store.settings.folderCards,
                                                                       siteIcons: store.settings.siteIconsOnFolders)
         else { return }
-        let popover = NSPopover()
-        popover.behavior = .transient
-        let set: (SpaceIcon) -> Void = { [weak popover] icon in
+        weak var popover: NSPopover?
+        let set: (SpaceIcon) -> Void = { icon in
             apply(icon, to: id, store: store, favicons: favicons)
             popover?.performClose(nil)
         }
         let look: GroupLookPicker? = item.isFolder ? GroupLookPicker(
             look: item.groupShowsFolder == true ? .folder : item.groupIconKey == nil ? .logo : nil
-        ) { [weak popover] choice in
+        ) { choice in
             choose(choice, for: id, store: store, favicons: favicons)
             popover?.performClose(nil)
         } : nil
@@ -34,14 +33,9 @@ enum TabIconPicker {
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) },
                                      onPickImage: { set(.image($0)) }, onRemove: { set(.none) },
                                      footer: look.map { AnyView($0) })
-        let host = NSHostingController(rootView: picker)
-        host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: SpaceIconPicker.size.width,
-                                           height: SpaceIconPicker.size.height + (look == nil ? 0 : SpaceIconPicker.footerHeight))
-        popover.contentViewController = host
-        popover.contentSize = host.preferredContentSize
         // Arc hangs it under the tile or the icon, its arrow pointing up at it.
-        popover.show(relativeTo: anchor.convert(rect, to: content), of: content, preferredEdge: content.isFlipped ? .maxY : .minY)
+        popover = IconPickerPopover.show(picker, size: NSSize(width: SpaceIconPicker.size.width, height: SpaceIconPicker.size.height + (look == nil ? 0 : SpaceIconPicker.footerHeight)),
+                                         relativeTo: anchor.convert(rect, to: content), of: content)
         shown = popover
     }
 
@@ -77,12 +71,8 @@ private struct GroupLookPicker: View {
     let onPick: (GroupIcon.Choice) -> Void
 
     var body: some View {
-        Picker("", selection: $look) {
-            Text("Tab's Logo").tag(Look?.some(.logo))
-            Text("Folder").tag(Look?.some(.folder))
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+        PestoSegments(titles: ["Tab's Logo", "Folder"],
+                      selection: Binding(get: { look == .logo ? 0 : look == .folder ? 1 : -1 }, set: { look = $0 == 1 ? .folder : .logo }))
         .frame(width: 220)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: look) { _, picked in

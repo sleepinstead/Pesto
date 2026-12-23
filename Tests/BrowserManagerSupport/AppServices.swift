@@ -7,19 +7,15 @@ import PestoEngine
     let title: String
     private(set) var completion: ((NSApplication.ModalResponse) -> Void)?
     var isUp: Bool { completion != nil }
-    init(title: String, actions: [DialogAction], question: String? = nil, symbol: String = "") { self.title = title }
-    /// The prompt from the site controls (bug-943), recorded as the card is.
+    init(title: String, actions: [DialogAction], symbol: String = "") { self.title = title }
     var onEnd: (() -> Void)?
-    func present(from anchor: NSRect, in window: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
-        present(over: window, completion: completion)
-    }
     func present(over window: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
         self.completion = completion
         Self.presented.append(self)
     }
     /// The permission card (bug-371) records itself the same way, with the page it sits on.
     private(set) var anchor: NSView?
-    func present(relativeTo rect: NSRect, of view: NSView, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+    func present(over view: NSView, under controls: (() -> NSRect?)? = nil, completion: @escaping (NSApplication.ModalResponse) -> Void) {
         anchor = view
         present(over: view.window ?? NSWindow(), completion: completion)
     }

@@ -6,7 +6,7 @@ import SwiftUI
 /// on its card (navigator.registerProtocolHandler) and Allow; a turned-down one is listed too, so it can ask again.
 struct LinkHandlersView: View {
     @Environment(SidebarStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
+    let close: () -> Void
     @State private var groups: [Group] = []
 
     /// Posted to put the sheet up over Settings ▸ Links.
@@ -20,93 +20,43 @@ struct LinkHandlersView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Websites that open links").font(.system(size: 13, weight: .bold))
-                    Text("Sites you let open email and other links, instead of an app on your Mac.")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
+        SettingsSheetFrame("Websites that open links", about: "Sites you let open email and other links, instead of an app on your Mac.", close: close) {
+            VStack(spacing: 0) {
+                SettingsSheetList(isEmpty: groups.isEmpty, empty: "When a website like Gmail asks to open email links and you allow it, it’s listed here.") {
+                    ForEach(groups) { group in
+                        if group.id != groups.first?.id { SettingsCardDivider() }
+                        if groups.count > 1 {
+                            SettingsMessage(text: group.name).frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, SettingsMetrics.cardRowInset).padding(.top, 12).padding(.bottom, 4)
+                        }
+                        ForEach(group.sites) { site in
+                            if site.id != group.sites.first?.id { SettingsCardDivider() }
+                            row(site, in: group)
+                        }
+                    }
                 }
-                Spacer(minLength: 8)
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .light)).frame(width: 32, height: 32).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help("Close")
-                .keyboardShortcut(.cancelAction)
-                .padding(.leading, 24)
+                SettingsSheetNote("A site asks when you visit it, as Gmail does for email links. Allowing it also makes Pesto your Mac’s app for those links. The same list is at chrome://settings/handlers.")
             }
-            .frame(height: 76)
-            .padding(.top, 8)
-            Divider()
-            list
-            Divider()
-            Text("A site asks when you visit it, as Gmail does for email links. Allowing it also makes Pesto your Mac’s app for those links. The same list is at chrome://settings/handlers.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 14)
         }
-        .padding(.horizontal, 24)
-        .frame(width: 508, height: 440)
         .onAppear(perform: reload)
     }
 
-    private var list: some View {
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 16) {
-                ForEach(groups) { group in
-                    VStack(alignment: .leading, spacing: 10) {
-                        if groups.count > 1 {
-                            Text(group.name).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
-                        }
-                        ForEach(group.sites) { site in row(site, in: group) }
-                    }
-                }
-            }
-            .padding(.vertical, 20)
-            .padding(.leading, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .overlay {
-            if groups.isEmpty {
-                Text("When a website like Gmail asks to open email links and you allow it, it’s listed here.")
-                    .font(.system(size: 12)).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 300)
-            }
-        }
-        .frame(maxHeight: .infinity)
-    }
-
     private func row(_ site: LinkHandlerSites.Site, in group: Group) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: Self.symbol(for: site.scheme)).font(.system(size: 13)).foregroundStyle(.secondary)
-                .frame(width: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(site.host).font(.system(size: 13))
-                Text(site.detail).font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            Button { remove(site, in: group) } label: {
-                Image(systemName: "minus.circle.fill").font(.system(size: 13))
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.background, .secondary)
-            }
-            .buttonStyle(.plain)
-            .help(site.blocked ? "Let it ask again" : "Stop it opening these links")
-            .accessibilityLabel("Remove")
+        SettingsCardRow {
+            SettingsIcon(Self.symbol(for: site.scheme), site.blocked ? .gray : .blue)
+            SettingsWords(title: site.host, detail: site.detail)
+        } trailing: {
+            SettingsIconButton("minus.circle", "Remove \(site.host)") { remove(site, in: group) }
+                .help(site.blocked ? "Let it ask again" : "Stop it opening these links")
         }
-        .padding(.trailing, 8)
     }
 
     private static func symbol(for scheme: String) -> String {
         switch scheme {
-        case "mailto": return "envelope"
+        case "mailto": return "envelope.fill"
         case "webcal": return "calendar"
-        case "tel", "callto": return "phone"
-        case "sms", "smsto", "mms": return "message"
+        case "tel", "callto": return "phone.fill"
+        case "sms", "smsto", "mms": return "message.fill"
         default: return "link"
         }
     }

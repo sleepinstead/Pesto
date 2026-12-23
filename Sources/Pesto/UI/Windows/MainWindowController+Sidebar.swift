@@ -9,7 +9,7 @@ extension MainWindowController {
     static let hiddenSidebarByDragKey = "hasHiddenSidebarWithGesture"
 
     /// Esc in the window the user made full screen, as in Arc (WindowFullscreenEscape, bug-1398): a press the page left
-    /// alone, or that reached the window, shows "[⎋] again to exit fullscreen", and one more while that shows leaves
+    /// alone, or that reached the window, shows "[⎋] again to exit full screen", and one more while that shows leaves
     /// full screen; with no page open its Esc leaves at once. A press on its
     /// way to the page (`.reachingPage`) only notes that the page has it.
     /// `true`: the press is used up.
@@ -21,8 +21,8 @@ extension MainWindowController {
                                                   pageFullscreen: contentFullscreenTab != nil || pageFullscreenWindow.enteredForPage,
                                                   pageShown: browsers.visibleTabID != nil,
                                                   transitioning: fullScreenTransitioning, editingText: ownFieldHasKeys,
-                                                  hintShown: toast.isShown && toast.keyCap?.after == WindowFullscreenEscape.againText)
-        switch windowFullscreenEscape.press(at: event.timestamp, offerTime: ShinyToast.visibleFor, isRepeat: event.isARepeat,
+                                                  hintShown: toast.message?.after == WindowFullscreenEscape.againText)
+        switch windowFullscreenEscape.press(at: event.timestamp, offerTime: PestoToast.visibleFor, isRepeat: event.isARepeat,
                                             origin: origin, window: shown) {
         case .notMine:
             return false
@@ -33,8 +33,8 @@ extension MainWindowController {
             let keys = app.bindings.exitKeys ?? WindowFullscreenEscape.againKeys
             PestoLog.note("window notice: \(keys) \(WindowFullscreenEscape.againText), \(from)")
             // Arc's accessory under the hint opens Settings ▸ Shortcuts on Exit (bug-1512).
-            let edit = ShinyToast.Action(title: ExitShortcut.editTitle) { [weak self] in self?.app.showShortcutSettings(ExitShortcut.id) }
-            showToast("", keyCap: (keys, WindowFullscreenEscape.againText), accessory: edit)
+            let edit = PestoToast.Action(ExitShortcut.editTitle) { [weak self] in self?.app.showShortcutSettings(ExitShortcut.id) }
+            showToast(.again(keys, WindowFullscreenEscape.againText, .fullScreen), action: edit)
             return true
         case .exitFullscreen:
             PestoLog.note("window escape: leaves full screen, \(from)")

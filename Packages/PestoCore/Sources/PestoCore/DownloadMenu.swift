@@ -83,6 +83,15 @@ public enum QuitPrompt: Equatable, Sendable {
         return warnBeforeQuitting && source == .appMenu ? .confirmQuit : .none
     }
 
+    /// What "Quit Pesto?" says under its title: quitting loses no tab of the sidebar's.
+    public static func message(tabs: Int) -> String {
+        switch tabs {
+        case ..<1: return ""
+        case 1: return "Your tab will be here when you’re back."
+        default: return "Your \(tabs) tabs will be here when you’re back."
+        }
+    }
+
     /// The key that answers this question with Quit while it shows: ⌘Q again, as Arc's "Quit Arc?" takes it (Arc 1.17x,
     /// 20 Dec 2026), so ⌘Q twice quits. "Downloads in progress" waits for its answer.
     public var quitKey: KeyChord? {

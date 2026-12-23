@@ -5,7 +5,7 @@ import Foundation
 ///
 /// Arc, from the issue (manonstreet's screenshot, the reporter's Arc, 8 Dec 2026):
 /// - on the way in, "To exit full screen, press ⎋." shows for a few seconds (`entryToast`);
-/// - then a ⎋ shows "[⎋] again to exit fullscreen" at the top right, and one more ⎋ while that shows leaves;
+/// - then a ⎋ shows "[⎋] again to exit full screen" at the top right, and one more ⎋ while that shows leaves;
 ///
 /// Esc that something else uses never counts: a page's own use of it (preventDefault, a <dialog> or menu closing, an
 /// editor or game, an input method dropping its marked text) keeps it, and only an Esc the page hands back unused
@@ -28,7 +28,7 @@ public struct WindowFullscreenEscape: Equatable, Sendable {
     public enum Outcome: Equatable, Sendable {
         /// Not the window's: the press goes where it went before (a page, the Library, AppKit).
         case notMine
-        /// Used up; show "[⎋] again to exit fullscreen".
+        /// Used up; show "[⎋] again to exit full screen".
         case offerAgain
         /// Used up; the press leaves the window's full screen.
         case exitFullscreen

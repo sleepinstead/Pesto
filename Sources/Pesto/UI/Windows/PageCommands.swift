@@ -14,7 +14,7 @@ protocol PageCommandHost: AnyObject {
     var commandPageScreenRect: NSRect? { get }
     /// The page's colour as its toolbar takes it (a CSS hex), for Capture in Portrait Mode's Use Website Color.
     var commandPageColor: String? { get }
-    func showCommandToast(_ text: String, action: ShinyToast.Action?)
+    func showCommandToast(_ message: ToastMessage, action: PestoToast.Action?)
 }
 
 /// Share…, Copy URL as Quote, Save Page As, the two page captures and Jump to Selection, on the
@@ -47,10 +47,10 @@ enum PageCommands {
             MainActor.assumeIsolated {
                 let value = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                 let text = (value?["result"] as? [String: Any])?["value"] as? String ?? ""
-                guard let quote = CleanURL.quote(text, url: url) else { host?.showCommandToast("Select Text to Copy as a Quote", action: nil); return }
+                guard let quote = CleanURL.quote(text, url: url) else { host?.showCommandToast(.hint("Select Text to Copy as a Quote", "text.quote"), action: nil); return }
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(quote, forType: .string)
-                host?.showCommandToast("Copied URL as Quote", action: nil)
+                host?.showCommandToast(.init("Copied URL as Quote", .copied), action: nil)
             }
         }
     }
@@ -69,7 +69,7 @@ enum PageCommands {
                     b.sendDevToolsMethod(SavePageAs.download.method, params: SavePageAs.download.params) { _, error in
                         guard let error else { return }
                         NSLog("Pesto: save PDF failed: %@", error)
-                        MainActor.assumeIsolated { host.showCommandToast("Couldn’t Save the Page", action: nil) }
+                        MainActor.assumeIsolated { host.showCommandToast(.pageNotSaved, action: nil) }
                     }
                 case .chooseFormat:
                     chooseFormatAndSave(host, b)
@@ -88,10 +88,10 @@ enum PageCommands {
                     let text = selected == .singleFile ? o?["data"] as? String : (o?["result"] as? [String: Any])?["value"] as? String
                     guard let text, (try? Data(text.utf8).write(to: dest, options: .atomic)) != nil else {
                         NSLog("Pesto: save page failed: %@", error ?? "no data")
-                        host?.showCommandToast("Couldn’t Save the Page", action: nil)
+                        host?.showCommandToast(.pageNotSaved, action: nil)
                         return
                     }
-                    host?.showCommandToast("Page Saved", action: nil)
+                    host?.showCommandToast(.init("Page Saved", .saved), action: nil)
                 }
             }
         }
@@ -100,7 +100,7 @@ enum PageCommands {
     /// Arc's "Capture the full page": the whole document, beyond the viewport, as a PNG.
     static func captureFullPage(_ host: PageCommandHost) {
         guard let b = host.commandBrowser else { return }
-        host.showCommandToast("Capture in Progress", action: nil)
+        host.showCommandToast(.hint("Capture in Progress", "camera.viewfinder"), action: nil)
         // Both completions come on the main queue.
         b.sendDevToolsMethod("Page.getLayoutMetrics", params: "{}") { [weak host] result, error in
             guard let result, let m = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any],
@@ -136,7 +136,7 @@ enum PageCommands {
                       let b64 = o["data"] as? String, let png = Data(base64Encoded: b64), let page = NSImage(data: png),
                       page.size.width > 0, page.size.height > 0 else {
                     NSLog("Pesto: portrait capture failed: %@", error ?? "no data")
-                    host.showCommandToast("Capture Failed", action: nil)
+                    host.showCommandToast(.captureFailed, action: nil)
                     return
                 }
                 let pageRect = host.commandPageScreenRect.map { content.convert(window.convertFromScreen($0), from: nil) } ?? content.bounds
@@ -172,7 +172,7 @@ enum PageCommands {
         guard let shot, let o = try? JSONSerialization.jsonObject(with: Data(shot.utf8)) as? [String: Any],
               let b64 = o["data"] as? String, let png = Data(base64Encoded: b64), NSImage(data: png) != nil else {
             NSLog("Pesto: capture failed: %@", error ?? "no data")
-            host.showCommandToast("Capture Failed", action: nil)
+            host.showCommandToast(.captureFailed, action: nil)
             return
         }
         deliverCapture(host, png)
@@ -182,7 +182,7 @@ enum PageCommands {
     private static func deliverCapture(_ host: PageCommandHost, _ png: Data) {
         copyCapture(png)
         CaptureSound.play()
-        host.showCommandToast("Screenshot Copied to Clipboard", action: ShinyToast.Action(title: "Save") { [weak host] in
+        host.showCommandToast(.screenshotCopied, action: PestoToast.Action("Save") { [weak host] in
             guard let host, let window = host.commandWindow else { return }
             saveCapture(png, over: window, host: host)
         })
@@ -208,7 +208,7 @@ enum PageCommands {
                 try png.write(to: url)
             } catch {
                 NSLog("Pesto: saving a capture failed: %@", error.localizedDescription)
-                host?.showCommandToast("Failed to Save Capture", action: nil)
+                host?.showCommandToast(.failed("Couldn’t Save the Capture", "camera.viewfinder"), action: nil)
             }
         }
     }
@@ -276,7 +276,7 @@ extension MainWindowController: PageCommandHost {
     var commandWindow: NSWindow? { window }
     var commandPageScreenRect: NSRect? { browsers.visibleRuntime.flatMap(pageScreenRect) }
     var commandPageColor: String? { browsers.visibleRuntime?.themeColor }
-    func showCommandToast(_ text: String, action: ShinyToast.Action?) { showToast(text, action: action) }
+    func showCommandToast(_ message: ToastMessage, action: PestoToast.Action?) { showToast(message, action: action) }
 }
 
 extension LittleWindowController: PageCommandHost {
@@ -290,5 +290,5 @@ extension LittleWindowController: PageCommandHost {
         return w.convertToScreen(view.convert(view.bounds, to: nil))
     }
     var commandPageColor: String? { state.themeColor }
-    func showCommandToast(_ text: String, action: ShinyToast.Action?) { showToast(text, action: action) }
+    func showCommandToast(_ message: ToastMessage, action: PestoToast.Action?) { showToast(message, action: action) }
 }

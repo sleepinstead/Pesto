@@ -45,7 +45,7 @@ enum NewestCopy {
     @MainActor private static func stillOpenAlert(_ theirs: String, pid: pid_t) -> NSApplication.ModalResponse {
         let alert = AppDialog(title: "Pesto \(theirs) is still open",
                               message: "Quit it to open Pesto \(version). If it asked whether to quit, choose Quit.",
-                              actions: [DialogAction("Try Again"), DialogAction("Force Quit", role: .destructive), .cancel])
+                              actions: [DialogAction("Try Again"), DialogAction("Force Quit", role: .destructive), .cancel], icon: .tile("macwindow.on.rectangle", .blue))
         let window = alert.prepareWindow()
         window.hidesOnDeactivate = false
         if let screen = NSScreen.main?.visibleFrame {

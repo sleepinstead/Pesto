@@ -5,7 +5,9 @@ TEST_DIR="$(mktemp -d /tmp/pesto-filter-group.XXXXXX)"
 trap 'rm -rf "$TEST_DIR"' EXIT
 source scripts/harness-pestocore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${PESTO_TEST_SWIFTC_FLAGS:-} \
-  "${PESTOCORE[@]}" Sources/Pesto/UI/MenuPresses.swift Sources/Pesto/UI/Settings/SettingsControls.swift Sources/Pesto/UI/Settings/SettingsKit.swift Sources/Pesto/UI/Settings/FilterListGroupCard.swift \
+  "${PESTOCORE[@]}" Sources/Pesto/UI/Colors.swift Sources/Pesto/UI/BrandMark.swift Sources/Pesto/UI/Windows/ButtonFace.swift Sources/Pesto/UI/Windows/FlatButtons.swift \
+  Sources/Pesto/UI/Windows/DialogComponents.swift Sources/Pesto/UI/Windows/AppDialog.swift Sources/Pesto/UI/Windows/DialogClick.swift \
+  Sources/Pesto/UI/MenuPresses.swift Sources/Pesto/UI/Settings/SettingsControls.swift Sources/Pesto/UI/Settings/SettingsKit.swift Sources/Pesto/UI/Settings/FilterListGroupCard.swift \
   Tests/FilterListGroupCardTests.swift -o "$TEST_DIR/filter-group-tests"
 "$TEST_DIR/filter-group-tests"
 [ -z "${PESTO_TEST_KEEP:-}" ] || cp "$TEST_DIR/filter-group-tests" "$PESTO_TEST_KEEP/"

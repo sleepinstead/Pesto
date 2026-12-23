@@ -501,7 +501,7 @@ extension LittleWindowController {
     func promoteToSplit() {
         guard let b = browser, hasPage, let parent = peekParent, let source = parent.selectedTabID else { return }
         guard parent.canAddPane(to: source) else {
-            parent.showToast("Cannot Add New Pane")
+            parent.showToast(.cannotAddPane)
             return
         }
         closePopup()

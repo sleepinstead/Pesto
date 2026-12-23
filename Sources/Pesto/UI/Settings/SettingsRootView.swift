@@ -1,12 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// The window's content: the sections, the header with ‹ ›, and the page.
+/// Settings' card: the sections down the left, the page's name with ‹ › over it, and the page.
 @MainActor
 final class SettingsRootView: SettingsLayerView {
     private let context: SettingsContext
     private let sidebar: SettingsSidebarView
     private let header: SettingsHeaderView
+    private let search = SettingsTextField(label: "Search settings", placeholder: "Search", size: NSSize(width: 190, height: 30), symbol: "magnifyingglass",
+                                           fill: SettingsPalette.searchFill, corner: 8)
     private let area = SettingsLayerView()
     private let results: SettingsResultsView
     private var pages: [SettingsPage: SettingsFormView] = [:]
@@ -15,42 +17,57 @@ final class SettingsRootView: SettingsLayerView {
     private var litCount = 0
     private let pageGate = ObservationGate()
     private let settingsGate = ObservationGate()
-    private let sheets: NSHostingView<AnyView>
+    private let sheetGate = ObservationGate()
 
     private var nav: SettingsNavigation { context.nav }
+    private var shortcuts: SettingsShortcutsView? { (current as? SettingsFormView)?.shortcuts }
 
-    init(context: SettingsContext) {
+    init(context: SettingsContext, close: @escaping () -> Void) {
         self.context = context
-        sidebar = SettingsSidebarView(nav: context.nav)
-        header = SettingsHeaderView(context: context)
+        sidebar = SettingsSidebarView(context: context)
+        header = SettingsHeaderView(context: context, close: close)
         results = SettingsResultsView(context: context)
-        sheets = NSHostingView(rootView: AnyView(SettingsSheets(nav: context.nav).environment(context.store).environment(context.bindings)))
-        super.init(fill: SettingsPalette.window)
+        super.init(fill: SettingsPalette.window, corner: SettingsMetrics.corner, edge: SettingsPalette.edge)
+        layer?.masksToBounds = true
         area.layer?.masksToBounds = true
-        [area, header, sidebar, sheets].forEach(addSubview)
+        [area, header, sidebar, search].forEach(addSubview)
+        search.typed = { [weak self] in self?.nav.query = $0 }
+        search.command = { [weak self] in self?.searchKey($0) ?? false }
         followPages()
         followSettings()
+        followSheets()
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("Settings")
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    private var compact: Bool { bounds.width < SettingsPlacement.fullListFrom }
+
     override func layout() {
         super.layout()
-        let side = SettingsMetrics.sidebarWidth, top = SettingsMetrics.headerHeight
-        sidebar.frame = NSRect(x: 0, y: 0, width: side + 1, height: bounds.height)
-        header.frame = NSRect(x: side + 1, y: 0, width: bounds.width - side - 1, height: top)
-        area.frame = NSRect(x: side + 1, y: top, width: bounds.width - side - 1, height: bounds.height - top)
+        let side: CGFloat = compact ? 54 : 210, top = SettingsMetrics.headerHeight
+        sidebar.isCompact = compact
+        sidebar.frame = NSRect(x: 0, y: 0, width: side, height: bounds.height)
+        header.frame = NSRect(x: side, y: 0, width: bounds.width - side, height: top)
+        area.frame = NSRect(x: side, y: top, width: bounds.width - side, height: bounds.height - top)
         current?.frame = area.bounds
-        // Only what it presents shows.
-        sheets.frame = NSRect(x: 0, y: 0, width: 1, height: 1)
+        // In the list, or beside the page's name where the list is icons alone (Shortcuts has a search of its own there).
+        search.isHidden = compact && nav.page == .shortcuts && !nav.searching
+        search.frame = compact ? NSRect(x: bounds.width - 12 - 28 - 10 - 180, y: 11, width: 180, height: 30) : NSRect(x: 10, y: 54, width: 190, height: 30)
+        header.rightEdge = compact && !search.isHidden ? 190 : 0
     }
 
     private func followPages() {
         pageGate.track({
             let stop = nav.history.current, searching = nav.searching
-            header.refresh()
             sidebar.selected = searching ? nil : stop.page.section
+            if search.field.stringValue != nav.query { search.field.stringValue = nav.query }
             if searching { results.refresh() }
             show(stop, searching: searching)
+            header.tools = shortcuts?.tools
+            header.refresh()
+            needsLayout = true
         }) { [weak self] in self?.followPages() }
     }
 
@@ -61,13 +78,36 @@ final class SettingsRootView: SettingsLayerView {
         }) { [weak self] in self?.followSettings() }
     }
 
-    /// Everything as it is now, before the window comes up: what is written once a turn has passed would be seen changing.
+    /// The lists Settings edits, each over it.
+    private func followSheets() {
+        sheetGate.track({
+            guard let sheet = nav.sheet, let window else { return }
+            nav.sheet = nil
+            let context = context
+            DialogPanel.present(over: window) { close in
+                context.hosted(Group {
+                    switch sheet {
+                    case .quickActions: QuickActionsView(close: close)
+                    case .lightSites: KeepActiveSitesView(list: \.lightWebsiteList, copy: .keptLight, close: close)
+                    case .keepActiveSites: KeepActiveSitesView(close: close)
+                    case .airTraffic: AirTrafficControlView(close: close)
+                    case .linkHandlers: LinkHandlersView(close: close)
+                    case .installedApps: InstalledAppsView(close: close)
+                    }
+                })
+            }
+        }) { [weak self] in self?.followSheets() }
+    }
+
+    /// Everything as it is now, before Settings comes up: what is written once a turn has passed would be seen changing.
     func settle() {
         followPages()
         followSettings()
         layoutSubtreeIfNeeded()
         (current as? SettingsFormView)?.scrollToTop()
     }
+    /// ↑ and ↓ go through the sections until something else is clicked.
+    func takeKeys() { window?.makeFirstResponder(sidebar) }
 
     private func form(_ page: SettingsPage) -> SettingsFormView {
         if let f = pages[page] { return f }
@@ -82,8 +122,14 @@ final class SettingsRootView: SettingsLayerView {
             let was = current, before = shownStop
             next.frame = area.bounds
             (next as? SettingsFormView)?.refresh(animated: false)
-            if let form = next as? SettingsFormView, nav.highlight?.count == litCount, before?.page.parent != stop.page { form.scrollToTop() }
+            // A field left in the old page is done with before its page goes, or the keys would go nowhere.
+            if let was, let first = window?.firstResponder as? NSView, first.isDescendant(of: was) { takeKeys() }
             area.addSubview(next)
+            if let form = next as? SettingsFormView,
+               SettingsHistory.startsAtTop(stop.page, from: before?.page, lights: (nav.highlight?.count ?? 0) != litCount) {
+                form.layoutSubtreeIfNeeded()
+                form.scrollToTop()
+            }
             current = next
             was?.removeFromSuperview()
             // A page a row opened slides in from the right, and back out to it, a few points as it fades in.
@@ -120,8 +166,7 @@ final class SettingsRootView: SettingsLayerView {
             pages[page] == nil && SettingsCatalog.sections(page).allSatisfy { $0.hosted == nil }
         }) else { return }
         let f = form(page)
-        f.frame = NSRect(x: 0, y: 0, width: SettingsMetrics.windowSize.width - SettingsMetrics.sidebarWidth - 1,
-                         height: SettingsMetrics.windowSize.height - SettingsMetrics.headerHeight)
+        f.frame = NSRect(x: 0, y: 0, width: SettingsPlacement.size.width - 210, height: SettingsPlacement.size.height - SettingsMetrics.headerHeight)
         f.layoutSubtreeIfNeeded()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.prewarm() }
     }
@@ -132,58 +177,83 @@ final class SettingsRootView: SettingsLayerView {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard flags == .command, window?.attachedSheet == nil else { return super.performKeyEquivalent(with: event) }
         switch event.charactersIgnoringModifiers {
-        case "f": nav.startSearch()
-        case "[": nav.back()
-        case "]": nav.forward()
+        case "f": perform(.find)
+        case "[": perform(.back)
+        case "]": perform(.forward)
         default: return super.performKeyEquivalent(with: event)
         }
         return true
     }
-    /// Esc gives a search up.
-    override func cancelOperation(_ sender: Any?) { if nav.searching { nav.endSearch() } }
-}
 
-/// The lists Settings edits in a sheet. SwiftUI's own sheet, so each one's Done and Esc close it.
-private struct SettingsSheets: View {
-    @Bindable var nav: SettingsNavigation
-
-    var body: some View {
-        Color.clear
-            .sheet(item: $nav.sheet) { sheet in
-                switch sheet {
-                case .quickActions: QuickActionsView()
-                case .lightSites: KeepActiveSitesView(list: \.lightWebsiteList, copy: .keptLight)
-                case .keepActiveSites: KeepActiveSitesView()
-                case .airTraffic: AirTrafficControlView()
-                case .linkHandlers: LinkHandlersView()
-                case .installedApps: InstalledAppsView()
-                }
+    func perform(_ command: SettingsOverlay.Command) {
+        switch command {
+        case .find:
+            if let shortcuts, !nav.searching { shortcuts.startSearch() } else {
+                window?.makeFirstResponder(search.field)
+                search.field.currentEditor()?.selectAll(nil)
             }
-            .onReceive(NotificationCenter.default.publisher(for: LinkHandlersView.show)) { _ in nav.sheet = .linkHandlers }
+        case .back: nav.back()
+        case .forward: nav.forward()
+        }
+    }
+
+    private func searchKey(_ selector: Selector) -> Bool {
+        guard nav.searching else { return false }
+        switch selector {
+        case #selector(moveDown(_:)): nav.moveSelection(1)
+        case #selector(moveUp(_:)): nav.moveSelection(-1)
+        case #selector(insertNewline(_:)):
+            let found = nav.results
+            if found.indices.contains(nav.selection) { context.reveal(found[nav.selection]) }
+        default: return false
+        }
+        return true
+    }
+
+    /// What Esc does here (SettingsOverlay.escape); false when it closes Settings.
+    func escape(_ event: NSEvent) -> Bool {
+        if shortcuts?.escape() == true { return true }
+        let editor = window?.firstResponder as? NSText, inSearch = editor != nil && search.field.currentEditor() === editor
+        switch SettingsOverlay.escape(typing: editor != nil && !inSearch, searching: nav.searching) {
+        case .endEditing:
+            // The field takes it first: one that is being renamed goes back to what it said.
+            editor?.keyDown(with: event)
+            if window?.firstResponder === editor { takeKeys() }
+        case .clearSearch: nav.endSearch()
+        case .close: return false
+        }
+        return true
     }
 }
 
 // MARK: - Sections
 
-/// The sections down the left: 30 pt rows, the open one on Dia's blue.
+/// The sections down the left, with Chromium's own settings at the foot; icons alone in a narrow window.
 @MainActor
 final class SettingsSidebarView: SettingsLayerView {
     private let nav: SettingsNavigation
     private var rows: [Row] = []
-    var selected: SettingsPage? { didSet { if selected != oldValue { rows.forEach { $0.isChosen = $0.page == selected } } } }
-
-    init(nav: SettingsNavigation) {
-        self.nav = nav
-        super.init(fill: SettingsPalette.sidebar)
-        for page in SettingsPage.sections {
-            let row = Row(page: page) { nav.open(page) }
-            rows.append(row)
-            addSubview(row)
+    private let title = settingsLabel("Settings", 15, 20, .title, SettingsPalette.title)
+    private let line = SettingsLayerView(fill: SettingsPalette.hairline), foot = SettingsLayerView(fill: SettingsPalette.hairline)
+    private var chromium: Row!
+    var selected: SettingsPage? { didSet { if selected != oldValue { for (row, page) in zip(rows, SettingsPage.sections) { row.isChosen = page == selected } } } }
+    var isCompact = false {
+        didSet {
+            guard isCompact != oldValue else { return }
+            title.isHidden = isCompact
+            (rows + [chromium]).forEach { $0.isCompact = isCompact }
+            needsLayout = true
         }
-        let line = SettingsLayerView(fill: SettingsPalette.sidebarEdge)
-        line.autoresizingMask = [.height, .minXMargin]
-        addSubview(line)
-        line.frame = NSRect(x: -1, y: 0, width: 1, height: 0)
+    }
+
+    init(context: SettingsContext) {
+        nav = context.nav
+        super.init(fill: SettingsPalette.list)
+        let nav = nav
+        rows = SettingsPage.sections.map { page in Row(page.title, page.symbol) { nav.open(page) } }
+        let entry = SettingsCatalog.chromium
+        chromium = Row(entry.title, entry.tile.symbol, leaves: true) { context.reveal(entry) }
+        ([title, line, foot, chromium] + rows).forEach(addSubview)
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
         setAccessibilityLabel("Settings sections")
@@ -192,8 +262,13 @@ final class SettingsSidebarView: SettingsLayerView {
 
     override func layout() {
         super.layout()
-        for (i, row) in rows.enumerated() { row.frame = NSRect(x: 10, y: 64 + CGFloat(i) * 30, width: 176, height: 30) }
-        subviews.last?.frame = NSRect(x: bounds.width - 1, y: 0, width: 1, height: bounds.height)
+        let inset: CGFloat = isCompact ? 9 : 10, width = bounds.width - 2 * inset, top: CGFloat = isCompact ? 12 : 96
+        title.frame = NSRect(x: 16, y: 16, width: width, height: 20)
+        for (i, row) in rows.enumerated() { row.frame = NSRect(x: inset, y: top + CGFloat(i) * 34, width: width, height: 32) }
+        let last = max(bounds.height - 12 - 32, (rows.last?.frame.maxY ?? 0) + 19)
+        chromium.frame = NSRect(x: inset, y: last, width: width, height: 32)
+        foot.frame = NSRect(x: inset, y: last - 10, width: width, height: 1)
+        line.frame = NSRect(x: bounds.width - 1, y: 0, width: 1, height: bounds.height)
     }
 
     override var acceptsFirstResponder: Bool { true }
@@ -203,183 +278,108 @@ final class SettingsSidebarView: SettingsLayerView {
         if SettingsPage.sections.indices.contains(next) { nav.open(SettingsPage.sections[next]) }
     }
 
-    private final class Row: SettingsLayerView {
-        let page: SettingsPage
+    private final class Row: PressView {
+        private let title, symbol: String
+        /// It goes out of Settings: ↗ at its end.
+        private let leaves: Bool
         private let action: () -> Void
-        private let icon = NSImageView()
-        private let label = NSTextField(labelWithString: "")
-        var isChosen = false { didSet { if isChosen != oldValue { recolor() } } }
-        private var hovered = false { didSet { recolor() } }
+        var isChosen = false { didSet { if isChosen != oldValue { needsDisplay = true } } }
+        var isCompact = false { didSet { toolTip = isCompact ? title : nil; needsDisplay = true } }
 
-        init(page: SettingsPage, action: @escaping () -> Void) {
-            self.page = page
+        init(_ title: String, _ symbol: String, leaves: Bool = false, action: @escaping () -> Void) {
+            self.title = title
+            self.symbol = symbol
+            self.leaves = leaves
             self.action = action
-            super.init(corner: 5)
-            icon.image = SettingsSectionIcon.image(page)
-            label.stringValue = page.title
-            label.font = .systemFont(ofSize: 14)
-            addSubview(icon)
-            addSubview(label)
-            recolor()
+            super.init(frame: .zero)
         }
         required init?(coder: NSCoder) { fatalError() }
 
-        private func recolor() {
-            fill = isChosen ? SettingsPalette.selection : hovered ? SettingsPalette.hoveredRow : nil
-            icon.contentTintColor = isChosen ? .white : SettingsPalette.sectionIcon
-            label.textColor = isChosen ? .white : SettingsPalette.sectionText
+        override var ringCorner: CGFloat { 8 }
+        override func draw(_ dirtyRect: NSRect) {
+            if isChosen || hovered || pressed { Draw.box(bounds, corner: 8, isChosen || pressed ? SettingsPalette.chosenRow : SettingsPalette.hoveredRow) }
+            let ink = SettingsPalette.title
+            Draw.symbol(symbol, 13, .medium, ink, in: NSRect(x: isCompact ? (bounds.width - 18) / 2 : 9, y: 7, width: 18, height: 18))
+            guard !isCompact else { return }
+            Draw.text(title, .systemFont(ofSize: 13, weight: isChosen ? .title : .medium), ink, in: NSRect(x: 36, y: 0, width: bounds.width - 36 - (leaves ? 26 : 9), height: bounds.height))
+            if leaves { Draw.symbol("arrow.up.right", 9.5, .semibold, SettingsPalette.faint, in: NSRect(x: bounds.width - 21, y: 0, width: 12, height: bounds.height)) }
         }
-        override func layout() {
-            super.layout()
-            icon.frame = NSRect(x: 9, y: 4, width: 22, height: 22)
-            label.frame = NSRect(x: 38, y: 6, width: bounds.width - 44, height: 18)
-        }
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-        }
-        override func mouseEntered(with event: NSEvent) { hovered = true }
-        override func mouseExited(with event: NSEvent) { hovered = false }
-        override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+        override func press() { action() }
         // On the press, as a list does.
-        override func mouseDown(with event: NSEvent) { action() }
-        override var mouseDownCanMoveWindow: Bool { false }
-        override func isAccessibilityElement() -> Bool { true }
+        override func mouseDown(with event: NSEvent) { leaves ? super.mouseDown(with: event) : action() }
         override func accessibilityRole() -> NSAccessibility.Role? { .button }
-        override func accessibilityLabel() -> String? { page.title }
+        override func accessibilityLabel() -> String? { title }
         override func isAccessibilitySelected() -> Bool { isChosen }
-        override func accessibilityPerformPress() -> Bool { action(); return true }
     }
 }
 
 // MARK: - Header
 
-/// ‹ › and the page's name, with search at the right end.
+/// ‹ › and the page's name, the page's own tools, and ✕.
 @MainActor
-final class SettingsHeaderView: SettingsLayerView, NSTextFieldDelegate {
+final class SettingsHeaderView: SettingsLayerView {
     private let context: SettingsContext
     private var nav: SettingsNavigation { context.nav }
-    private let title = NSTextField(labelWithString: "")
-    private let back, forward, search: SettingsGlyphButton
-    private let field = NSTextField()
+    private let title = settingsLabel(" ", 15, 20, .title, SettingsPalette.title)
+    private let back, forward, close: GlyphButton
+    /// Room kept free before ✕, for the search a narrow window has there.
+    var rightEdge: CGFloat = 0 { didSet { if rightEdge != oldValue { needsLayout = true } } }
+    var tools: NSView? {
+        didSet {
+            guard tools !== oldValue else { return }
+            oldValue?.removeFromSuperview()
+            tools.map(addSubview)
+            needsLayout = true
+        }
+    }
 
-    init(context: SettingsContext) {
+    init(context: SettingsContext, close leave: @escaping () -> Void) {
         self.context = context
         let nav = context.nav
-        back = SettingsGlyphButton("chevron.left", size: 14, label: "Back") { nav.back() }
-        forward = SettingsGlyphButton("chevron.right", size: 14, label: "Forward") { nav.forward() }
-        search = SettingsGlyphButton("magnifyingglass", size: 13, label: "Search Settings") { nav.searching ? nav.endSearch() : nav.startSearch() }
-        search.toolTip = "Search Settings (⌘F)"
+        back = GlyphButton("chevron.left", label: "Back", tip: "Back (⌘[)") { _ in nav.back() }
+        forward = GlyphButton("chevron.right", label: "Forward", tip: "Forward (⌘])") { _ in nav.forward() }
+        close = GlyphButton("xmark", points: 12, label: "Close", tip: "Close (esc)") { _ in leave() }
         super.init(fill: SettingsPalette.window)
-        title.font = .systemFont(ofSize: 15, weight: .bold)
-        field.isBordered = false
-        field.drawsBackground = false
-        field.focusRingType = .none
-        field.font = .systemFont(ofSize: 15)
-        field.placeholderString = "Search Settings"
-        field.delegate = self
-        field.isHidden = true
-        [title, back, forward, search, field].forEach(addSubview)
+        [title, back, forward, close].forEach(addSubview)
     }
     required init?(coder: NSCoder) { fatalError() }
-    override var mouseDownCanMoveWindow: Bool { true }
 
     override func layout() {
         super.layout()
-        // Dia's: ‹ and › centred 18 and 43 pt into the page, the title from 66.
-        back.frame = NSRect(x: 6, y: 14, width: 24, height: 24)
-        forward.frame = NSRect(x: 31, y: 14, width: 24, height: 24)
-        title.frame = NSRect(x: 64, y: 16, width: bounds.width - 120, height: 20)
-        field.frame = NSRect(x: 64, y: 16, width: bounds.width - 120, height: 20)
-        search.frame = NSRect(x: bounds.width - 20 - 26, y: 13, width: 26, height: 26)
+        back.frame = NSRect(x: 14, y: 12, width: 28, height: 28)
+        forward.frame = NSRect(x: 44, y: 12, width: 28, height: 28)
+        close.frame = NSRect(x: bounds.width - 40, y: 12, width: 28, height: 28)
+        var right = close.frame.minX - 2 - rightEdge
+        if let tools {
+            let size = tools.intrinsicContentSize
+            right -= size.width + 2
+            tools.frame = NSRect(x: right, y: 11, width: size.width, height: size.height)
+        }
+        title.frame = NSRect(x: 80, y: 16, width: max(0, right - 88), height: 20)
     }
 
     func refresh() {
         let searching = nav.searching
-        let name = nav.page == .profile ? context.store.profileName(nav.profile) : nav.page.title
-        if title.stringValue != name { title.stringValue = name }
-        title.isHidden = searching
+        let name = searching ? "Search results" : nav.page == .profile ? context.store.profileName(nav.profile) : nav.page.title
+        if title.stringValue != name { title.attributedStringValue = NSAttributedString(string: name, attributes: settingsLook(15, 20, .title, SettingsPalette.title, lines: 1)) }
         back.isEnabled = nav.history.canGoBack || searching
         forward.isEnabled = nav.history.canGoForward && !searching
-        search.symbol = searching ? "xmark" : "magnifyingglass"
-        guard field.isHidden == searching else { return }
-        field.isHidden = !searching
-        field.stringValue = nav.query
-        if searching { window?.makeFirstResponder(field) } else if window?.firstResponder is NSText { window?.makeFirstResponder(nil) }
     }
-
-    func controlTextDidChange(_ obj: Notification) { nav.query = field.stringValue }
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
-        switch selector {
-        case #selector(moveDown(_:)): nav.moveSelection(1)
-        case #selector(moveUp(_:)): nav.moveSelection(-1)
-        case #selector(cancelOperation(_:)): nav.endSearch()
-        case #selector(insertNewline(_:)):
-            let r = nav.results
-            if r.indices.contains(nav.selection) { nav.reveal(r[nav.selection], in: context.store.settings) }
-        default: return false
-        }
-        return true
-    }
-}
-
-final class SettingsGlyphButton: SettingsPressView {
-    var symbol: String { didSet { if symbol != oldValue { needsDisplay = true } } }
-    private let size: CGFloat
-    private let label: String
-    private let action: () -> Void
-
-    init(_ symbol: String, size: CGFloat, label: String, action: @escaping () -> Void) {
-        self.symbol = symbol
-        self.size = size
-        self.label = label
-        self.action = action
-        super.init(frame: .zero)
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    override func draw(_ dirtyRect: NSRect) {
-        if hovered, isEnabled {
-            SettingsPalette.button.setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
-        }
-        if symbol == "chevron.left" || symbol == "chevron.right" {
-            // Dia's: taller and thinner than the symbol of the same width.
-            let out: CGFloat = symbol == "chevron.left" ? -4.2 : 4.2
-            let p = NSBezierPath()
-            p.move(to: NSPoint(x: bounds.midX - out, y: bounds.midY - 7.5))
-            p.line(to: NSPoint(x: bounds.midX + out, y: bounds.midY))
-            p.line(to: NSPoint(x: bounds.midX - out, y: bounds.midY + 7.5))
-            p.lineWidth = 1.5
-            p.lineCapStyle = .round
-            p.lineJoinStyle = .round
-            NSColor.labelColor.withAlphaComponent(isEnabled ? 0.5 : 0.25).setStroke()
-            return p.stroke()
-        }
-        let config = NSImage.SymbolConfiguration(pointSize: size, weight: .medium).applying(.init(paletteColors: [.secondaryLabelColor]))
-        guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return }
-        image.draw(in: NSRect(x: bounds.midX - image.size.width / 2, y: bounds.midY - image.size.height / 2, width: image.size.width, height: image.size.height),
-                   from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-    }
-    override var isEnabled: Bool { didSet { alphaValue = 1; needsDisplay = true } }
-    override func press() { action() }
-    override func mouseDown(with event: NSEvent) { if isEnabled { action() } }
-    override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    override func accessibilityLabel() -> String? { label }
 }
 
 // MARK: - Search results
 
-/// What a search found, in the page's place: each setting's name with where it is.
+/// What a search found, in the page's place: a box of rows, each with where it is.
 @MainActor
 final class SettingsResultsView: NSView {
     private let context: SettingsContext
     private var nav: SettingsNavigation { context.nav }
     private let scroll = NSScrollView()
     private let list = Flipped()
-    private let hint = NSTextField(labelWithString: "")
+    private let box = SettingsLayerView(fill: SettingsPalette.card, corner: SettingsMetrics.cardCorner, edge: SettingsPalette.hairline)
+    private let hint = settingsLabel("No settings found", 13, 18, .regular, SettingsPalette.faint)
     private var rows: [Row] = []
-    private var found: [SettingsEntry] = []
+    private var found: [SettingsEntry]?
 
     init(context: SettingsContext) {
         self.context = context
@@ -387,11 +387,11 @@ final class SettingsResultsView: NSView {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.scrollerStyle = .overlay
+        scroll.autohidesScrollers = true
         scroll.automaticallyAdjustsContentInsets = false
         scroll.documentView = list
-        hint.font = .systemFont(ofSize: 13)
-        hint.textColor = .secondaryLabelColor
-        hint.alignment = .center
+        box.layer?.masksToBounds = true
+        list.addSubview(box)
         addSubview(scroll)
         addSubview(hint)
     }
@@ -400,72 +400,69 @@ final class SettingsResultsView: NSView {
 
     func refresh() {
         let now = nav.results, selection = nav.selection
-        if now != found || (now.isEmpty && !rows.isEmpty) {
+        if now != found {
             found = now
             rows.forEach { $0.removeFromSuperview() }
-            rows = now.map { entry in
-                Row(entry) { [context] in context.nav.reveal(entry, in: context.store.settings) }
-            }
-            rows.forEach(list.addSubview)
+            rows = now.enumerated().map { i, entry in Row(entry, first: i == 0) { [context] in context.reveal(entry) } }
+            rows.forEach(box.addSubview)
+            box.isHidden = now.isEmpty
+            hint.isHidden = !now.isEmpty
+            list.scroll(.zero)
             needsLayout = true
         }
         for (i, row) in rows.enumerated() { row.isChosen = i == selection }
-        if rows.indices.contains(selection) {
+        if rows.indices.contains(selection), selection > 0 || !list.visibleRect.contains(rows[selection].frame) {
             layoutSubtreeIfNeeded()
-            rows[selection].scrollToVisible(rows[selection].bounds)
+            rows[selection].scrollToVisible(rows[selection].bounds.insetBy(dx: 0, dy: -8))
         }
-        let typed = nav.query.trimmingCharacters(in: .whitespaces)
-        hint.stringValue = typed.isEmpty ? "Find any setting by name or by what it does." : now.isEmpty ? "No settings match “\(typed)”." : ""
     }
 
+    private static let rowHeight: CGFloat = 48
     override func layout() {
         super.layout()
         scroll.frame = bounds
-        for (i, row) in rows.enumerated() { row.frame = NSRect(x: SettingsMetrics.paneInset, y: 12 + CGFloat(i) * 46, width: SettingsMetrics.cardWidth, height: 44) }
-        list.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, 24 + CGFloat(rows.count) * 46))
-        hint.frame = NSRect(x: 0, y: bounds.height / 2 - 34, width: bounds.width, height: 18)
+        let inset = SettingsMetrics.paneInset, width = bounds.width - 2 * inset
+        box.frame = NSRect(x: inset, y: 4, width: width, height: CGFloat(rows.count) * Self.rowHeight)
+        for (i, row) in rows.enumerated() { row.frame = NSRect(x: 0, y: CGFloat(i) * Self.rowHeight, width: width, height: Self.rowHeight) }
+        list.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, box.frame.maxY + 28))
+        let wide = hint.intrinsicContentSize.width.rounded(.up)
+        hint.frame = NSRect(x: ((bounds.width - wide) / 2).rounded(), y: 120, width: wide, height: 18)
     }
 
     private final class Flipped: NSView { override var isFlipped: Bool { true } }
 
-    private final class Row: SettingsLayerView {
+    private final class Row: PressView {
+        private let entry: SettingsEntry
+        private let first: Bool
         private let action: () -> Void
-        private let icon = NSImageView()
-        private let title: NSTextField
-        private let trail: NSTextField
-        var isChosen = false { didSet { fill = isChosen ? SettingsPalette.selectedRow : nil } }
+        var isChosen = false { didSet { if isChosen != oldValue { needsDisplay = true } } }
 
-        init(_ entry: SettingsEntry, action: @escaping () -> Void) {
+        init(_ entry: SettingsEntry, first: Bool, action: @escaping () -> Void) {
+            self.entry = entry
+            self.first = first
             self.action = action
-            title = NSTextField(labelWithString: entry.title)
-            trail = NSTextField(labelWithString: entry.trail)
-            super.init(corner: 8)
-            icon.image = SettingsSectionIcon.image(entry.page)
-            icon.contentTintColor = SettingsPalette.sectionIcon
-            title.font = .systemFont(ofSize: 13)
-            trail.font = .systemFont(ofSize: 11)
-            trail.textColor = .secondaryLabelColor
-            [icon, title, trail].forEach(addSubview)
+            super.init(frame: .zero)
         }
         required init?(coder: NSCoder) { fatalError() }
-        override func layout() {
-            super.layout()
-            icon.frame = NSRect(x: 10, y: 11, width: 22, height: 22)
-            title.frame = NSRect(x: 40, y: 6, width: bounds.width - 50, height: 16)
-            trail.frame = NSRect(x: 40, y: 23, width: bounds.width - 50, height: 14)
+        override func draw(_ dirtyRect: NSRect) {
+            if isChosen || hovered || pressed {
+                (isChosen || pressed ? SettingsPalette.chosenRow : SettingsPalette.hoveredRow).setFill()
+                bounds.fill(using: .sourceOver)
+            }
+            if !first {
+                SettingsPalette.hairline.setFill()
+                NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill(using: .sourceOver)
+            }
+            Draw.tile(entry.tile.symbol, entry.tile.color.nsColor, .white, in: NSRect(x: 12, y: (bounds.height - 24) / 2, width: 24, height: 24))
+            let width = bounds.width - 46 - 34
+            Draw.text(entry.title, .systemFont(ofSize: 13, weight: .medium), SettingsPalette.title, in: NSRect(x: 46, y: 7, width: width, height: 18))
+            Draw.text(entry.trail, .systemFont(ofSize: 12), SettingsPalette.faint, in: NSRect(x: 46, y: 25, width: width, height: 16))
+            Draw.symbol(entry.command == nil ? "chevron.right" : "arrow.up.right", 11, .semibold, SettingsPalette.faint,
+                        in: NSRect(x: bounds.width - 24, y: 0, width: 12, height: bounds.height))
         }
-        override func updateTrackingAreas() {
-            super.updateTrackingAreas()
-            trackingAreas.forEach(removeTrackingArea)
-            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-        }
-        override func mouseEntered(with event: NSEvent) { if !isChosen { fill = SettingsPalette.hoveredRow } }
-        override func mouseExited(with event: NSEvent) { if !isChosen { fill = nil } }
-        override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
-        override func mouseDown(with event: NSEvent) { action() }
-        override func isAccessibilityElement() -> Bool { true }
+        override func press() { action() }
         override func accessibilityRole() -> NSAccessibility.Role? { .button }
-        override func accessibilityLabel() -> String? { title.stringValue + ", " + trail.stringValue }
-        override func accessibilityPerformPress() -> Bool { action(); return true }
+        override func accessibilityLabel() -> String? { entry.title + ", " + entry.trail }
+        override func isAccessibilitySelected() -> Bool { isChosen }
     }
 }

@@ -13,7 +13,7 @@ struct PluginsPane: View {
             SettingsCard {
                 if registry.packages.isEmpty {
                     SettingsCardRow {
-                        Text("No plugins installed.").font(.system(size: 13)).foregroundStyle(.secondary)
+                        SettingsMessage(text: "No plugins installed.")
                     } trailing: { EmptyView() }
                 }
                 ForEach(Array(registry.packages.sorted { $0.manifest.name < $1.manifest.name }.enumerated()), id: \.element.manifest.id) { index, package in
@@ -22,7 +22,7 @@ struct PluginsPane: View {
                         SettingsRowName("\(package.manifest.name) \(package.manifest.version)",
                                         detail: registry.isBundled(package) ? "Built-in" : "Installed plugin", icon: SettingsIcon("folder.fill", .gray))
                     } trailing: {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 8) {
                             if !registry.isBundled(package) { Button("Remove…") { remove(package) } }
                             Toggle("Enable \(package.manifest.name)", isOn: Binding(
                                 get: { registry.isEnabled(package.manifest.id) },
@@ -32,22 +32,20 @@ struct PluginsPane: View {
                     }
                 }
             }
-            HStack {
-                Button("Add Plugin…") { add() }
-                Spacer()
+            SettingsFootnote("Create folders from the sidebar’s Live Folders menu. Disabling or removing a plugin keeps its folders and tabs.") {
                 if registry.reloading { ProgressView().controlSize(.small) }
-                Button("Reload Plugins") {
+                Button("Reload") {
                     Task {
                         await registry.reload()
                         await LiveFolderManager.shared.migrateFolders()
                         LiveFolderManager.shared.refreshStale()
                     }
                 }
-            }.padding(.top, 7.5)
-            SettingsFootnote("Create folders from the sidebar’s Live Folders menu. Disabling or removing a plugin keeps its existing folders and tabs.")
-            if let error { SettingsFootnote(error).foregroundStyle(.red) }
-            ForEach(Array(registry.failures.enumerated()), id: \.offset) { _, message in
-                SettingsFootnote(message).foregroundStyle(.red)
+                .help("Read the plugins again")
+                Button("Add Plugin…") { add() }
+            }
+            ForEach(Array(([error].compactMap { $0 } + registry.failures).enumerated()), id: \.offset) { _, message in
+                SettingsMessage(text: message, isError: true).padding(.horizontal, 2).padding(.top, 8)
             }
         }
         .disabled(registry.reloading || preparing)
@@ -80,7 +78,7 @@ struct PluginsPane: View {
                             + "and can send what it reads to any of them:\n\n" + permissions.joined(separator: "\n")
                             + "\n\nOnly add plugins from people you trust."
                     AppDialog(title: "Add “\(package.manifest.name)”?", message: message,
-                        actions: [DialogAction("Add Plugin"), .cancel]).present(over: window) { result in
+                        actions: [DialogAction("Add Plugin", role: .adding), .cancel], icon: .tile("puzzlepiece.extension", .green)).present(over: window) { result in
                         guard result == .alertFirstButtonReturn else { return }
                         Task {
                             do { try await registry.install(archive.package.directory); error = nil }
@@ -96,7 +94,7 @@ struct PluginsPane: View {
         guard let window = AppDialog.parentWindow else { return }
         AppDialog(title: "Remove “\(package.manifest.name)”?",
             message: "The plugin will move to the Trash. Its existing folders and tabs will stay in the sidebar.",
-            actions: [DialogAction("Remove Plugin", role: .destructive), .cancel]).present(over: window) { response in
+            actions: [DialogAction("Remove Plugin", role: .destructive), .cancel], icon: .tile("puzzlepiece.extension", .red)).present(over: window) { response in
             guard response == .alertFirstButtonReturn else { return }
             Task {
                 do { try await registry.remove(package); error = nil }

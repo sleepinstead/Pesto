@@ -36,7 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// The front window's page offered to the user's other devices through Handoff (bug-745).
     lazy var handoff = HandoffPublisher { [weak self] in self?.handoffPage() }
     private var pendingURLs: [String] = []
-    var settingsWindow: NSWindow?
+    /// Settings, over the browser window it was asked for in.
+    var settingsWindow: SettingsWindow? { settingsController?.panel }
     var settingsController: SettingsWindowController?
     private var isRelaunching = false
     private lazy var extensionsMenu = ExtensionsMenu(app: self)
@@ -730,7 +731,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PestoLog.note("auto archive toast: \(text)")
         // A click opens the Archive, where the tabs are.
         let window = main
-        window?.showToast(text) { [weak window] in window?.showSearchPanel(.closed) }
+        window?.showToast(.init(text, .archive)) { [weak window] in window?.showSearchPanel(.closed) }
     }
 
     private func watchForReturnToAutoArchiveNotice() {
@@ -1074,7 +1075,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         showWindowsHeldBack("reopen")
         if main?.raiseImport() == true { return true }
         let own = mainWindows.compactMap(\.window) + littleWindows.filter { !$0.isPeek }.compactMap(\.window)
-            + [settingsWindow].compactMap { $0 }
         let windows = own.filter { ReopenWindow.countsOnScreen(visible: $0.isVisible, minimized: $0.isMiniaturized, alpha: Double($0.alphaValue)) }
         var key = NSApp.keyWindow
         while let parent = key?.parent { key = parent }
@@ -1182,24 +1182,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         store.saveAll()
     }
 
-    /// Arc 1.172's question when quitting would cancel downloads (its words, "Close Arc" made
-    /// Pesto's).
+    /// Asked when quitting would cancel downloads.
     func confirmQuitCancellingDownloads() -> Bool {
         PestoLog.note("quit asks: downloads in progress")
         let alert = AppDialog(title: "Downloads in progress",
-                              message: "There are downloads in progress. Closing the application will cancel them.",
-                              actions: [DialogAction("Close Pesto"), DialogAction("Keep browsing", role: .cancel)])
+                              message: "Closing Pesto will cancel them.",
+                              actions: [DialogAction("Close Pesto", role: .destructive), DialogAction("Keep Browsing", role: .cancel)],
+                              icon: .tile("arrow.down.to.line", .red))
         return alert.runModal() == .alertFirstButtonReturn
     }
 
     private func confirmQuit() -> Bool {
         PestoLog.note("quit asks: Quit Pesto?")
-        let alert = AppDialog.quit()
+        let alert = AppDialog.quit(tabs: store.allTabs().count)
         // Arc takes ⌘Q again as Quit. The Quit menu item is off while the question runs modal, so the sheet reads it.
         alert.firstButtonKey = { QuitPrompt.confirmQuit.quitKey?.matches($0) == true }
-        guard alert.runModal() == .alertFirstButtonReturn else { return false }
-        if alert.isSuppressed { store.settings.warnBeforeQuitting = false }
-        return true
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     /// Help ▸ Troubleshooting ▸ Open Task Manager: Chrome's own, which belongs to the browser, as in Arc. Any open page's
@@ -1214,7 +1212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             return
         }
         PestoLog.note("task manager: no page open, \"Open a Page First\"")
-        main.showToast("Open a Page First")
+        main.showToast(.openPageFirst)
     }
 
     /// Started on a new tab: for the next minute, the log says what makes a window show a tab again, and when, as the
@@ -1380,7 +1378,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// In the menu bar with nothing open: no Dock icon, and the app in front before ⌘Q gets the keyboard.
     private func settleDockIcon() {
-        let open = littleWindows.contains { $0.window?.isVisible == true } || settingsWindow?.isVisible == true
+        let open = littleWindows.contains { $0.window?.isVisible == true }
             || mainWindows.contains { $0.window?.isVisible == true }
         guard !MenuBarMode.showsInDock(inMenuBar: inMenuBar, windowsOpen: open), NSApp.activationPolicy() == .regular else { return }
         NSApp.hide(nil)
@@ -1974,7 +1972,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // arrow key, as AppKit hands it over (function key, numeric pad), e.g. ⌥⌘→ for Next Space (bug-1082).
             let arrows: [String: (chars: String, code: UInt16)] = ["left": (Shortcut.left, 123), "right": (Shortcut.right, 124),
                                                                    "down": ("\u{F701}", 125), "up": ("\u{F700}", 126)]
-            guard let typed = q("chars"), let window = main.window else { break }
+            // To Settings, or what is asked on it, while it is up.
+            let settings = settingsWindow?.isUp == true ? settingsWindow : nil
+            guard let typed = q("chars"), let window = settings?.attachedSheet ?? settings ?? main.window else { break }
             let arrow = arrows[typed]
             let chars = arrow?.chars ?? typed
             var flags: NSEvent.ModifierFlags = arrow == nil ? [] : [.function, .numericPad]
@@ -2548,24 +2548,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     /// Use Both: a press the page hasn't handed back by UseBothPresses.offerAfter was the page's. Pesto
     /// says so in the window it was pressed in, as Arc's `webContentConsumedHotkey` toast does
-    /// ("[⌘S] again to Hide Sidebar", with "Edit the shortcut ↗" under it, bug-2135), and takes the next press while it shows.
+    /// ("[⌘S] again to Hide Sidebar", with an Edit Shortcut button, bug-2135), and takes the next press while it shows.
     private func watchUseBoth(_ action: KeyAction, pressedAt: TimeInterval, window: NSWindow?) {
         DispatchQueue.main.asyncAfter(deadline: .now() + UseBothPresses.offerAfter) { [weak self, weak window] in
             guard let self else { return }
             let now = ProcessInfo.processInfo.systemUptime
-            guard useBoth.pageKept(action.id, pressedAt: pressedAt, now: now, offerTime: ShinyToast.visibleFor) else { return }
+            guard useBoth.pageKept(action.id, pressedAt: pressedAt, now: now, offerTime: PestoToast.visibleFor) else { return }
             PestoLog.note("shortcut \(action.id): the page kept it, Use Both offers the next press")
             let keys = bindings.action(action.id)?.primary?.display ?? ""
-            let edit = ShinyToast.Action(title: ExitShortcut.editTitle) { [weak self] in self?.showShortcutSettings(action.id) }
-            let cap = (keys: keys, after: UseBothPresses.againText(action.name))
+            let edit = PestoToast.Action(ExitShortcut.editTitle) { [weak self] in self?.showShortcutSettings(action.id) }
+            let offer = ToastMessage.again(keys, UseBothPresses.againText(action.name), .key)
             // The page is a child window of the browser window or Little Window it shows in.
             var w = window
             while let x = w {
-                if let little = littleWindows.first(where: { $0.window === x || ($0.window?.drawnIn === x && $0.hasKeysInWindow) }) { little.showToast("", keyCap: cap, accessory: edit); return }
-                if let m = mainWindows.first(where: { $0.window === x }) { m.showToast("", keyCap: cap, accessory: edit); return }
+                if let little = littleWindows.first(where: { $0.window === x || ($0.window?.drawnIn === x && $0.hasKeysInWindow) }) { little.showToast(offer, action: edit); return }
+                if let m = mainWindows.first(where: { $0.window === x }) { m.showToast(offer, action: edit); return }
                 w = x.parent
             }
-            main.showToast("", keyCap: cap, accessory: edit)
+            main.showToast(offer, action: edit)
         }
     }
 
@@ -2575,7 +2575,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard let name = bindings.action(id)?.name else { return }
         let text = UseBothPresses.againText(name)
         let toasts = mainWindows.map(\.toast) + littleWindows.map(\.toast)
-        for toast in toasts where toast.isShown && toast.keyCap?.after == text { toast.dismiss() }
+        for toast in toasts where toast.message?.after == text { toast.dismiss() }
         PestoLog.note("shortcut \(id): the page handed it back late, its toast goes")
     }
 
@@ -2721,9 +2721,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if ["closeTab", "closeWindow"].contains(id), settingsInFront {
             if let settings = settingsWindow, settings.attachedSheet == nil {
                 PestoLog.note("close tab: settings")
-                settings.performClose(nil)
+                settings.close()
             }
             return
+        }
+        // Any other command that acts on what is under Settings puts it away first (SettingsOverlay).
+        if settingsWindow?.isUp == true {
+            if let command = SettingsOverlay.command(for: id), settingsInFront { settingsController?.perform(command); return }
+            if SettingsOverlay.closes(for: id) { settingsWindow?.close() }
         }
         // Every page in every window, whichever window is key (bug-438).
         if id == "pauseAllMedia" { pauseAllMediaFromCommand(); return }
@@ -2793,7 +2798,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 copy(clean)
                 PestoLog.note("copy url: the command bar's row, \(PestoLog.host(clean))")
                 bar.close()
-                main.showToast("Copied Current URL", action: .share(clean))
+                main.showToast(.copiedURL, action: .share(clean))
                 break
             }
             // Arc: "Copy the current tab's URL without trackers"; with tabs picked in the sidebar,
@@ -2803,15 +2808,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let urls = ids.compactMap { store.item($0)?.tab?.url }
             if urls.count > 1 {
                 copy(CleanURL.links(urls))
-                main.showToast("Copied item links")  // Arc's wording, lower case as in Arc
+                main.showToast(.copiedLinks)  // Arc's wording, lower case as in Arc
             } else if let url = urls.first.map(CleanURL.withoutTrackers) {
                 copy(url)
-                main.showToast("Copied Current URL", action: .share(url))
+                main.showToast(.copiedURL, action: .share(url))
             }
         case "copyURLMarkdown":
             if let c = current, let it = store.item(c), let url = it.tab?.url {
                 copy(CleanURL.markdown(title: it.displayTitle, url: url))
-                main.showToast("Copied URL as Markdown")
+                main.showToast(.copiedMarkdown)
             }
         case "copyURLQuote": main.copyURLAsQuote()
         case "pasteAndGo":
@@ -2831,7 +2836,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let held = NSApp.currentEvent.map { $0.type == .keyDown && $0.modifierFlags.contains(.command) } ?? false
             main.openExtensions(commandHeld: held) { [bindings] e in bindings.action(for: e)?.id == "openExtensions" }
         case "manageExtensions": main.openExtensionsPage()
-        case "cast": if main.currentBrowser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { main.showToast("Nothing to Cast") }
+        case "cast": if main.currentBrowser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { main.showToast(.nothingToCast) }
         case "taskManager": openTaskManager()
         case "showArchive": main.showSearchPanel(.closed)
         case "clearArchive": store.clearArchive()
@@ -2857,7 +2862,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "checkForUpdates": AppUpdater.shared.press()
         case "copyAppInfo":
             copy(appInfo())
-            main.showToast("Copied Pesto Info!")  // Arc's `basicInfoCopied` toast, "Copied Arc Info!"
+            main.showToast(.init("Copied Pesto Info!", .copied))  // Arc's `basicInfoCopied` toast, "Copied Arc Info!"
         case "print": main.currentBrowser?.print()
         case "capturePage": main.capturePage()
         case "find": main.showFindBarForCommand()
@@ -2919,7 +2924,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 // Arc's toast says where it went (bug-1503).
                 if store.isPinned(c) != was {
                     let title = store.spaceID(ofItem: c).flatMap { store.space($0)?.title } ?? ""
-                    main.showToast(PinTabToast.text(pinned: !was, spaceTitle: title))
+                    main.showToast(.init(PinTabToast.text(pinned: !was, spaceTitle: title), was ? .unpin : .pin))
                 }
             }
         case "favoriteTab":
@@ -3031,7 +3036,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         copy(PestoVersion.line(short: info?["CFBundleShortVersionString"] as? String ?? "dev",
                              build: info?["CFBundleVersion"] as? String ?? "",
                              engine: EngineVersion.label(chromium: PestoEngineRuntime.chromiumVersion())))
-        settingsController?.showToast("Pesto version copied to clipboard", colors: ShinyToast.colors(main.focusedSpace.theme))
+        main.showToast(.init("Pesto Version Copied", .copied))
     }
 
     /// The clipboard, or a test copy's own (PESTO_TEST_PASTEBOARD), so a test's Copy URL never replaces what the
@@ -3044,7 +3049,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func confirmDeleteSpace(_ space: Space, in window: NSWindow? = nil) {
         let window = window ?? main?.window ?? AppDialog.parentWindow
         guard store.spaceOrder.count > 1 else {
-            let a = AppDialog(title: "You need at least one space.")
+            let a = AppDialog(title: "This is your only space", message: "Make another space before you delete this one.")
             a.runModal(over: window)
             return
         }
@@ -3057,7 +3062,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         let a = AppDialog(title: "Delete your “\(space.title)” Space?",
                           message: "This closes all the tabs and folders inside it.",
-                          actions: [DialogAction("Delete", role: .destructive), .cancel])
+                          actions: [DialogAction("Delete Space", role: .destructive), .cancel], icon: .delete)
         if a.runModal(over: window) == .alertFirstButtonReturn { store.deleteSpace(space.id) }
     }
 
@@ -3069,7 +3074,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         settingsController?.show(page)
     }
 
-    /// Settings ▸ Shortcuts with `action` chosen (Use Both's "Edit the shortcut", bug-374).
+    /// Settings ▸ Shortcuts with `action` chosen (Use Both's "Edit Shortcut", bug-374).
     func showShortcutSettings(_ action: String) {
         PestoLog.note("settings: Shortcuts on \(action)")
         showSettingsWindow()
@@ -3079,9 +3084,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Settings is the window in front: the key window, or the frontmost one while Pesto isn't
     /// active (as keyLittleWindow reads it). A sheet on Settings (an open panel) counts as Settings.
     var settingsInFront: Bool {
-        guard let settings = settingsWindow, settings.isVisible else { return false }
+        guard let settings = settingsWindow, settings.isUp else { return false }
         let front = NSApp.keyWindow ?? NSApp.orderedWindows.first { $0.isVisible && $0.alphaValue > 0 && !($0 is NSPanel) }
-        return front === settings || front?.sheetParent === settings
+        return front === settings || front?.sheetParent === settings || front === settings.browser
     }
 
     /// A page opened in a new tab of a normal window, from a Little Window too.
@@ -3091,11 +3096,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window.showWindow(nil)
     }
 
+    /// Over the browser window in front, a normal one brought up when none is on screen.
     func showSettingsWindow() {
         makeSettingsWindow()
         leaveMenuBarForWindow()
-        settingsController?.willShow()
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        if main.window?.isVisible != true || main.window?.isMiniaturized == true { useNormalWindow().showWindow(nil) }
+        guard let window = main.window else { return }
+        if settingsWindow?.isUp != true { main.dismissTransientUI() }
+        settingsController?.open(over: window)
     }
 
     /// Made ahead of the first ⌘, while Pesto has nothing else to do, so Settings opens at once.
@@ -3140,14 +3148,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 copyVersion: { [weak self] in self?.copyVersion() })
             let c = SettingsWindowController(store: store, bindings: bindings, sync: composition.sync, actions: actions)
             settingsController = c
-            settingsWindow = c.window
-            // Settings opened from the menu bar item: closing it puts Pesto back in the menu bar.
-            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: c.window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard self?.inMenuBar == true else { return }
-                    DispatchQueue.main.async { self?.settleDockIcon() }
-                }
-            }
         }
     }
 
@@ -3364,9 +3364,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     /// Pesto's releases on GitHub, in a new tab.
-    func openReleases() {
+    func openReleases(_ page: String = AppUpdate.releasesPage) {
         useNormalWindow()
-        store.createTab(url: AppUpdate.releasesPage, select: true)
+        store.createTab(url: page, select: true)
         main.showWindow(nil)
     }
 

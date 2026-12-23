@@ -1,12 +1,12 @@
 import Foundation
 
-/// One line of a Settings card: its name, what the ⓘ beside it says, and its control. The control reads and writes
+/// One line of a Settings box: its name, the help under it, and its control. The control reads and writes
 /// `AppSettings` by itself; what needs the app (the Mac's default browser, a sheet) names it for the window to do.
 public struct SettingsRow: Identifiable {
     public enum Unit: Sendable { case points, percent, count }
 
     /// A square of colour with a glyph before the name, as Dia's Advanced has.
-    public struct Tile: Equatable, Sendable {
+    public struct Tile: Hashable, Sendable {
         public enum Color: String, Sendable { case blue, green, red, purple, orange, yellow, gray, indigo, teal }
         public let symbol: String
         public let color: Color
@@ -496,7 +496,6 @@ public enum SettingsCatalog {
             ]),
             SettingsSection("Chromium", rows: [
                 toggle("Extensions and DevTools", \.chromeEngine, "Applies after you restart Pesto.", keywords: "chrome engine developer"),
-                row("Chromium’s own settings", "", .button("Open", .chromiumSettings), keywords: "chrome languages fonts"),
             ]),
             SettingsSection("Pesto", rows: [
                 row("Version", "", .button("Copy", .copyVersion), keywords: "about build"),
@@ -538,6 +537,16 @@ public enum SettingsCatalog {
         return (entry.page, entry.listed ? nil : title)
     }
 
+    /// The tile a search result on `page` has when it has none of its own: the one of the row that opens the page, or its section's icon.
+    public static func tile(of page: SettingsPage) -> SettingsRow.Tile {
+        let opener = page.parent.flatMap { sections($0).lazy.flatMap(\.rows).first { if case .page(page) = $0.control { return true } else { return false } } }
+        return opener?.tile ?? .init(page.symbol, .gray)
+    }
+
+    /// Chromium's settings page, under the list of sections on every page.
+    public static let chromium = SettingsEntry(page: .advanced, section: "", title: "Chromium Settings", detail: "chrome languages fonts own", listed: true,
+                                               tile: .init("globe", .gray), command: .chromiumSettings)
+
     // MARK: Search
 
     /// What search looks through: every row, every page, and what the lists the window draws itself hold.
@@ -550,13 +559,14 @@ public enum SettingsCatalog {
             for section in sections(page) {
                 for row in section.rows {
                     if case .page = row.control { continue }
-                    out.append(SettingsEntry(page: page, section: section.title, title: row.title, detail: row.help + " " + row.keywords))
+                    out.append(SettingsEntry(page: page, section: section.title, title: row.title, detail: row.help + " " + row.keywords, tile: row.tile))
                 }
             }
         }
         for (page, titles) in listed {
             for (title, detail) in titles { out.append(SettingsEntry(page: page, section: "", title: title, detail: detail, listed: true)) }
         }
+        out.append(chromium)
         return out
     }()
 

@@ -3333,13 +3333,12 @@ final class BrowserManager: NSObject, @preconcurrency PestoBrowserDelegate {
         return delegate?.browserManagerAsksPasswordSave(prompt) { completion($0.rawValue) }
     }
 
-    /// Arc 1.174's prompt hanging from the address field's site controls (bug-943), or where they don't show, Arc's
-    /// card (bug-371) in the top left corner of the tab's page: both leave the page and the window usable, where Pesto's
+    /// A card under the address field's site controls (bug-943), or where they don't show, in the top left corner of the
+    /// tab's page (bug-371): both leave the page and the window usable, where Pesto's
     /// sheet blocked the whole window until it was answered.
     private func askPermission(_ request: PermissionRequest) {
-        let alert = PermissionPopover(title: PermissionPrompt.message(origin: request.origin, kinds: request.kinds),
+        let alert = PermissionPopover(title: PermissionPrompt.message(origin: PermissionPrompt.host(request.origin), kinds: request.kinds),
                                       actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)],
-                                      question: PermissionPrompt.question(origin: request.origin, kinds: request.kinds),
                                       symbol: PermissionPrompt.symbol(kinds: request.kinds))
         guard let window = container.window else { request.completion(false); return }
         permissionSheet = (request, alert)
@@ -3366,11 +3365,11 @@ final class BrowserManager: NSObject, @preconcurrency PestoBrowserDelegate {
         if siteControlsAnchor?(request.tabID) != nil {
             holdSiteControls?(true)
             alert.onEnd = { [weak self] in self?.holdSiteControls?(false) }
-            // Asked again once the field has its buttons out, so the arrow points at the sliders.
-            container.window?.contentView?.layoutSubtreeIfNeeded()
-            alert.present(from: siteControlsAnchor?(request.tabID) ?? .zero, in: window, completion: answered)
+            // Asked again once the field has its buttons out, so the card hangs from the sliders.
+            window.contentView?.layoutSubtreeIfNeeded()
+            alert.present(over: page, under: { [weak self] in self?.siteControlsAnchor?(request.tabID) }, completion: answered)
         } else {
-            alert.present(relativeTo: page.bounds, of: page, completion: answered)
+            alert.present(over: page, completion: answered)
         }
     }
 

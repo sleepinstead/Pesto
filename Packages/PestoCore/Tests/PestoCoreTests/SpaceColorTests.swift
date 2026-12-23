@@ -44,7 +44,7 @@ struct SpaceColorTests {
 
     @Test func aDraftNeedsAName() {
         var draft = SpaceDraft(color: .blue)
-        #expect(!draft.canCreate && draft.sharesData)
+        #expect(!draft.canCreate && draft.icon.symbol != nil)
         draft.name = "   "
         #expect(!draft.canCreate)
         draft.name = "  Work \n"

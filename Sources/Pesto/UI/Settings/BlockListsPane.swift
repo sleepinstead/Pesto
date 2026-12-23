@@ -24,26 +24,24 @@ struct BlockListRows: View {
                     RuleCountLine(count: lists.builtInCounts["anudeep"])
                 }
             }
-            SettingsHeader("Filter lists").padding(.top, 20)
+            SettingsHeader("Filter lists").padding(.top, SettingsMetrics.sectionGap)
             ForEach(DesktopFilterList.groups(selected: Set(store.settings.customBlocklists))) { group in
                 FilterListGroupCard(title: group.category.title, selected: group.selectedCount, total: group.entries.count,
                                     icon: SettingsIcon(group.category.symbol, .orange),
                                     isExpanded: [.ads, .tracking, .security].contains(group.category)) {
                     ForEach(group.entries) { list in
                         SettingsCardDivider()
-                        listRow(list.address, name: list.name, detail: list.detail)
+                        listRow(list.address, name: list.name, detail: list.detail).padding(.leading, SettingsMetrics.nameInset - SettingsMetrics.cardRowInset)
                     }
                 }.padding(.bottom, 6)
             }
-            SettingsFootnote("Lists block third-party domains on the pages you visit.")
-            HStack {
-                Spacer()
-                Button("Update Enabled Lists") { store.settings.customBlocklists.forEach { lists.fetch($0) } }
+            SettingsFootnote("Lists block third-party domains on the pages you visit. They update by themselves, and filtering stays on this Mac.") {
+                Button("Update Now") { store.settings.customBlocklists.forEach { lists.fetch($0) } }
                     .disabled(store.settings.customBlocklists.isEmpty || !lists.fetching.isEmpty)
                 Button("Add List…") { error = nil; text = ""; adding = true }.disabled(adding)
-            }.padding(.top, 20)
+            }
             if !store.settings.customFilterAddresses.isEmpty || adding {
-                SettingsHeader("Your lists").padding(.top, 20)
+                SettingsHeader("Your lists").padding(.top, SettingsMetrics.sectionGap)
                 SettingsCard {
                     ForEach(store.settings.customFilterAddresses, id: \.self) { address in
                         listRow(address, name: lists.cached[address]?.name ?? address, detail: address, removable: true)
@@ -52,10 +50,10 @@ struct BlockListRows: View {
                     if adding { addListRow }
                 }
             }
-            if let failure = lists.networkFailure { SettingsFootnote(failure).foregroundStyle(.red) }
-            if let error { SettingsFootnote(error).foregroundStyle(.red) }
-            SettingsFootnote("Lists update by themselves from their hosts. Filtering stays on this Mac.")
-            SettingsHeader("Custom filters").padding(.top, 20)
+            ForEach([lists.networkFailure, error].compactMap { $0 }, id: \.self) { problem in
+                SettingsMessage(text: problem, isError: true).padding(.horizontal, 2).padding(.top, 8)
+            }
+            SettingsHeader("Custom filters").padding(.top, SettingsMetrics.sectionGap)
             SettingsCard {
                 SettingsToggleRow("Use my filters", detail: "Apply your saved rules.", icon: SettingsIcon("checkmark", .purple), isOn: $store.settings.personalFiltersEnabled)
                 SettingsCardDivider()
@@ -65,20 +63,24 @@ struct BlockListRows: View {
                 }) {
                     RuleCountLine(count: lists.personalCount(store.settings.personalBlockFilters))
                     if editingRules {
-                        TextEditor(text: $draft)
-                            .font(.system(.body, design: .monospaced))
-                            .frame(minHeight: 84)
-                            .accessibilityLabel("Custom filters")
-                        Text("To allow network requests on a site, enter @@||example.org^$document.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        HStack {
-                            Button("Cancel") { editingRules = false }
-                            Button("Save Changes") {
-                                store.settings.personalBlockFilters = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : draft
-                                editingRules = false
+                        VStack(alignment: .leading, spacing: 8) {
+                            TextEditor(text: $draft)
+                                .font(.system(size: 12, design: .monospaced)).scrollContentBackground(.hidden)
+                                .padding(6).frame(height: 120)
+                                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color(nsColor: SettingsPalette.fieldEdge), lineWidth: 1).allowsHitTesting(false))
+                                .accessibilityLabel("Custom filters")
+                            SettingsMessage(text: "To allow network requests on a site, enter @@||example.org^$document.")
+                            HStack(spacing: 8) {
+                                Button("Cancel") { editingRules = false }
+                                Button("Save Changes") {
+                                    store.settings.personalBlockFilters = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : draft
+                                    editingRules = false
+                                }
+                                .buttonStyle(PestoButtonStyle(kind: .hue(.blue), size: .small))
+                                .disabled(draft == (store.settings.personalBlockFilters ?? ""))
                             }
-                            .disabled(draft == (store.settings.personalBlockFilters ?? ""))
                         }
+                        .padding(.vertical, 8)
                     }
                 }
             }
@@ -89,8 +91,7 @@ struct BlockListRows: View {
         SettingsPlainRow(name, detail: name == detail ? "" : detail, trailing: {
             if lists.fetching.contains(address) { ProgressView().controlSize(.mini) }
             if removable {
-                Button { store.settings.forgetFilterList(address) } label: { Image(systemName: "minus.circle") }
-                    .buttonStyle(.borderless).help("Remove this list").accessibilityLabel("Remove " + name)
+                SettingsIconButton("minus.circle", "Remove " + name) { store.settings.forgetFilterList(address) }
             }
             Toggle(name, isOn: Binding(
                 get: { store.settings.customBlocklists.contains(address) },
@@ -100,19 +101,18 @@ struct BlockListRows: View {
             .accessibilityLabel(Text(verbatim: name == detail ? name : name + ", " + detail))
             .help(address)
         }) {
-            if let failure = lists.failures[address] { Text(failure).font(.caption).foregroundStyle(.red) }
+            if let failure = lists.failures[address] { SettingsMessage(text: failure, isError: true) }
             if store.settings.customBlocklists.contains(address) { RuleCountLine(count: lists.count(address)) }
         }
     }
 
     private var addListRow: some View {
         SettingsCardRow {
-            TextField("List address", text: $text, prompt: Text("https://example.com/list.txt"))
-                .textFieldStyle(.roundedBorder).onSubmit(addTyped)
+            SettingsField(placeholder: "https://example.com/list.txt", text: $text, onSubmit: addTyped)
         } trailing: {
             Button("Choose File…", action: chooseFile)
             Button("Cancel") { adding = false; error = nil }
-            Button("Add", action: addTyped).keyboardShortcut(.defaultAction)
+            Button("Add", action: addTyped).buttonStyle(PestoButtonStyle(kind: .hue(.blue), size: .small))
                 .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }
@@ -152,7 +152,7 @@ private struct RuleCountLine: View {
 
     var body: some View {
         if let summary = count?.summary, !summary.isEmpty {
-            Text(summary).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            Text(summary).textLine(12, 16).foregroundStyle(Color.settingsFaint).monospacedDigit()
                 .accessibilityIdentifier("ruleCount")
         }
     }

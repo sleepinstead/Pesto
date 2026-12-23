@@ -121,11 +121,12 @@ final class AppUpdater {
     }
 
     private func show(_ release: AppRelease) {
-        let notes = AppUpdate.shownNotes(release.notes).map { ExtensionInstallAsk.Permission($0) }
         let d = AppDialog(title: "Pesto \(release.version) is available",
-                          message: "You have \(SettingsActions.version). It downloads while you browse and starts when you restart Pesto.",
-                          actions: [DialogAction("Update"), DialogAction("Later", role: .cancel)],
-                          icon: .app(NSApp.applicationIconImage), list: notes.isEmpty ? nil : .init(heading: "What’s new:", lines: notes))
+                          actions: [DialogAction("Update", role: .adding), DialogAction("Later", role: .cancel)],
+                          icon: .app(NSApp.applicationIconImage), link: .init(title: "Release notes") { [weak self] in
+                              self?.dialog?.close()
+                              self?.app?.openReleases(release.page.absoluteString)
+                          })
         present(d) { [weak self] response in
             guard let self, response == .alertFirstButtonReturn, state == .available(release) else { return }
             fetch(release)

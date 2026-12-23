@@ -57,4 +57,10 @@ import Testing
         #expect(QuitPrompt.downloadsInProgress.quitKey == nil)
         #expect(QuitPrompt.none.quitKey == nil)
     }
+
+    @Test func theQuestionSaysHowManyTabsWait() {
+        #expect(QuitPrompt.message(tabs: 0) == "")
+        #expect(QuitPrompt.message(tabs: 1) == "Your tab will be here when you’re back.")
+        #expect(QuitPrompt.message(tabs: 24) == "Your 24 tabs will be here when you’re back.")
+    }
 }

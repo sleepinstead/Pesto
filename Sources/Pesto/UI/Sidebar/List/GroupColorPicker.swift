@@ -24,7 +24,7 @@ final class GroupColorPicker: NSView, NSTextFieldDelegate {
     private let resized: (NSSize) -> Void
 
     private let backButton: ClosureButton
-    private let more: ClosureButton
+    private lazy var more = FlatButton("More Colors…") { [weak self] in self?.openColorPanel() }
     private let square = GroupColorSquare()
     private let strip = GroupColorHueStrip()
     private let dot = CALayer()
@@ -44,7 +44,6 @@ final class GroupColorPicker: NSView, NSTextFieldDelegate {
         self.pick = pick
         self.resized = resized
         backButton = ClosureButton(symbol: "chevron.left", size: 13, weight: .semibold, tint: .secondaryLabelColor, onPress: back)
-        more = ClosureButton(title: "More Colors…", onPress: {})
         super.init(frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.baseHeight))
         wantsLayer = true
         let pad = Self.pad, inner = Self.width - 2 * pad
@@ -81,7 +80,6 @@ final class GroupColorPicker: NSView, NSTextFieldDelegate {
         hex.delegate = self
         hex.setAccessibilityLabel("Hex value, Display P3")
         addSubview(hex)
-        more.onPress = { [weak self] in self?.openColorPanel() }
         more.frame.origin = NSPoint(x: Self.width - pad - more.frame.width, y: rowY + (24 - more.frame.height) / 2)
         addSubview(more)
 

@@ -261,7 +261,7 @@ extension MainWindowController {
     private func addPage(_ url: String) {
         guard let current = selectedTabID else { store.createTab(url: url, window: windowID, fresh: true); return }
         if store.item(current)?.isEmptyTab == true { loadInSelectedTab(url); return }
-        guard store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast("Cannot Add New Pane"); return }
+        guard store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast(.cannotAddPane); return }
         openTabInSplit(store.createTab(url: url, select: false, window: windowID).id)
         refresh()
     }

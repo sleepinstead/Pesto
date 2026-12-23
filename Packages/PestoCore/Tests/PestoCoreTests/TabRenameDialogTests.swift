@@ -7,7 +7,7 @@ struct TabRenameDialogTests {
     func aFavoriteIsRenamedInArcsDialog() {
         #expect(TabRenameDialog.asks(isFavorite: true))
         #expect(!TabRenameDialog.asks(isFavorite: false), "a row renames in place")
-        #expect(TabRenameDialog.title == "Rename Tab…")
+        #expect(TabRenameDialog.title == "Rename Tab")
         #expect(TabRenameDialog.actions.map(\.title) == ["Rename", "Cancel"])
     }
 

@@ -1,10 +1,11 @@
 import AppKit
 
-/// A choice made by picking a picture, as Dia's Tab layout is: 68 × 43 pt pictures 24 pt apart with their names under them,
-/// the chosen one in a ring.
+/// A choice made by picking a picture: 72 × 46 pt pictures 14 pt apart with their names under them, the chosen one in a blue
+/// ring.
 @MainActor
 final class SettingsPictureChoice: NSView {
-    static let cell = NSSize(width: 76, height: 72), gap: CGFloat = 16
+    /// The picture, with 4 pt round it for the ring, and its name.
+    static let cell = NSSize(width: 80, height: 74), gap: CGFloat = 6
 
     var picked: (Int) -> Void = { _ in }
     var selection = 0 { didSet { for (i, c) in cells.enumerated() { c.isChosen = i == selection } } }
@@ -34,7 +35,7 @@ final class SettingsPictureChoice: NSView {
         NSSize(width: CGFloat(cells.count) * Self.cell.width + CGFloat(max(0, cells.count - 1)) * Self.gap, height: Self.cell.height)
     }
 
-    private final class Cell: SettingsPressView {
+    private final class Cell: PressView {
         private let title: String
         private let picture: SettingsPicture
         private let action: () -> Void
@@ -49,22 +50,18 @@ final class SettingsPictureChoice: NSView {
         required init?(coder: NSCoder) { fatalError() }
 
         override func draw(_ dirtyRect: NSRect) {
-            let frame = NSRect(x: 4, y: 4, width: SettingsPictureArt.size.width, height: SettingsPictureArt.size.height)
-            SettingsPictureArt.image(picture).draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            let frame = NSRect(origin: NSPoint(x: 4, y: 4), size: SettingsPictureArt.size)
+            SettingsPictureArt.image(picture, dark: palette.isDark).draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             if isChosen {
-                let ring = NSBezierPath(roundedRect: frame.insetBy(dx: -2.5, dy: -2.5), xRadius: 8, yRadius: 8)
-                ring.lineWidth = 3
-                NSColor.controlAccentColor.setStroke()
-                ring.stroke()
+                Draw.edge(frame.insetBy(dx: -4, dy: -4), corner: 11, SettingsPalette.blue, width: 2)
+            } else {
+                Draw.edge(frame, corner: 7, hovered ? SettingsPalette.edge : SettingsPalette.hairline)
             }
-            let font = NSFont.systemFont(ofSize: 11, weight: isChosen ? .bold : .regular)
-            let color: NSColor = isChosen || hovered ? .labelColor : .secondaryLabelColor
-            let text = NSAttributedString(string: title, attributes: [.font: font, .foregroundColor: color])
-            let width = text.size().width
-            text.draw(at: NSPoint(x: (bounds.width - width) / 2, y: 57.5))
+            Draw.text(title, .systemFont(ofSize: 12, weight: isChosen ? .title : .medium), isChosen || hovered ? SettingsPalette.title : SettingsPalette.faint,
+                      in: NSRect(x: -8, y: 57, width: bounds.width + 16, height: 16), alignment: .center)
         }
         override var clipsToBounds: Bool { get { false } set {} }
-        override func drawFocusRingMask() { NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: 76, height: 51), xRadius: 9, yRadius: 9).fill() }
+        override func drawFocusRingMask() { NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: 80, height: 54), xRadius: 11, yRadius: 11).fill() }
         override func press() { action() }
         override func mouseDown(with event: NSEvent) { if isEnabled { action() } }
         override func accessibilityRole() -> NSAccessibility.Role? { .radioButton }
@@ -73,207 +70,155 @@ final class SettingsPictureChoice: NSView {
     }
 }
 
-/// The pictures: the corner of a window over a blue desktop, with what the choice changes in the accent's blue.
+/// The pictures: a window in a few flat boxes, with what the choice changes in blue.
 @MainActor
 enum SettingsPictureArt {
-    static let size = NSSize(width: 68, height: 43)
-    private static var made: [SettingsPicture: NSImage] = [:]
+    static let size = NSSize(width: 72, height: 46)
+    private struct Key: Hashable { let picture: SettingsPicture, dark: Bool }
+    private static var made: [Key: NSImage] = [:]
 
-    static func image(_ picture: SettingsPicture) -> NSImage {
-        if let image = made[picture] { return image }
+    static func image(_ picture: SettingsPicture, dark: Bool) -> NSImage {
+        let key = Key(picture: picture, dark: dark)
+        if let image = made[key] { return image }
         let image = NSImage(size: size, flipped: true) { rect in
-            NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).addClip()
-            desktop()
-            draw(picture)
-            // A hairline: a white page ran into the white row in Light mode.
-            NSColor(white: 0.5, alpha: 0.35).setStroke()
-            NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 5.5, yRadius: 5.5).stroke()
+            MainActor.assumeIsolated {
+                NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7).addClip()
+                draw(picture, dark ? .dark : .light)
+            }
             return true
         }
-        made[picture] = image
+        made[key] = image
         return image
     }
 
     // MARK: Colours
 
-    nonisolated private static func rgb(_ hex: Int) -> NSColor {
-        NSColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
+    private struct Look {
+        /// Behind the page, the page, a tab's name, a line on the page, and what the choice changes.
+        let side, page, bar, soft, accent: NSColor
+        static let dark = Look(side: NSColor(hex: "#43464C"), page: NSColor(hex: "#1B1C1E"), bar: NSColor(hex: "#6B6F77"), soft: NSColor(hex: "#33363B"), accent: NSColor(hex: "#4B86FF"))
+        static let light = Look(side: NSColor(hex: "#C9CED6"), page: .white, bar: NSColor(hex: "#9CA3AE"), soft: NSColor(hex: "#E4E7EB"), accent: NSColor(hex: "#2466FF"))
+        /// The Light and Dark pictures, which look alike in either.
+        static let lightTheme = Look(side: NSColor(hex: "#D5DAE1"), page: .white, bar: NSColor(hex: "#A3AAB5"), soft: NSColor(hex: "#D5DAE1"), accent: NSColor(hex: "#2466FF"))
+        static let darkTheme = Look(side: NSColor(hex: "#34373C"), page: NSColor(hex: "#17181A"), bar: NSColor(hex: "#6B6F77"), soft: NSColor(hex: "#34373C"), accent: NSColor(hex: "#4B86FF"))
     }
-    @MainActor private struct Look {
-        let chrome, page, row, icon, line, faint: NSColor
-        static let light = Look(chrome: rgb(0xDBE2EA), page: .white, row: .white, icon: rgb(0x141414), line: rgb(0xE0E0E0), faint: rgb(0xCDCDCD))
-        static let dark = Look(chrome: rgb(0x3B3D41), page: rgb(0x1D1D1F), row: rgb(0x5B5D62), icon: .white, line: rgb(0x8E9095), faint: rgb(0x6A6C71))
-    }
-    private static let blue = rgb(0x3478F6)
 
     // MARK: Pieces
 
-    private static func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat, _ color: NSColor) {
-        color.setFill()
-        NSBezierPath(roundedRect: NSRect(x: x, y: y, width: w, height: h), xRadius: r, yRadius: r).fill()
+    private static func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: NSColor, _ r: CGFloat = 0) {
+        Draw.box(NSRect(x: x, y: y, width: w, height: h), corner: r, color)
     }
-    private static func dot(_ x: CGFloat, _ y: CGFloat, _ d: CGFloat, _ color: NSColor) { box(x - d / 2, y - d / 2, d, d, d / 2, color) }
-
-    private static func desktop() {
-        rgb(0x1540D2).setFill()
-        NSRect(origin: .zero, size: size).fill()
-        NSGradient(colors: [rgb(0x46A6EA), rgb(0x3F8FE0), rgb(0x1540D2)], atLocations: [0, 0.35, 1], colorSpace: .sRGB)?
-            .draw(fromCenter: NSPoint(x: 22, y: 0), radius: 0, toCenter: NSPoint(x: 22, y: 0), radius: 56, options: [])
+    private static func desktop(_ look: Look) { box(0, 0, 72, 46, look.side) }
+    private static func tabs(_ color: NSColor, from y: CGFloat = 9, x: CGFloat = 5, width: CGFloat = 12, count: Int = 4) {
+        for i in 0..<count { box(x, y + CGFloat(i) * 7, width, 3, color, 1.5) }
     }
-    private static func lights(_ x: CGFloat, _ y: CGFloat) {
-        for (i, c) in [0xEC4038, 0xF6C945, 0x5BC75A].enumerated() { dot(x + CGFloat(i) * 5.8, y, 3.5, rgb(c)) }
+    private static func lines(_ color: NSColor, x: CGFloat = 28, from y: CGFloat = 14, count: Int = 4) {
+        for (i, w) in ([32, 26, 30, 18] as [CGFloat]).prefix(count).enumerated() { box(x, y + CGFloat(i) * 6, w, 3, color, 1.5) }
     }
-    /// A tab's row: its icon and its name.
-    private static func tab(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, icon: NSColor, line: NSColor) {
-        box(x - 1.85, y - 1.85, 3.7, 3.7, 1.3, icon)
-        box(x + 4.1, y - 1.2, w, 2.4, 0.4, line)
-    }
-
-    /// Dia's Sidebar picture: a window with its sidebar at the left, a tab chosen, the page at the right.
-    private static func sidebarWindow(_ look: Look, tabs: Bool = true) {
-        box(2.9, 3.9, 90, 60, 5, look.chrome)
-        box(46.5, 7.25, 60, 60, 3, look.page)
-        lights(9.9, 11.6)
-        guard tabs else { return }
-        box(6.25, 19.9, 37.2, 8, 2.2, look.row)
-        tab(10.25, 23.9, 20.8, icon: look.icon, line: look.line)
-        tab(10.25, 34.4, 20.8, icon: look.faint, line: look.faint)
-        tab(10.25, 41.9, 20.8, icon: look.faint, line: look.faint)
-    }
-
-    /// A window with a toolbar `height` tall over the page.
-    private static func toolbarWindow(_ height: CGFloat) {
-        box(2.9, 3.9, 90, 60, 5, Look.light.chrome)
-        Look.light.page.setFill()
-        NSRect(x: 2.9, y: 3.9 + height, width: 90, height: 60).fill()
-        box(9, 3.9 + height + 5, 26, 2.4, 0.4, Look.light.line)
-        box(9, 3.9 + height + 10, 50, 2.4, 0.4, Look.light.line)
-        box(9, 3.9 + height + 15, 44, 2.4, 0.4, Look.light.line)
-    }
-
-    /// The page of a window with only a strip of its sidebar in the picture.
-    private static func newTabWindow() {
-        box(2.9, 3.9, 90, 60, 5, Look.light.chrome)
-        box(6.4, 7.25, 90, 60, 3, Look.light.page)
+    private static func page(_ look: Look) { box(22, 4, 46, 38, look.page, 4) }
+    /// A window: its tabs at the left, its page at the right.
+    private static func window(_ look: Look) {
+        desktop(look)
+        tabs(look.bar)
+        page(look)
     }
 
     // MARK: Pictures
 
-    private static func draw(_ picture: SettingsPicture) {
-        let look = Look.light
+    private static func draw(_ picture: SettingsPicture, _ look: Look) {
+        let accent = look.accent, white = NSColor.white
+        func theme(_ look: Look) {
+            window(look)
+            lines(look.soft, from: 12)
+        }
+        func toolbar(_ height: CGFloat) {
+            window(look)
+            box(22, 4, 46, height, accent, 4)
+            box(22, 4 + height - 3, 46, 3, accent)
+            lines(look.soft, from: 4 + height + 5, count: 3)
+        }
+        func address(_ x: CGFloat, _ width: CGFloat) {
+            window(look)
+            box(x, 8, width, 5, accent, 2.5)
+            lines(look.soft, from: 19, count: 3)
+        }
         switch picture {
-        case .themeLight: sidebarWindow(.light)
-        case .themeDark: sidebarWindow(.dark)
+        case .themeLight: theme(.lightTheme)
+        case .themeDark: theme(.darkTheme)
         case .themeAutomatic:
-            sidebarWindow(.light)
+            theme(.lightTheme)
             NSGraphicsContext.saveGraphicsState()
-            let half = NSBezierPath()
-            half.move(to: NSPoint(x: 42, y: 0))
-            half.line(to: NSPoint(x: 68, y: 0))
-            half.line(to: NSPoint(x: 68, y: 43))
-            half.line(to: NSPoint(x: 26, y: 43))
-            half.close()
-            half.addClip()
-            desktop()
-            sidebarWindow(.dark)
+            NSRect(x: 36, y: 0, width: 36, height: 46).clip()
+            theme(.darkTheme)
             NSGraphicsContext.restoreGraphicsState()
 
         case .newTabHome:
-            newTabWindow()
-            box(33, 12, 8, 6.5, 2, look.line)
-            box(17, 21, 40, 13, 3.5, blue)
-            box(21, 24, 14, 2, 0.4, .white.withAlphaComponent(0.85))
-            dot(52.5, 30, 3.6, .white)
+            window(look)
+            box(29, 15, 32, 7, accent, 3.5)
+            for i in 0..<3 { box(31 + CGFloat(i) * 10, 28, 7, 7, look.soft, 2) }
         case .newTabCommandBar:
-            newTabWindow()
-            box(12, 12, 28, 2.4, 0.4, look.line)
-            box(12, 36, 44, 2.4, 0.4, look.line)
-            box(16, 14.5, 42, 21, 3.5, rgb(0x2B2C2F))
-            box(18, 21, 38, 6, 1.6, blue)
-            box(20, 17, 12, 1.8, 0.4, .white.withAlphaComponent(0.9))
-            box(20, 23.1, 18, 1.8, 0.4, .white)
-            box(20, 30, 22, 1.8, 0.4, .white.withAlphaComponent(0.45))
+            window(look)
+            lines(look.soft, from: 12)
+            box(14, 11, 44, 24, accent, 4)
+            box(19, 16, 26, 3, white, 1.5)
+            box(19, 23, 34, 3, white.withAlphaComponent(0.5), 1.5)
+            box(19, 29, 28, 3, white.withAlphaComponent(0.5), 1.5)
         case .newTabWebPage:
-            newTabWindow()
-            box(6.4, 7.25, 90, 5.5, 3, look.line)
-            box(6.4, 10.25, 90, 2.5, 0, look.line)
-            box(12, 17, 20, 15, 2, blue)
-            for (i, w) in [24, 18, 22].enumerated() { box(36, 18 + CGFloat(i) * 5, CGFloat(w), 2.4, 0.4, look.faint) }
-            box(12, 36, 46, 2.4, 0.4, look.line)
+            window(look)
+            box(28, 10, 34, 12, accent, 2)
+            lines(look.soft, from: 26, count: 2)
 
         case .tabsAtTop, .tabsAtBottom:
-            sidebarWindow(.light, tabs: false)
-            let ys: [CGFloat] = picture == .tabsAtTop ? [21.5, 30, 37.5] : [36, 19.5, 27]
-            box(6.25, ys[0] - 4, 37.2, 8, 2.2, blue)
-            tab(10.25, ys[0], 20.8, icon: .white, line: .white.withAlphaComponent(0.8))
-            for y in ys.dropFirst() { tab(10.25, y, 20.8, icon: look.faint, line: look.faint) }
+            let top = picture == .tabsAtTop
+            desktop(look)
+            page(look)
+            box(4, top ? 7 : 34, 14, 5, accent, 2)
+            tabs(look.bar, from: top ? 16 : 8)
+            lines(look.soft)
 
-        case .addressInToolbar, .addressInSidebar:
-            sidebarWindow(.light, tabs: false)
-            let inSidebar = picture == .addressInSidebar
-            box(24, 7.25, 90, 60, 3, inSidebar ? .white : look.chrome)
-            box(2.9, 12, 21, 40, 0, look.chrome)
-            for (i, c) in [0xEC4038, 0xF6C945, 0x5BC75A].enumerated() { dot(8 + CGFloat(i) * 4.6, 10.6, 3, rgb(c)) }
-            if inSidebar {
-                box(5.4, 16, 16.2, 6.6, 2, blue)
-                box(7.8, 18.5, 9, 1.7, 0.4, .white)
-            } else {
-                box(26.5, 16.4, 60, 60, 3, .white)
-                box(26.5, 7.4, 33, 6.6, 2, blue)
-                box(29, 9.9, 16, 1.7, 0.4, .white)
-            }
-            for y in (inSidebar ? [28, 34.5, 41] : [19, 25.5, 32, 38.5]) as [CGFloat] {
-                box(6, y - 1.5, 3, 3, 1, look.faint)
-                box(11, y - 1, 9, 2, 0.4, look.faint)
-            }
+        case .addressInToolbar: address(30, 30)
+        case .addressInSidebar:
+            desktop(look)
+            page(look)
+            box(4, 7, 14, 5, accent, 2.5)
+            tabs(look.bar, from: 17, count: 3)
+            lines(look.soft)
+        case .addressLeft: address(26, 20)
+        case .addressCentered: address(35, 20)
 
-        case .addressLeft, .addressCentered:
-            toolbarWindow(16)
-            for i in 0..<2 { dot(9.5 + CGFloat(i) * 6, 11.9, 3, look.faint) }
-            box(picture == .addressLeft ? 20.5 : 26, 8.4, picture == .addressLeft ? 30 : 24, 7, 2.2, blue)
-            box(picture == .addressLeft ? 23.5 : 31.5, 11, 13, 1.8, 0.4, .white)
-            if picture == .addressCentered { dot(62, 11.9, 3, look.faint) } else { dot(62, 11.9, 3, look.faint) }
+        case .toolbarCompact: toolbar(6)
+        case .toolbarRegular: toolbar(9)
+        case .toolbarTall: toolbar(13)
 
-        case .toolbarCompact, .toolbarRegular, .toolbarTall:
-            let h: CGFloat = picture == .toolbarCompact ? 8 : picture == .toolbarRegular ? 12.5 : 17
-            toolbarWindow(h)
-            lights(9.5, 3.9 + h / 2)
-            box(28, 3.9 + h / 2 - h * 0.28, 30, h * 0.56, min(2.4, h * 0.2), blue)
+        case .sidebarLeft, .sidebarRight:
+            let left = picture == .sidebarLeft
+            desktop(look)
+            box(left ? 0 : 52, 0, 20, 46, accent)
+            tabs(white.withAlphaComponent(0.65), x: left ? 5 : 57, width: 10)
+            box(left ? 24 : 4, 4, 44, 38, look.page, 4)
+            lines(look.soft, x: left ? 30 : 10)
 
-        case .sidebarLeft: sidebarWindow(.light)
-        case .sidebarRight:
-            // The window's other top corner: its sidebar is on that side.
-            box(-25, 3.9, 90.1, 60, 5, look.chrome)
-            box(-20, 7.25, 41.5, 60, 3, look.page)
-            box(24.6, 11, 37.2, 8, 2.2, look.row)
-            tab(28.6, 15, 20.8, icon: look.icon, line: look.line)
-            for y in [25.5, 33, 40.5] as [CGFloat] { tab(28.6, y, 20.8, icon: look.faint, line: look.faint) }
+        case .panesInARow:
+            desktop(look)
+            for i in 0..<4 { box(4 + CGFloat(i) * 16.5, 5, 14.5, 36, i == 0 ? accent : look.page, 3) }
+        case .panesInAGrid:
+            desktop(look)
+            for i in 0..<4 { box(4 + CGFloat(i % 2) * 33, 5 + CGFloat(i / 2) * 19, 31, 17, i == 0 ? accent : look.page, 3) }
 
-        case .panesInARow, .panesInAGrid:
-            box(4, 4, 60, 35, 4, look.chrome)
-            if picture == .panesInARow {
-                for i in 0..<4 { box(6 + CGFloat(i) * 14.25, 6, 13.25, 31, 2, i == 0 ? blue : .white) }
-            } else {
-                for i in 0..<4 { box(6 + CGFloat(i % 2) * 28.5, 6 + CGFloat(i / 2) * 16, 27.5, 15, 2, i == 0 ? blue : .white) }
-            }
-
-        case .playerSimple, .playerArtwork:
-            look.chrome.setFill()
-            NSRect(origin: .zero, size: size).fill()
-            tab(8, 6, 26, icon: look.faint, line: look.faint)
-            box(56, 0, 40, 60, 0, .white)
-            if picture == .playerSimple {
-                box(4, 22, 48, 16, 3.5, .white)
-                box(9, 25.5, 24, 2.2, 0.4, look.line)
-                for (i, x) in [18, 28, 38].enumerated() { dot(CGFloat(x), 33, i == 1 ? 4.6 : 3, i == 1 ? blue : look.faint) }
-            } else {
-                box(4, 15, 48, 23, 3.5, .white)
-                box(7, 18, 12, 12, 2, blue)
-                box(22, 19.5, 22, 2.2, 0.4, look.icon.withAlphaComponent(0.75))
-                box(22, 24.5, 15, 2.2, 0.4, look.faint)
-                box(7, 33.5, 42, 1.6, 0.8, look.line)
-                box(7, 33.5, 18, 1.6, 0.8, blue)
-            }
+        case .playerSimple:
+            desktop(look)
+            box(8, 15, 56, 16, look.page, 4)
+            box(14, 21, 22, 4, look.bar, 2)
+            box(44, 20, 6, 6, accent, 3)
+            box(54, 20, 6, 6, look.bar, 3)
+        case .playerArtwork:
+            desktop(look)
+            box(8, 8, 56, 30, look.page, 4)
+            box(12, 12, 14, 14, accent, 3)
+            box(30, 13, 26, 4, look.bar, 2)
+            box(30, 20, 18, 3, look.soft, 1.5)
+            box(12, 31, 48, 3, look.soft, 1.5)
+            box(12, 31, 20, 3, accent, 1.5)
         }
     }
 }

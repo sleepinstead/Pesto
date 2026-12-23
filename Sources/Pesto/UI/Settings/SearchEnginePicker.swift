@@ -17,12 +17,8 @@ struct SearchEnginePicker: View {
             // Not in Arc: Orion's key beside Kagi, for Kagi's private session link (bug-1284).
             if let current, KagiSessionLink.offers(current) {
                 let token = KagiSessionLink.token(of: current)
-                Button { askForKagiLink(token: token) } label: {
-                    Image(systemName: token == nil ? "key" : "key.fill").font(.system(size: 12))
-                }
-                .buttonStyle(.borderless)
+                SettingsIconButton(token == nil ? "key" : "key.fill", "Kagi Private Session Link") { askForKagiLink(token: token) }
                 .help(token.map { "Kagi private session link \(KagiSessionLink.masked($0))" } ?? "Add a Kagi private session link…")
-                .accessibilityLabel("Kagi Private Session Link")
             }
             SettingsMenuPicker("Search engine", options: engines.map { ($0.name, $0.keyword) }, selection: Binding(get: { selected }, set: pick))
         }
@@ -54,13 +50,13 @@ struct SearchEnginePicker: View {
     /// An extension sets the profile's engine, so the pick needs it off, as Chrome's settings page offers (bug-1987).
     private func askToTurnOff(_ blocker: ExtensionStore.Entry, for engine: ChromiumSearchEngine) {
         // On Settings' window even while Pesto isn't the active app, as when the menu was used through accessibility.
-        guard let window = NSApp.windows.first(where: { $0.windowController is SettingsWindowController && $0.isVisible })
+        guard let window = NSApp.windows.first(where: { ($0 as? SettingsWindow)?.isUp == true })
                 ?? NSApp.keyWindow else { return }
         let shared = ExtensionStore.canShareData && ExtensionStore.shared.shares.isShared(blocker.extensionID)
         AppDialog(title: "“\(blocker.name)” sets your search engine",
                   message: "Turn it off to search with \(engine.name)" + (shared ? " in every profile it’s in." : ".")
                     + " You can turn it on again in Extensions.",
-                  actions: [DialogAction("Turn Off"), .cancel]).present(over: window) { response in
+                  actions: [DialogAction("Turn Off"), .cancel], icon: .tile("magnifyingglass", .blue)).present(over: window) { response in
             if response == .alertFirstButtonReturn {
                 SearchEngines.shared.turnOff(blocker, andPick: engine, profileID: profileID, store: store)
             }
@@ -76,7 +72,7 @@ struct SearchEnginePicker: View {
                                    + "spaces included, then use your Kagi account without signing in. Anyone with the link can search as you.",
                                actions: [DialogAction("Save"), .cancel] + (token == nil ? [] : [DialogAction("Remove", role: .secondary)]),
                                input: "", placeholder: token.map { "Set (\(KagiSessionLink.masked($0)))" } ?? "https://kagi.com/search?token=…",
-                               requiresInput: true, inputKind: .secure)
+                               requiresInput: true, inputKind: .secure, icon: .tile("key", .blue))
         dialog.present(over: window) { response in
             switch response {
             case .alertFirstButtonReturn:

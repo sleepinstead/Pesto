@@ -22,14 +22,8 @@ struct ImportColors {
     var rowBorder: Color { dark ? .white.opacity(0.16) : .black.opacity(0.08) }
     /// ImportSelectionCaption
     var caption: Color { dark ? .white.opacity(0.4) : .black.opacity(0.3) }
-    /// ButtonPrimaryBackground: #E0E0E0 over black.
-    var primaryFill: Color { dark ? Color(white: 0.878) : .black.opacity(0.85) }
-    var primaryFillHover: Color { dark ? Color(white: 0.92) : .black.opacity(0.9) }
-    var primaryText: Color { dark ? .black : .white }
-    var primaryTextDisabled: Color { dark ? Color(white: 0.5) : .white.opacity(0.5) }
     /// ButtonDefaultBackground
     var secondaryFill: Color { dark ? .white.opacity(0.08) : .black.opacity(0.08) }
-    var secondaryFillHover: Color { dark ? .white.opacity(0.1) : .black.opacity(0.1) }
     /// ImportProgressItemBorder
     var tileBorder: Color { dark ? .white.opacity(0.1) : .black.opacity(0.1) }
     /// LoadingSubtitle

@@ -1,64 +1,63 @@
 import AppKit
 import SwiftUI
 
-/// Dia's Settings, measured on Dia 1.62 (Dec 2026): 778 × 600 pt, a 196 pt list of sections, cards 541 pt wide with
-/// 42.5 pt rows, 26 × 15 pt switches and 20 pt buttons.
+/// The measures of Settings' pages: boxes of rows 44 pt and taller, 24 pt from the page's edges.
 enum SettingsMetrics {
-    static let windowSize = CGSize(width: 778, height: 600)
-    static let sidebarWidth: CGFloat = 196
+    static let corner: CGFloat = 14
     static let headerHeight: CGFloat = 52
-    /// Cards stand 20 pt inside the page, their text 10 pt inside them.
-    static let paneInset: CGFloat = 20
-    static let cardWidth: CGFloat = 541
+    static let paneInset: CGFloat = 24
+    static let sectionGap: CGFloat = 24
     static let cardCorner: CGFloat = 10
-    static let cardRowInset: CGFloat = 10
-    static let cardRowHeight: CGFloat = 42.5
-    /// A row with pictures to pick from.
-    static let pictureRowHeight: CGFloat = 81
-    static let buttonHeight: CGFloat = 20
-    static let controlHeight: CGFloat = 24
+    static let cardRowInset: CGFloat = 12
+    static let cardRowHeight: CGFloat = 44
+    static let rowGap: CGFloat = 10
+    /// Where a row's name starts after its tile: rows under another stand there too.
+    static let nameInset: CGFloat = 46
+    static let tile: CGFloat = 24
 }
 
-/// Dia's Settings colours, dark and light.
+/// Settings in the dialogs' colours, dark and light.
 enum SettingsPalette {
-    private static func dynamic(dark: NSColor, light: NSColor) -> NSColor {
-        NSColor(name: nil) { $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light }
-    }
-    private static func gray(_ v: Int) -> NSColor { NSColor(srgbRed: CGFloat(v) / 255, green: CGFloat(v) / 255, blue: CGFloat(v) / 255, alpha: 1) }
-    private static func white(_ a: CGFloat) -> NSColor { NSColor.white.withAlphaComponent(a) }
-    private static func black(_ a: CGFloat) -> NSColor { NSColor.black.withAlphaComponent(a) }
-
-    static let window = dynamic(dark: NSColor(srgbRed: 40 / 255, green: 40 / 255, blue: 39 / 255, alpha: 1), light: gray(246))
-    static let sidebar = dynamic(dark: gray(68), light: gray(232))
-    static let sidebarEdge = dynamic(dark: gray(0), light: black(0.12))
-    static let card = dynamic(dark: NSColor(srgbRed: 46 / 255, green: 46 / 255, blue: 45 / 255, alpha: 1), light: gray(255))
-    /// Dia's cards have no edge in dark; on light's near-white page one shows where a card ends.
-    static let cardEdge = dynamic(dark: .clear, light: black(0.07))
-    static let hairline = dynamic(dark: white(0.1), light: black(0.08))
-    static let selection = NSColor(srgbRed: 62 / 255, green: 124 / 255, blue: 230 / 255, alpha: 1)
-    static let sectionIcon = dynamic(dark: gray(170), light: gray(105))
-    static let sectionText = dynamic(dark: white(0.9), light: black(0.85))
-    static let info = dynamic(dark: gray(160), light: gray(125))
-    /// A chosen row of a list (the shortcuts), and a hovered one.
-    static let selectedRow = dynamic(dark: white(0.1), light: black(0.06))
-    static let hoveredRow = dynamic(dark: white(0.04), light: black(0.03))
-    static let button = dynamic(dark: white(0.12), light: black(0.06))
-    static let pressedButton = dynamic(dark: white(0.2), light: black(0.12))
-    static let field = dynamic(dark: white(0.07), light: black(0.05))
+    static let window = DialogPalette.dynamic { NSColor($0.card) }
+    static let list = DialogPalette.dynamic { NSColor($0.settingsList) }
+    static let edge = DialogPalette.dynamic { NSColor($0.ink, alpha: $0.edgeOpacity) }
+    static let title = DialogPalette.dynamic { NSColor($0.title) }
+    static let body = DialogPalette.dynamic { NSColor($0.body) }
+    static let faint = DialogPalette.dynamic { NSColor($0.faint) }
+    static let link = DialogPalette.dynamic { NSColor($0.link) }
+    static let error = DialogPalette.dynamic { NSColor($0.error) }
+    /// A box of rows, and the lines round it and between them.
+    static let card = DialogPalette.dynamic { NSColor($0.fieldFill) }
+    /// The search field, which stands on the list's darker ground.
+    static let searchFill = DialogPalette.dynamic { $0.isDark ? NSColor($0.fieldFill) : .white }
+    static let hairline = DialogPalette.dynamic { NSColor($0.ink, alpha: $0.lineOpacity) }
+    static let fieldEdge = DialogPalette.dynamic { NSColor($0.fieldEdge) }
+    static let hoveredRow = DialogPalette.dynamic { NSColor($0.ink, alpha: $0.hoverOpacity) }
+    static let chosenRow = DialogPalette.dynamic { NSColor($0.ink, alpha: $0.keyOpacity) }
+    /// A row picked up to be moved.
+    static let lifted = DialogPalette.dynamic { NSColor($0.button(.grey).rest) }
+    static let switchOff = DialogPalette.dynamic { NSColor($0.switchOff) }
+    static let dim = DialogPalette.dynamic { NSColor(.black, alpha: $0.dimOpacity) }
+    /// What a shortcut shares its keys with, said in amber.
+    static let warning = DialogPalette.dynamic { $0.isDark ? NSColor(srgbRed: 0.941, green: 0.651, blue: 0.227, alpha: 1) : NSColor(srgbRed: 0.541, green: 0.322, blue: 0, alpha: 1) }
+    static let blue = NSColor(PestoHue.blue.rest)
+    /// A row a search found.
+    static let found = NSColor(PestoHue.blue.rest, alpha: 0.28)
 }
 
 extension SettingsRow.Tile.Color {
     var nsColor: NSColor {
+        func rgb(_ hex: String) -> NSColor { NSColor(hex: hex) }
         switch self {
-        case .blue: return .systemBlue
-        case .green: return .systemGreen
-        case .red: return .systemRed
-        case .purple: return .systemPurple
-        case .orange: return .systemOrange
-        case .yellow: return .systemYellow
-        case .gray: return .systemGray
-        case .indigo: return .systemIndigo
-        case .teal: return .systemTeal
+        case .blue: return NSColor(PestoHue.blue.rest)
+        case .green: return NSColor(PestoHue.green.rest)
+        case .red: return NSColor(PestoHue.red.rest)
+        case .purple: return NSColor(PestoHue.purple.rest)
+        case .orange: return rgb("#C95A0B")
+        case .yellow: return rgb("#A67700")
+        case .indigo: return rgb("#4A55D9")
+        case .teal: return rgb("#0B7F92")
+        case .gray: return DialogPalette.dynamic { NSColor(hex: $0.isDark ? "#55585F" : "#7C8088") }
         }
     }
 }
@@ -86,106 +85,73 @@ class SettingsLayerView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
-final class SettingsSwitch: NSSwitch {
+/// Pesto's switch: 34 × 20 pt, blue while it is on. PestoSwitchStyle's twin.
+final class SettingsSwitch: PressView {
+    static let size = NSSize(width: 34, height: 20)
     var changed: (Bool) -> Void = { _ in }
+    private let label: String
+    private let track = CALayer(), knob = CALayer()
+
     init(label: String) {
-        super.init(frame: .zero)
-        controlSize = .mini
-        target = self
-        action = #selector(flipped)
-        setAccessibilityLabel(label)
-        sizeToFit()
-    }
-    required init?(coder: NSCoder) { fatalError() }
-    var isOn: Bool {
-        get { state == .on }
-        set { if isOn != newValue { state = newValue ? .on : .off } }
-    }
-    @objc private func flipped() { changed(isOn) }
-}
-
-/// What a press on a control does and how it looks while pressed, for the buttons and menus drawn here.
-class SettingsPressView: NSView {
-    var isEnabled = true { didSet { if isEnabled != oldValue { alphaValue = isEnabled ? 1 : 0.4 } } }
-    fileprivate(set) var pressed = false { didSet { needsDisplay = true } }
-    fileprivate(set) var hovered = false { didSet { needsDisplay = true } }
-    override var isFlipped: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override var acceptsFirstResponder: Bool { isEnabled && NSApp.isFullKeyboardAccessEnabled }
-    override var mouseDownCanMoveWindow: Bool { false }
-    override var focusRingMaskBounds: NSRect { bounds }
-    override func drawFocusRingMask() { NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill() }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
-    }
-    override func mouseEntered(with event: NSEvent) { hovered = true }
-    override func mouseExited(with event: NSEvent) { hovered = false }
-    override func viewDidHide() {
-        super.viewDidHide()
-        hovered = false
-    }
-    func press() {}
-    override func keyDown(with event: NSEvent) {
-        if isEnabled, event.keyCode == 49 { press() } else { super.keyDown(with: event) }
-    }
-    override func isAccessibilityElement() -> Bool { true }
-    override func isAccessibilityEnabled() -> Bool { isEnabled }
-    override func accessibilityPerformPress() -> Bool {
-        guard isEnabled else { return false }
-        press()
-        return true
-    }
-}
-
-final class SettingsButton: SettingsPressView {
-    var action: () -> Void
-    var title: String { didSet { if title != oldValue { invalidateIntrinsicContentSize(); needsDisplay = true } } }
-
-    init(_ title: String, action: @escaping () -> Void) {
-        self.title = title
-        self.action = action
-        super.init(frame: .zero)
-        frame.size = intrinsicContentSize
+        self.label = label
+        super.init(frame: NSRect(origin: .zero, size: Self.size))
+        wantsLayer = true
+        track.cornerRadius = Self.size.height / 2
+        knob.cornerRadius = 8
+        knob.shadowOffset = CGSize(width: 0, height: 1)
+        knob.shadowRadius = 1
+        knob.shadowOpacity = 0.3
+        layer?.addSublayer(track)
+        layer?.addSublayer(knob)
+        place(animated: false)
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    private var text: NSAttributedString {
-        NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.labelColor])
-    }
-    override var intrinsicContentSize: NSSize { NSSize(width: (text.size().width + 16).rounded(.up), height: SettingsMetrics.buttonHeight) }
-    override func draw(_ dirtyRect: NSRect) {
-        (pressed || hovered ? SettingsPalette.pressedButton : SettingsPalette.button).setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill()
-        let size = text.size()
-        text.draw(at: NSPoint(x: ((bounds.width - size.width) / 2).rounded(), y: ((bounds.height - size.height) / 2).rounded()))
-    }
-    override func press() { action() }
-    override func mouseDown(with event: NSEvent) {
-        guard isEnabled, let window else { return }
-        pressed = true
-        while let e = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
-            pressed = bounds.contains(convert(e.locationInWindow, from: nil))
-            if e.type == .leftMouseUp { break }
+    /// The setting it shows. Setting it tells nobody.
+    var isOn = false { didSet { if isOn != oldValue { place(animated: window != nil) } } }
+
+    override var intrinsicContentSize: NSSize { Self.size }
+    override var ringCorner: CGFloat { Self.size.height / 2 }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { place(animated: false) }
+
+    private func place(animated: Bool) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        CATransaction.setAnimationDuration(0.14)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            track.backgroundColor = (isOn ? SettingsPalette.blue : SettingsPalette.switchOff).cgColor
+            knob.backgroundColor = NSColor.white.cgColor
+            knob.shadowColor = NSColor.black.cgColor
         }
-        let fires = pressed
-        pressed = false
-        if fires { action() }
+        track.frame = CGRect(origin: .zero, size: Self.size)
+        knob.frame = CGRect(x: isOn ? Self.size.width - 18 : 2, y: 2, width: 16, height: 16)
+        CATransaction.commit()
     }
-    override func accessibilityRole() -> NSAccessibility.Role? { .button }
-    override func accessibilityLabel() -> String? { title }
+
+    override func press() {
+        isOn.toggle()
+        changed(isOn)
+    }
+    override func accessibilityRole() -> NSAccessibility.Role? { .checkBox }
+    override func accessibilitySubrole() -> NSAccessibility.Subrole? { .switch }
+    override func accessibilityLabel() -> String? { label }
+    override func accessibilityValue() -> Any? { isOn ? 1 : 0 }
 }
 
-/// A menu's button as Dia draws one: the value in grey with ⌃⌄ after it, no box.
-final class SettingsPopup: SettingsPressView {
+/// A grey button that opens a menu: the choice on it, with ⌃⌄ after it.
+final class SettingsPopup: PressView {
     struct Item: Equatable {
         var title: String
         var help = ""
+        var image: NSImage?
         /// A separator before it.
         var starts = false
+        /// A small heading before it.
+        var heading: String?
         /// Ticked on its own (several can be); nil for a menu with one choice.
         var isOn: Bool?
+        var isEnabled = true
     }
 
     let label: String
@@ -193,7 +159,7 @@ final class SettingsPopup: SettingsPressView {
     var selection = 0 { didSet { if selection != oldValue { changed() } } }
     /// What it reads instead of the chosen item, for a menu with several ticks.
     var value: String? { didSet { if value != oldValue { changed() } } }
-    var maxWidth: CGFloat = 260
+    var maxWidth: CGFloat = 240
     var picked: (Int) -> Void = { _ in }
 
     init(label: String) {
@@ -208,44 +174,53 @@ final class SettingsPopup: SettingsPressView {
         needsDisplay = true
     }
 
-    private var shown: String { value ?? (items.indices.contains(selection) ? items[selection].title : "") }
-    private var text: NSAttributedString {
-        let p = NSMutableParagraphStyle()
-        p.lineBreakMode = .byTruncatingMiddle
-        return NSAttributedString(string: shown, attributes: [.font: NSFont.systemFont(ofSize: 13), .paragraphStyle: p,
-                                                              .foregroundColor: hovered || pressed ? NSColor.labelColor : NSColor.secondaryLabelColor])
-    }
-    private static let arrows = NSImage(systemSymbolName: "chevron.up.chevron.down", accessibilityDescription: nil)?
-        .withSymbolConfiguration(.init(pointSize: 9, weight: .semibold))
+    private static let size = ButtonSize.small
+    private static let font = NSFont.systemFont(ofSize: ButtonSize.small.font, weight: .semibold)
+    private static let arrows: CGFloat = 13
+    private var chosen: Item? { items.indices.contains(selection) ? items[selection] : nil }
+    private var shown: String { value ?? chosen?.title ?? "" }
+    private var picture: NSImage? { value == nil ? chosen?.image : nil }
 
-    override var intrinsicContentSize: NSSize { NSSize(width: min(maxWidth, (text.size().width).rounded(.up) + 14), height: 22) }
+    override func enabledChanged() { needsDisplay = true }
+    override var intrinsicContentSize: NSSize {
+        let words = Draw.width(shown, Self.font) + (picture == nil ? 0 : 20)
+        return NSSize(width: min(maxWidth, words + Self.arrows + 2 * Self.size.padding), height: Self.size.height)
+    }
     override func draw(_ dirtyRect: NSRect) {
-        let size = text.size()
-        text.draw(in: NSRect(x: 0, y: ((bounds.height - size.height) / 2).rounded(), width: bounds.width - 14, height: size.height))
-        guard let arrows = Self.arrows?.withSymbolConfiguration(.init(paletteColors: [hovered || pressed ? .labelColor : .secondaryLabelColor])) else { return }
-        arrows.draw(in: NSRect(x: bounds.width - arrows.size.width, y: ((bounds.height - arrows.size.height) / 2).rounded(), width: arrows.size.width,
-                               height: arrows.size.height), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        let colors = isEnabled ? palette.button(.grey) : palette.offButton
+        Draw.box(bounds, corner: Self.size.corner, NSColor(colors.fill(hovered: hovered, pressed: pressed)))
+        let ink = NSColor(colors.label)
+        var words = NSRect(x: Self.size.padding, y: 0, width: bounds.width - (2 * Self.size.padding + Self.arrows - 1), height: bounds.height)
+        if let picture {
+            picture.draw(in: NSRect(x: words.minX, y: (bounds.height - 14) / 2, width: 14, height: 14), from: .zero, operation: .sourceOver,
+                         fraction: isEnabled ? 1 : 0.45, respectFlipped: true, hints: nil)
+            words.origin.x += 20
+            words.size.width -= 20
+        }
+        Draw.text(shown, Self.font, ink, in: words)
+        Draw.symbol("chevron.up.chevron.down", 8.5, .bold, ink.withAlphaComponent(0.7),
+                    in: NSRect(x: bounds.maxX - Self.size.padding - 8, y: 0, width: 8, height: bounds.height))
     }
 
     override func press() {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        menu.font = .systemFont(ofSize: 13)
         for (i, item) in items.enumerated() {
             if item.starts { menu.addItem(.separator()) }
+            if let heading = item.heading { menu.addItem(.sectionHeader(title: heading)) }
             let m = NSMenuItem(title: item.title, action: #selector(pick(_:)), keyEquivalent: "")
             m.target = self
             m.tag = i
+            m.image = item.image
             m.toolTip = item.help.isEmpty ? nil : item.help
-            m.state = item.isOn ?? (i == selection) ? .on : .off
+            m.state = item.isOn ?? (i == selection && value == nil) ? .on : .off
+            m.isEnabled = item.isEnabled
             menu.addItem(m)
         }
+        menu.minimumWidth = bounds.width
         pressed = true
-        // The chosen item over the value, as a pop-up button opens; a menu of ticks hangs under it.
-        let current = items.contains { $0.isOn != nil } ? nil : menu.items.first { !$0.isSeparatorItem && $0.tag == selection }
-        menu.toggle(from: self, at: NSPoint(x: -22, y: current == nil ? bounds.maxY + 4 : 0), positioning: current)
-        pressed = false
-        hovered = false
+        menu.toggle(from: self, at: NSPoint(x: 0, y: bounds.maxY + 4))
+        endPress()
     }
     @objc private func pick(_ item: NSMenuItem) { picked(item.tag) }
     override func mouseDown(with event: NSEvent) { if isEnabled { press() } }
@@ -254,76 +229,187 @@ final class SettingsPopup: SettingsPressView {
     override func accessibilityValue() -> Any? { shown }
 }
 
-/// A slider with its value before it.
+/// A slider with its value after it.
 final class SettingsSlider: NSView {
+    private static let track: CGFloat = 150, valueWidth: CGFloat = 46
     private let slider = NSSlider()
     private let value = NSTextField(labelWithString: "")
     private let step: Double
     var changed: (Double) -> Void = { _ in }
+    var isEnabled = true {
+        didSet {
+            slider.isEnabled = isEnabled
+            alphaValue = isEnabled ? 1 : 0.45
+        }
+    }
 
     init(label: String, range: ClosedRange<Double>, step: Double) {
         self.step = step
-        super.init(frame: NSRect(x: 0, y: 0, width: 216, height: 22))
+        super.init(frame: .zero)
+        slider.cell = Cell()
         slider.minValue = range.lowerBound
         slider.maxValue = range.upperBound
-        slider.controlSize = .small
+        slider.isContinuous = true
         slider.target = self
         slider.action = #selector(moved)
         slider.setAccessibilityLabel(label)
         value.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-        value.textColor = .secondaryLabelColor
+        value.textColor = SettingsPalette.body
         value.alignment = .right
         addSubview(slider)
         addSubview(value)
+        frame.size = intrinsicContentSize
     }
     required init?(coder: NSCoder) { fatalError() }
-    override var intrinsicContentSize: NSSize { NSSize(width: 216, height: 22) }
+    override var isFlipped: Bool { true }
+    override var intrinsicContentSize: NSSize { NSSize(width: Self.track + 8 + max(Self.valueWidth, value.intrinsicContentSize.width.rounded(.up)), height: 22) }
     override func layout() {
         super.layout()
-        value.frame = NSRect(x: 0, y: 3, width: 86, height: 16)
-        slider.frame = NSRect(x: 96, y: 1, width: bounds.width - 96, height: 20)
+        slider.frame = NSRect(x: 0, y: 1, width: Self.track, height: 20)
+        value.frame = NSRect(x: Self.track + 8, y: 3, width: bounds.width - Self.track - 8, height: 16)
     }
     func show(_ v: Double, label: String) {
         if slider.doubleValue != v { slider.doubleValue = v }
-        if value.stringValue != label { value.stringValue = label }
+        if value.stringValue != label {
+            value.stringValue = label
+            invalidateIntrinsicContentSize()
+            superview?.needsLayout = true
+            needsLayout = true
+        }
         slider.setAccessibilityValueDescription(label)
     }
     @objc private func moved() {
         let v = slider.minValue + ((slider.doubleValue - slider.minValue) / step).rounded() * step
         changed(min(max(v, slider.minValue), slider.maxValue))
     }
+
+    /// A 4 pt track, blue up to a 16 pt white knob.
+    private final class Cell: NSSliderCell {
+        override var knobThickness: CGFloat { 16 }
+        override func barRect(flipped: Bool) -> NSRect {
+            let b = controlView?.bounds ?? .zero
+            return NSRect(x: 2, y: b.midY - 2, width: b.width - 4, height: 4)
+        }
+        override func knobRect(flipped: Bool) -> NSRect {
+            let b = controlView?.bounds ?? .zero
+            let part = maxValue > minValue ? (doubleValue - minValue) / (maxValue - minValue) : 0
+            return NSRect(x: 2 + (b.width - 20) * part, y: b.midY - 8, width: 16, height: 16)
+        }
+        override func drawBar(inside rect: NSRect, flipped: Bool) {
+            let bar = barRect(flipped: flipped), knob = knobRect(flipped: flipped)
+            Draw.box(bar, corner: 2, SettingsPalette.switchOff)
+            Draw.box(NSRect(x: bar.minX, y: bar.minY, width: max(0, knob.midX - bar.minX), height: 4), corner: 2, SettingsPalette.blue)
+        }
+        override func drawKnob(_ knobRect: NSRect) {
+            NSGraphicsContext.saveGraphicsState()
+            let shadow = NSShadow()
+            shadow.shadowColor = .black.withAlphaComponent(0.4)
+            shadow.shadowBlurRadius = 2
+            shadow.shadowOffset = NSSize(width: 0, height: -1)
+            shadow.set()
+            Draw.box(knobRect, corner: 8, .white)
+            NSGraphicsContext.restoreGraphicsState()
+        }
+    }
 }
 
-/// A one-line field in a soft box, kept when it is left or Return is pressed.
+/// A one-line field in a box, ringed in blue while it has the keys. Kept when it is left or Return is pressed.
 final class SettingsTextField: NSView, NSTextFieldDelegate {
-    let field = NSTextField()
+    let field = Field()
     var committed: (String) -> Void = { _ in }
+    /// Called at every change, for a search.
+    var typed: ((String) -> Void)?
+    /// A key the field's own editing would take, first: true when it is used up.
+    var command: ((Selector) -> Bool)?
+    /// Left without a change of the keyboard elsewhere (the search shows its results on focus).
+    var focusChanged: (Bool) -> Void = { _ in }
+    private let symbol: String?
+    private let fill: NSColor
+    private let corner: CGFloat
+    /// The ✕ at its end, for a field that goes away when it is done with.
+    var clear: GlyphButton? { didSet { oldValue?.removeFromSuperview(); clear.map(addSubview); needsLayout = true } }
+    private(set) var isFocused = false { didSet { if isFocused != oldValue { needsDisplay = true; focusChanged(isFocused) } } }
 
-    init(label: String, placeholder: String, width: CGFloat = 230) {
-        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 24))
-        wantsLayer = true
-        layer?.cornerRadius = 5
+    init(label: String, placeholder: String, size: NSSize = NSSize(width: 210, height: 28), symbol: String? = nil, fill: NSColor = SettingsPalette.window, corner: CGFloat = 7) {
+        self.symbol = symbol
+        self.fill = fill
+        self.corner = corner
+        super.init(frame: NSRect(origin: .zero, size: size))
+        let font = NSFont.systemFont(ofSize: symbol == nil ? 12.5 : 13)
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 12)
-        field.placeholderString = placeholder
+        field.font = font
+        field.textColor = SettingsPalette.title
+        field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.font: font, .foregroundColor: SettingsPalette.faint])
         field.cell?.isScrollable = true
         field.cell?.usesSingleLineMode = true
         field.delegate = self
+        field.focused = { [weak self] in self?.isFocused = true }
         field.setAccessibilityLabel(label)
         addSubview(field)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    final class Field: NSTextField {
+        var focused: () -> Void = {}
+        override func becomeFirstResponder() -> Bool {
+            let took = super.becomeFirstResponder()
+            if took { focused() }
+            return took
+        }
+    }
+
+    override var isFlipped: Bool { true }
     override var intrinsicContentSize: NSSize { frame.size }
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = SettingsPalette.field.cgColor }
+    override var clipsToBounds: Bool { get { false } set {} }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+    override func draw(_ dirtyRect: NSRect) {
+        Draw.box(bounds, corner: corner, fill)
+        if isFocused { Draw.edge(bounds, corner: corner, SettingsPalette.link, width: 2) } else { Draw.edge(bounds, corner: corner, SettingsPalette.fieldEdge) }
+        if let symbol { Draw.symbol(symbol, 12, .semibold, SettingsPalette.faint, in: NSRect(x: 9, y: 0, width: 14, height: bounds.height)) }
+    }
     override func layout() {
         super.layout()
-        field.frame = NSRect(x: 6, y: 4, width: bounds.width - 12, height: 16)
+        let left: CGFloat = symbol == nil ? 7 : 28, height = field.intrinsicContentSize.height
+        field.frame = NSRect(x: left, y: ((bounds.height - height) / 2).rounded(), width: bounds.width - left - (clear == nil ? 7 : 28), height: height)
+        clear?.frame = NSRect(x: bounds.width - 25, y: (bounds.height - 20) / 2, width: 20, height: 20)
     }
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(field) }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .iBeam) }
+
     func show(_ text: String) { if field.currentEditor() == nil, field.stringValue != text { field.stringValue = text } }
-    func controlTextDidEndEditing(_ obj: Notification) { committed(field.stringValue) }
+    func controlTextDidChange(_ obj: Notification) { typed?(field.stringValue) }
+    func controlTextDidEndEditing(_ obj: Notification) {
+        isFocused = false
+        committed(field.stringValue)
+    }
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool { command?(selector) ?? false }
+}
+
+/// The keys of a shortcut, a cap each.
+@MainActor
+enum SettingsKeyCaps {
+    static let gap: CGFloat = 3
+    private static func font(_ height: CGFloat) -> NSFont { .systemFont(ofSize: 12, weight: .semibold) }
+
+    static func width(_ caps: [String], height: CGFloat = 22) -> CGFloat {
+        caps.reduce(0) { $0 + capWidth($1, height) } + CGFloat(max(0, caps.count - 1)) * gap
+    }
+    private static func capWidth(_ cap: String, _ height: CGFloat) -> CGFloat { max(height, Draw.width(cap, font(height)) + 10) }
+
+    static func draw(_ caps: [String], at origin: NSPoint, height: CGFloat = 22, fill: NSColor, ink: NSColor) {
+        var x = origin.x
+        for cap in caps {
+            let box = NSRect(x: x, y: origin.y, width: capWidth(cap, height), height: height)
+            Draw.box(box, corner: 6, fill)
+            Draw.text(cap, font(height), ink, in: box, alignment: .center)
+            x = box.maxX + gap
+        }
+    }
 }
 
 // MARK: - The same controls in the SwiftUI blocks
@@ -333,7 +419,9 @@ struct SettingsMenuPicker: NSViewRepresentable {
     let label: String
     let items: [SettingsPopup.Item]
     let selection: Int
-    var maxWidth: CGFloat = 260
+    /// What it reads instead of the choice: a menu that acts ("Add Site").
+    var value: String?
+    var maxWidth: CGFloat = 240
     let pick: (Int) -> Void
 
     func makeNSView(context: Context) -> SettingsPopup {
@@ -346,6 +434,7 @@ struct SettingsMenuPicker: NSViewRepresentable {
     private func update(_ view: SettingsPopup, _ context: Context) {
         view.items = items
         view.selection = selection
+        view.value = value
         view.maxWidth = maxWidth
         view.picked = pick
         view.isEnabled = context.environment.isEnabled
@@ -355,27 +444,8 @@ struct SettingsMenuPicker: NSViewRepresentable {
 
 extension SettingsMenuPicker {
     /// One choice out of `options`, by value.
-    init<V: Equatable>(_ label: String, options: [(String, V)], selection: Binding<V>, separatorBefore: V? = nil, maxWidth: CGFloat = 260) {
+    init<V: Equatable>(_ label: String, options: [(String, V)], selection: Binding<V>, separatorBefore: V? = nil, maxWidth: CGFloat = 240) {
         self.init(label: label, items: options.map { SettingsPopup.Item(title: $0.0, starts: $0.1 == separatorBefore) },
                   selection: options.firstIndex { $0.1 == selection.wrappedValue } ?? 0, maxWidth: maxWidth) { selection.wrappedValue = options[$0].1 }
-    }
-}
-
-/// `SettingsButton`'s look for SwiftUI buttons, set once on each block.
-struct SettingsButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 12))
-            .lineLimit(1)
-            .padding(.horizontal, 8)
-            .frame(minHeight: SettingsMetrics.buttonHeight)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Color(nsColor: configuration.isPressed || hovered && enabled ? SettingsPalette.pressedButton : SettingsPalette.button)))
-            .opacity(enabled ? 1 : 0.4)
-            .contentShape(Rectangle())
-            .onHover { hovered = $0 }
     }
 }

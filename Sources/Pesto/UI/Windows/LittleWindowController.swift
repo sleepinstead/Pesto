@@ -110,12 +110,6 @@ enum LittlePalette {
     static let tooltipBorder = Color(red: 34 / 255, green: 37 / 255, blue: 93 / 255)
     static let tooltipCap = Color(red: 211 / 255, green: 212 / 255, blue: 253 / 255)
     static let tooltipCapGlyph = Color(red: 40 / 255, green: 46 / 255, blue: 252 / 255)
-    /// Arc's toast in a Little Arc ("Copied Current URL", 1.171, 3 Nov 2026, sRGB): deeper than the
-    /// default dark theme's in a browser window, the same in every space.
-    /// Not measured on Arc 1.177's toast (bug-1531): kept as a gradient of its own over no fill.
-    static let toast: ShinyToast.Colors = (.clear, NSColor(srgbRed: 41 / 255, green: 18 / 255, blue: 77 / 255, alpha: 1),
-                                           NSColor(srgbRed: 33 / 255, green: 16 / 255, blue: 61 / 255, alpha: 1),
-                                           NSColor(srgbRed: 33 / 255, green: 14 / 255, blue: 66 / 255, alpha: 1), .white)
     static let cardTopLeft = NSColor(srgbRed: 0x0D / 255, green: 0x0B / 255, blue: 0x1B / 255, alpha: 1)
     static let cardBottomRight = NSColor(srgbRed: 0x1C / 255, green: 0x0A / 255, blue: 0x20 / 255, alpha: 1)
     /// Behind a Peek's bar and page, and a Little Window's until its strip has its colours.
@@ -162,7 +156,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     weak var fullScreenHost: NSWindow?
     /// Chrome's notices for this window's page (ExclusiveAccessNotice): Little Arc says only that the pointer is hidden.
     private var exclusiveAccessNotices = ExclusiveAccessNotices()
-    /// Esc in the page's full screen while the page holds the keyboard (Arc: "[⎋] again to exit fullscreen").
+    /// Esc in the page's full screen while the page holds the keyboard (Arc: "[⎋] again to exit full screen").
     var keyboardLockEscape = KeyboardLockEscape()
     let shell: LittleShellView
     /// The page's permission cards up (bug-371); each asks until it is answered or the window closes.
@@ -260,7 +254,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var popupClosedByFocusLoss = false
     private var tooltip: LittleTooltipPanel?
     var tooltipTimer: Timer?
-    let toast = ShinyToast()
+    let toast = PestoToast()
     /// Little Arc's download card over the page's bottom left corner (bug-1928).
     private(set) lazy var downloadCard = LittleDownloadCardPanel(window: { [weak self] in self?.window }, page: { [weak self] in self?.findPage?.rect })
     /// window, in that window's space's colour (bug-1097).
@@ -1076,7 +1070,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         guard browser === self.browser, let notice = ExclusiveAccessNotice(rawValue: notice.rawValue),
               let toast = exclusiveAccessNotices.update(notice, force: force, inLittleWindow: true) else { return }
         PestoLog.note("page notice: \(toast.text)")
-        showToast(toast.text)
+        showToast(toast.message)
     }
 
     /// A target=_blank link in a Little Window loads in it, rather than one more Little Window each time

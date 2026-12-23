@@ -2,7 +2,7 @@ import PestoCore
 import Testing
 
 /// Chrome hands a page's ⌘. back to Pesto as a plain Esc (bug-1955): the window's full screen took it for Exit and
-/// showed "⎋ again to exit fullscreen", and a shortcut the user put on ⌘. never ran over a page.
+/// showed "⎋ again to exit full screen", and a shortcut the user put on ⌘. never ran over a page.
 struct CommandPeriodKeyTests {
     let command = KeyChord.Modifiers.command.rawValue
     func esc(_ modifiers: UInt = 0) -> KeyChord.Press { KeyChord.Press(characters: KeyChord.escape, keyCode: 53, modifiers: modifiers) }

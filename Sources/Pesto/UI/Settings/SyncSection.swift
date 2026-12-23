@@ -19,7 +19,7 @@ struct SyncSection: View {
         guard let found = sync.pendingChoice, let window = AppDialog.parentWindow else { return }
         AppDialog(title: "Use the sidebar from your other Mac?",
                   message: Self.describe(found) + " Using it replaces this Mac’s sidebar, settings and shortcuts.",
-                  actions: [DialogAction("Use That Sidebar"), DialogAction("Replace It with This Mac’s"), .cancel]).present(over: window) { response in
+                  actions: [DialogAction("Use That Sidebar"), DialogAction("Replace It with This Mac’s"), .cancel], icon: .tile("icloud", .blue)).present(over: window) { response in
             switch response {
             case .alertFirstButtonReturn: sync.useRemote()
             case .alertSecondButtonReturn: sync.useLocal()
@@ -32,7 +32,7 @@ struct SyncSection: View {
         guard let window = AppDialog.parentWindow else { return }
         AppDialog(title: "Import these settings?",
                   message: Self.describe(summary) + " Importing replaces this Mac’s sidebar, settings and shortcuts.",
-                  actions: [DialogAction("Import"), .cancel]).present(over: window) { response in
+                  actions: [DialogAction("Import"), .cancel], icon: .tile("arrow.down.to.line", .blue)).present(over: window) { response in
             if response == .alertFirstButtonReturn { sync.importBundle(from: url) { notice = $0 ?? "Settings imported." } }
         }
     }
@@ -58,10 +58,10 @@ struct SyncSection: View {
                 SettingsCardDivider()
                 SettingsCardRow {
                     SettingsIcon("arrow.triangle.2.circlepath", .indigo)
-                    Text(status).font(.system(size: 13)).foregroundStyle(sync.error == nil ? .secondary : Color.red)
+                    Text(status).textLine(13, 18).foregroundStyle(sync.error == nil ? Color.settingsFaint : Color.settingsError)
                 } trailing: {
                     if !sync.otherDevices.isEmpty {
-                        Text("Also on " + sync.otherDevices.joined(separator: ", ")).font(.system(size: 13)).foregroundStyle(.secondary)
+                        Text("Also on " + sync.otherDevices.joined(separator: ", ")).textLine(13, 18).foregroundStyle(Color.settingsFaint)
                     }
                 }
             }

@@ -240,12 +240,16 @@ final class ReaderChromeButton: NSView {
 final class ReaderSettingsController: NSViewController {
     private var settings: ReaderSettings
     private let changed: (ReaderSettings) -> Void
-    private let font = NSSegmentedControl()
-    private let smaller = NSButton()
-    private let larger = NSButton()
+    private lazy var font = segments(ReaderSettings.Font.allCases.map(\.title)) { $0.font = ReaderSettings.Font.allCases[$1] }
+    private lazy var width = segments(ReaderSettings.Width.allCases.map(\.title)) { $0.width = ReaderSettings.Width.allCases[$1] }
+    private lazy var theme = segments(ReaderSettings.Theme.allCases.map(\.title), ReaderSettings.Theme.allCases.map(Self.swatch)) { $0.theme = ReaderSettings.Theme.allCases[$1] }
+    private lazy var smaller = FlatButton("", symbol: "textformat.size.smaller", label: "Smaller Text", size: .medium) { [weak self] in
+        self.map { $0.change($0.settings.smaller()) }
+    }
+    private lazy var larger = FlatButton("", symbol: "textformat.size.larger", label: "Larger Text", size: .medium) { [weak self] in
+        self.map { $0.change($0.settings.larger()) }
+    }
     private let sizeLabel = NSTextField(labelWithString: "")
-    private let width = NSSegmentedControl()
-    private let theme = NSSegmentedControl()
 
     init(settings: ReaderSettings, changed: @escaping (ReaderSettings) -> Void) {
         self.settings = settings
@@ -256,22 +260,6 @@ final class ReaderSettingsController: NSViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     override func loadView() {
-        font.segmentCount = ReaderSettings.Font.allCases.count
-        for (i, f) in ReaderSettings.Font.allCases.enumerated() {
-            font.setLabel(f.title, forSegment: i)
-            font.setWidth(96, forSegment: i)
-        }
-        font.target = self
-        font.action = #selector(pickFont)
-
-        for (b, symbol, help, action) in [(smaller, "textformat.size.smaller", "Smaller Text", #selector(shrink)),
-                                          (larger, "textformat.size.larger", "Larger Text", #selector(grow))] {
-            b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: help)
-            b.bezelStyle = .rounded
-            b.toolTip = help
-            b.target = self
-            b.action = action
-        }
         sizeLabel.alignment = .center
         sizeLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         sizeLabel.textColor = .secondaryLabelColor
@@ -279,23 +267,7 @@ final class ReaderSettingsController: NSViewController {
         let size = NSStackView(views: [smaller, sizeLabel, larger])
         size.spacing = 8
 
-        width.segmentCount = ReaderSettings.Width.allCases.count
-        for (i, w) in ReaderSettings.Width.allCases.enumerated() {
-            width.setLabel(w.title, forSegment: i)
-            width.setWidth(63, forSegment: i)
-        }
-        width.target = self
-        width.action = #selector(pickWidth)
-
-        theme.segmentCount = ReaderSettings.Theme.allCases.count
-        for (i, t) in ReaderSettings.Theme.allCases.enumerated() {
-            theme.setLabel(t.title, forSegment: i)
-            theme.setImage(Self.swatch(t), forSegment: i)
-            theme.setImageScaling(.scaleNone, forSegment: i)
-            theme.setWidth(66, forSegment: i)
-        }
-        theme.target = self
-        theme.action = #selector(pickTheme)
+        for s in [font, width, theme] { s.widthAnchor.constraint(equalToConstant: 336).isActive = true }
 
         func row(_ title: String, _ control: NSView) -> NSView {
             let label = NSTextField(labelWithString: title)
@@ -319,9 +291,9 @@ final class ReaderSettingsController: NSViewController {
     func show(_ settings: ReaderSettings) {
         self.settings = settings
         guard isViewLoaded else { return }
-        font.selectedSegment = ReaderSettings.Font.allCases.firstIndex(of: settings.font) ?? 0
-        width.selectedSegment = ReaderSettings.Width.allCases.firstIndex(of: settings.width) ?? 1
-        theme.selectedSegment = ReaderSettings.Theme.allCases.firstIndex(of: settings.theme) ?? 0
+        font.choice = ReaderSettings.Font.allCases.firstIndex(of: settings.font) ?? 0
+        width.choice = ReaderSettings.Width.allCases.firstIndex(of: settings.width) ?? 1
+        theme.choice = ReaderSettings.Theme.allCases.firstIndex(of: settings.theme) ?? 0
         sizeLabel.stringValue = "\(Int(settings.shownSize)) pt"
         smaller.isEnabled = settings.canShrink
         larger.isEnabled = settings.canGrow
@@ -332,11 +304,15 @@ final class ReaderSettingsController: NSViewController {
         changed(new)
     }
 
-    @objc private func pickFont() { var s = settings; s.font = ReaderSettings.Font.allCases[max(0, font.selectedSegment)]; change(s) }
-    @objc private func pickWidth() { var s = settings; s.width = ReaderSettings.Width.allCases[max(0, width.selectedSegment)]; change(s) }
-    @objc private func pickTheme() { var s = settings; s.theme = ReaderSettings.Theme.allCases[max(0, theme.selectedSegment)]; change(s) }
-    @objc private func shrink() { change(settings.smaller()) }
-    @objc private func grow() { change(settings.larger()) }
+    /// Choices side by side; `set` puts the one picked in the settings.
+    private func segments(_ titles: [String], _ images: [NSImage] = [], set: @escaping (inout ReaderSettings, Int) -> Void) -> SegmentsView {
+        SegmentsView(titles: titles, images: images) { [weak self] i in
+            guard let self else { return }
+            var s = self.settings
+            set(&s, i)
+            self.change(s)
+        }
+    }
 
     /// A dot in the theme's ground (Automatic: half light, half dark), ringed so a light one shows on a light menu.
     private static func swatch(_ theme: ReaderSettings.Theme) -> NSImage {

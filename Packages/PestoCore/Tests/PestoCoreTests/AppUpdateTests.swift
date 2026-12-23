@@ -74,19 +74,6 @@ struct AppUpdateTests {
         }
     }
 
-    @Test func notesAreTheListWithoutItsMarkdown() {
-        let body = "## What's new\r\n\r\nIntro.\r\n- **Faster** `tabs`\r\n* A [link](https://example.com) fixed\r\n"
-        #expect(AppUpdate.notes(body) == ["Faster tabs", "A link fixed"])
-        #expect(AppUpdate.notes("# 0.2\nOne line.\n\nAnother.") == ["One line.", "Another."])
-        #expect(AppUpdate.notes("") == [])
-    }
-
-    @Test func theDialogShowsWhatFits() {
-        let six = (1...6).map { "\($0)" }
-        #expect(AppUpdate.shownNotes(six) == six)
-        #expect(AppUpdate.shownNotes(six + ["7", "8"]) == ["1", "2", "3", "4", "5", "And 3 more changes"])
-    }
-
     @Test func itLooksOnceADay() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(AppUpdate.isDue(last: nil, now: now))
@@ -152,7 +139,7 @@ struct AppUpdateTests {
 }
 
 struct UpdateNoticeTests {
-    private let release = AppRelease(version: AppVersion("0.2.0")!, notes: [], page: URL(string: "https://github.com")!,
+    private let release = AppRelease(version: AppVersion("0.2.0")!, page: URL(string: "https://github.com")!,
                                      download: URL(string: "https://github.com")!, sha256: "")
 
     @Test func aReplacedBundleComesFirstUntilDismissed() {

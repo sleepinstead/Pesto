@@ -345,7 +345,7 @@ extension MainWindowController {
         case .moveToFolder(let id):
             // Arc's toast says which folder took it, as ⌘D's says which space (bug-1503).
             if let t = selectedTabID, store.moveTabToFolder(t, folder: id, window: windowID) {
-                showToast(PinTabToast.text(folderTitle: store.item(id)?.title ?? ""))
+                showToast(.init(PinTabToast.text(folderTitle: store.item(id)?.title ?? ""), .pin))
             }
         }
     }
@@ -394,7 +394,7 @@ extension MainWindowController {
         PestoLog.note("background tab toast \(backgroundTabToasts): \(text)")
         // Still up from the last one: it bumps and now holds this tab too; up with something else, or gone, it starts over.
         announcedBackgroundTabs = toast.isTappable ? announcedBackgroundTabs + [id] : [id]
-        showToast(text) { [weak self] in
+        showToast(.init(text, .newTab)) { [weak self] in
             // Arc's toast is a button (bug-543): it opens the tab it announced, in its space.
             guard let self, let tab = BackgroundTabToast.clickOpens(announced: self.announcedBackgroundTabs,
                                                                    isOpen: { self.store.item($0)?.isTab == true }) else {
@@ -406,18 +406,17 @@ extension MainWindowController {
         }
     }
 
-    /// Arc's "Tab restored to <space>. Click to view." (TabRestoredToast): a click leaves the Library and shows the
+    /// "Tab restored to <space>" (TabRestoredToast): a click leaves the Library and shows the
     /// tab in its space, while it is still open (test library-restore-stays). Arc's toast is gone once the tab
     /// shows (Arc 1.176, 1 Dec 2026: no toast in the picture of the shown tab; on its own it stays 4.85 s).
     func toastRestoredTab(_ id: UUID) {
         let title = store.spaceID(ofItem: id).flatMap { store.space($0)?.title } ?? ""
-        showToast(TabRestoredToast.text(spaceTitle: title)) { [weak self] in
+        showToast(.init(TabRestoredToast.text(spaceTitle: title), .restored)) { [weak self] in
             guard let self, let tab = self.store.item(id), tab.isTab else {
                 PestoLog.note("restored tab toast clicked: nothing to open")
                 return
             }
             PestoLog.note("restored tab toast clicked: \(tab.tab?.url ?? "")")
-            self.toast.dismiss()
             // A Blank Window shows only its own tabs (SidebarStore.selectTab refuses a space's there): the tab shows in a
             // normal window, as Restore showed it before.
             guard self.isStandalone, let space = self.store.spaceID(ofItem: id) else {
@@ -443,7 +442,7 @@ extension MainWindowController {
             }
         }
         guard store.paneTabIDs(for: current).count < store.splitPaneLimit else {
-            showToast("Cannot Add New Pane")
+            showToast(.cannotAddPane)
             return true
         }
         if case .switchToTab(let id)? = s?.kind {
@@ -478,13 +477,13 @@ extension MainWindowController {
         return url?.isEmpty == false ? url : nil
     }
 
-    /// Arc's toast at the top right of the page (ShinyToast): Pesto's confirmations.
-    /// `accessory`: Arc's link under the toast ("Edit the shortcut ↗" under the full-screen hint, bug-1512).
-    func showToast(_ text: String, keyCap: (keys: String, after: String)? = nil, action: ShinyToast.Action? = nil,
-                   accessory: ShinyToast.Action? = nil, onTap: (() -> Void)? = nil) {
+    /// The page in window coordinates, which a toast keeps to beside a sidebar at the right.
+    var toastPage: NSRect { shell.webContainer.convert(shell.webContainer.bounds, to: nil) }
+
+    /// Pesto's confirmations, at the window's bottom right.
+    func showToast(_ message: ToastMessage, action: PestoToast.Action? = nil, onTap: (() -> Void)? = nil) {
         guard let window else { return }
-        let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
-        toast.show(text, keyCap: keyCap, action: action, accessory: accessory, page: page, in: window, theme: focusedSpace.theme, onTap: onTap)
+        toast.show(message, action: action, page: toastPage, in: window, onTap: onTap)
     }
 
 }

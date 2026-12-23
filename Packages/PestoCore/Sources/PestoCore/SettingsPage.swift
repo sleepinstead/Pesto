@@ -62,6 +62,21 @@ public enum SettingsPage: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// The SF Symbol of its section in the list.
+    public var symbol: String {
+        switch section {
+        case .tabs: return "square.on.square"
+        case .toolbar: return "menubar.rectangle"
+        case .sidebar: return "sidebar.left"
+        case .privacy: return "hand.raised"
+        case .profiles: return "person.2"
+        case .extensions: return "puzzlepiece.extension"
+        case .shortcuts: return "command"
+        case .advanced: return "slider.horizontal.3"
+        default: return "gearshape"
+        }
+    }
+
     /// "sidebar/folders", or a section's name alone.
     public var path: String { parent.map { "\($0.rawValue)/\(rawValue)" } ?? rawValue }
 
@@ -106,5 +121,10 @@ public struct SettingsHistory: Equatable, Sendable {
         guard let next = future.popLast() else { return }
         past.append(current)
         current = next
+    }
+
+    /// A page is read from its top, but for the one a row was opened from, which is as it was left, and one with a row to light.
+    public static func startsAtTop(_ page: SettingsPage, from last: SettingsPage?, lights: Bool) -> Bool {
+        !lights && last?.parent != page
     }
 }

@@ -13,7 +13,7 @@ struct ExitShortcutTests {
         #expect(ExitShortcut.matches(.init(characters: "\u{1B}", keyCode: 53, modifiers: 1 << 16), chords: chords, typable: { _ in true }))
         #expect(!ExitShortcut.matches(.init(characters: "\u{1B}", keyCode: 53, modifiers: KeyChord.Modifiers.shift.rawValue), chords: chords, typable: { _ in true }))
         #expect(ExitShortcut.keys(chords) == "⎋")
-        #expect(ExitShortcut.entryText(keys: "⎋") == "To exit full screen, press ⎋.", "Arc's words, as before bug-1512")
+        #expect(ToastMessage.exitFullScreen("⎋").spoken == "To exit full screen, press esc")
     }
 
     @Test(.bug(id: "bug-1512"))
@@ -22,7 +22,7 @@ struct ExitShortcutTests {
         #expect(ExitShortcut.matches(.init(characters: "e", keyCode: 14, modifiers: KeyChord.Modifiers.control.rawValue), chords: chords, typable: { _ in true }))
         #expect(!ExitShortcut.matches(Self.esc, chords: chords, typable: { _ in true }), "⎋ no longer exits")
         #expect(ExitShortcut.keys(chords) == "⌃E")
-        #expect(ExitShortcut.entryText(keys: "⌃E") == "To exit full screen, press ⌃E.")
+        #expect(ToastMessage.exitFullScreen("⌃E").spoken == "To exit full screen, press ⌃E")
     }
 
     @Test(.bug(id: "bug-1512"))

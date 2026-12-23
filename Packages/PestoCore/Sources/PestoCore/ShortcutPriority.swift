@@ -22,12 +22,12 @@ public enum ShortcutPriority: String, CaseIterable, Codable, Hashable, Sendable 
         }
     }
 
-    /// The line under the pop-up: Arc's wording, with Pesto for Arc.
+    /// The line under the pop-up.
     public var subtitle: String {
         switch self {
-        case .preferPesto: "When shortcuts conflict, Pesto wins."
-        case .useBoth: "Press this shortcut once to use the website’s shortcut. Press it twice to use Pesto’s shortcut."
-        case .preferWebsites: "When shortcuts conflict, the website wins."
+        case .preferPesto: "Pesto gets the keys."
+        case .useBoth: "Press once for the website, twice for Pesto."
+        case .preferWebsites: "The website gets the keys."
         }
     }
 

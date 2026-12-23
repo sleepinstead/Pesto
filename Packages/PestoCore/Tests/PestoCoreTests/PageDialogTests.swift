@@ -12,9 +12,9 @@ struct PageDialogTests {
     @Test func leavingASiteIsTheFirstAnswerAndCancelTheSecond() {
         let leave = PageDialog.actions(accept: "Leave", cancel: "Cancel")
         #expect(leave.buttons.map(\.title) == ["Leave", "Cancel"])
-        #expect(leave.leadingOrder == [1])
+        #expect(leave.rows == [[1, 0]])
         #expect(leave.key(at: 0) == "↩")
-        #expect(leave.key(at: 1) == "ESC")
+        #expect(leave.key(at: 1) == "esc")
     }
 
     @Test func theCardNarrowsToFitASplitPane() {

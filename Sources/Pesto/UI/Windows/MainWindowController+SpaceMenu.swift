@@ -5,17 +5,17 @@ import SwiftUI
 extension MainWindowController {
     /// Change Space Icon…: Arc's picker in a popover pointing up at the header's icon.
     func showSpaceIconPicker(space: Space, anchor: NSView) {
-        let popover = NSPopover()
-        popover.behavior = .transient
+        guard let content = anchor.window?.contentView else { return }
+        weak var popover: NSPopover?
         let id = space.id, store = self.store
-        let set: (SpaceIcon) -> Void = { [weak popover] icon in
+        let set: (SpaceIcon) -> Void = { icon in
             guard var s = store.space(id) else { return }
             s.icon = icon
             store.updateSpace(s)
             popover?.performClose(nil)
         }
         // A new picture of one colour takes the theme's ink (Space.iconImageTinted); the Image tab's switch changes it.
-        let pickImage: (Data) -> Void = { [weak popover] data in
+        let pickImage: (Data) -> Void = { data in
             SpaceIconImage.setPicture(data, space: id, in: store)
             popover?.performClose(nil)
         }
@@ -28,23 +28,12 @@ extension MainWindowController {
                                          store.updateSpace(s)
                                      },
                                      onRemove: { set(.none) })
-        // A fixed size: NSPopover placed itself for the hosting view's first, larger size and then
-        // shrank toward its bottom-left corner, which left it 52 pt low with the arrow off-centre.
-        let host = NSHostingController(rootView: picker)
-        host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: 272, height: 272)
-        popover.contentViewController = host
-        popover.contentSize = NSSize(width: 272, height: 272)
-        guard let content = anchor.window?.contentView else { return }
         var rect = anchor.convert((anchor as? SpaceHeaderView)?.iconRect ?? anchor.bounds, to: content)
-        // From the dock (bug-339) Arc opens it above the bar, its arrow pointing down at the icon.
-        if anchor is SpaceCellView {
-            popover.show(relativeTo: rect, of: content, preferredEdge: content.isFlipped ? .minY : .maxY)
-            return
-        }
-        // Arc's arrow tip sits a point higher, at the icon box's last row.
-        rect.origin.y += content.isFlipped ? -1 : 1
-        popover.show(relativeTo: rect, of: content, preferredEdge: content.isFlipped ? .maxY : .minY)
+        // From the dock (bug-339) Arc opens it above the bar, its arrow pointing down at the icon. Under the header its arrow
+        // tip sits a point higher, at the icon box's last row.
+        let above = anchor is SpaceCellView
+        if !above { rect.origin.y += content.isFlipped ? -1 : 1 }
+        popover = IconPickerPopover.show(picker, relativeTo: rect, of: content, above: above)
     }
 
     /// Rename Space… from the list's empty part, the top bar, the dock, the Library and the menu bar: Arc 1.176.0's
@@ -68,7 +57,7 @@ extension MainWindowController {
         guard let window, let item = store.item(id) else { return }
         let store = self.store, shown = item.displayTitle
         let dialog = AppDialog(title: TabRenameDialog.title, actions: TabRenameDialog.actions,
-                               input: shown)
+                               input: shown, icon: .tile("pencil", .blue))
         dialog.present(over: window) { response in
             guard response == .alertFirstButtonReturn, let now = store.item(id),
                   case .rename(let name) = TabRenameDialog.outcome(dialog.input ?? "", shown: shown, hasOwnName: now.title != nil)
@@ -77,8 +66,20 @@ extension MainWindowController {
         }
     }
 
-    /// The + in the sidebar's bottom row and New Space…: Dia's create dialog. The space is on the profile of the one it was
-    /// opened from, or on a new one named after it. `created` runs with its id (Move to ▸ New Space…, bug-356).
+    /// The icon picker under the tile in Create Space.
+    private static func showIcons(under tile: NSView, current: SpaceIcon, onPick: @escaping (SpaceIcon) -> Void, onClose: @escaping () -> Void) {
+        weak var popover: NSPopover?
+        let set: (SpaceIcon) -> Void = { icon in
+            onPick(icon)
+            popover?.performClose(nil)
+        }
+        let picker = SpaceIconPicker(current: current.emoji, currentSymbol: current.symbol, currentImage: current.image,
+                                     onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) }, onPickImage: { set(.image($0)) }, onRemove: { set(.none) })
+        popover = IconPickerPopover.show(picker, relativeTo: tile.bounds, of: tile, onClose: onClose)
+    }
+
+    /// The + in the sidebar's bottom row and New Space…: the space's icon, name and colour. It is on the profile of the one it
+    /// was opened from. `created` runs with its id (Move to ▸ New Space…, bug-356).
     func beginSpaceCreation(created: ((UUID) -> Void)? = nil) {
         guard let window else { return }
         let store = self.store, windowID = self.windowID
@@ -86,11 +87,12 @@ extension MainWindowController {
         let draft = SpaceDraft(color: .forNewSpace(among: store.orderedSpaces.map(\.theme)))
         PestoLog.note("new space dialog opens")
         DialogPanel.present(over: window) { close in
-            CreateSpaceDialog(draft: draft, onCreate: { draft in
+            CreateSpaceDialog(draft: draft, showIcons: Self.showIcons, onCreate: { draft in
                 close()
-                let space = store.createSpace(title: draft.title, emoji: "", theme: draft.color.theme)
-                store.setProfile(draft.sharesData ? shared : store.createProfile(name: draft.title).id, forSpace: space.id)
-                PestoLog.note("space made, colour \(draft.color.rawValue), \(draft.sharesData ? "sharing the profile" : "on a new profile")")
+                let space = store.createSpace(title: draft.title, emoji: draft.icon.emoji, symbol: draft.icon.symbol, theme: draft.color.theme)
+                if let picture = draft.icon.image { SpaceIconImage.setPicture(picture, space: space.id, in: store) }
+                store.setProfile(shared, forSpace: space.id)
+                PestoLog.note("space made, colour \(draft.color.rawValue)")
                 created?(space.id)
                 if !store.isStandalone(window: windowID) { store.focusSpace(space.id, window: windowID) }
             }, onCancel: close)

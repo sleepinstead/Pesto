@@ -28,75 +28,57 @@ struct CustomSearchEngineRows: View {
 
     private func row(_ engine: CustomSearchEngine) -> some View {
         SettingsCardRow {
-            HStack(spacing: 6) {
-                SettingsIcon("magnifyingglass", .gray).padding(.trailing, 2)
-                Text(engine.name).font(.system(size: 13)).lineLimit(1)
-                Text(engine.keyword).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            SettingsIcon("magnifyingglass", .gray)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(engine.name).textLine(13, 18, weight: .medium).lineLimit(1)
+                Text(engine.keyword).textLine(12, 16).foregroundStyle(Color.settingsFaint).lineLimit(1).truncationMode(.middle)
             }
             .help(engine.address)
         } trailing: {
-            Button { startEditing(engine) } label: { Image(systemName: "pencil").font(.system(size: 12)) }
-                .help("Change the name and the keyword")
-                .accessibilityLabel("Edit \(engine.name)")
-            Button { remove(engine) } label: {
-                Image(systemName: "minus.circle.fill").font(.system(size: 13))
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.background, .secondary)
+            HStack(spacing: 0) {
+                SettingsIconButton("pencil", "Edit \(engine.name)") { startEditing(engine) }
+                SettingsIconButton("minus.circle", "Remove \(engine.name)") { remove(engine) }
             }
-            .help("Remove")
-            .accessibilityLabel("Remove \(engine.name)")
         }
-        .buttonStyle(.borderless)
     }
 
     private func editRow(_ engine: CustomSearchEngine) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                TextField("Name", text: $name, prompt: Text("Name"))
-                TextField("Keyword", text: $keyword, prompt: Text("Keyword")).frame(width: 110)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                SettingsField(placeholder: "Name", text: $name) { save(engine) }
+                SettingsField(placeholder: "Keyword", text: $keyword) { save(engine) }.frame(width: 120)
             }
-            .textFieldStyle(.roundedBorder)
-            .onSubmit { save(engine) }
             problemLine
-            HStack {
-                Text(verbatim: engine.address).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 8) {
+                Text(verbatim: engine.address).textLine(12, 16).foregroundStyle(Color.settingsFaint).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 Button("Cancel") { stopEditing() }
-                Button("Save") { save(engine) }
+                Button("Save") { save(engine) }.buttonStyle(PestoButtonStyle(kind: .hue(.blue), size: .small))
             }
-            .controlSize(.small)
         }
-        .padding(.horizontal, SettingsMetrics.cardRowInset)
-        .padding(.vertical, 10)
+        .padding(SettingsMetrics.cardRowInset)
     }
 
     private var addRow: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Add a search engine").font(.system(size: 13))
-            Text(verbatim: "Its address, with %s where the search words go. Every profile gets it.")
-                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                TextField("Address", text: $address, prompt: Text(verbatim: "https://example.com/search?q=%s"))
-                    .textFieldStyle(.roundedBorder)
-                    .onSubmit(add)
+        VStack(alignment: .leading, spacing: 8) {
+            SettingsWords(title: "Add a search engine", detail: "Its address, with %s where the search words go. Every profile gets it.")
+            HStack(spacing: 8) {
+                SettingsField(placeholder: "https://example.com/search?q=%s", text: $address, onSubmit: add)
                 Button("Add", action: add).disabled(!CustomSearchEngine.canAdd(address))
             }
             if editing == nil {
                 if problem == nil, let hint = CustomSearchEngine.addHint(for: address) {
-                    Text(verbatim: hint).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    SettingsMessage(text: hint)
                 } else {
                     problemLine
                 }
             }
         }
-        .padding(.horizontal, SettingsMetrics.cardRowInset)
-        .padding(.vertical, 10)
+        .padding(SettingsMetrics.cardRowInset)
     }
 
     @ViewBuilder private var problemLine: some View {
-        if let problem {
-            Text(problem).font(.system(size: 11)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-        }
+        if let problem { SettingsMessage(text: problem, isError: true) }
     }
 
     private func add() {

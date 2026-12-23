@@ -53,12 +53,13 @@ if [ "${1:-}" != core ]; then
   suite "Extension popup candidate" Tests/harnesses/test-extension-popup-candidate.sh
   suite "Extension popup window" Tests/harnesses/test-extension-popup-window.sh
   suite "Peek dismiss panel" Tests/harnesses/test-peek-dim-panel.sh
-  suite "Shiny toast" Tests/harnesses/test-shiny-toast.sh
+  suite "Toast" Tests/harnesses/test-toast.sh
   suite "Docked window accessibility" Tests/harnesses/test-docked-window-accessibility.sh
   suite "Exception diagnostics" Tests/harnesses/test-exception-diagnostics.sh
   suite "Window content grabber" Tests/harnesses/test-window-content-grabber.sh
   suite "Capture overlay" Tests/harnesses/test-capture-overlay.sh
   suite "Dialogs" Tests/harnesses/test-dialogs.sh
+  suite "Page bars and cards" Tests/harnesses/test-page-bars.sh
   suite "Dia list panel" Tests/harnesses/test-list-popover.sh
   # On the app as scripts/build.sh last built it.
   suite "Command bar and + menu views" Tests/harnesses/test-command-bar-view.sh

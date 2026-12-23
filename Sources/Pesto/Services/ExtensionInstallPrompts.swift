@@ -36,9 +36,7 @@ final class ExtensionInstallPrompts {
     /// The sheet for `ask`, not shown yet.
     static func sheet(for ask: ExtensionInstallAsk, icon: NSImage?) -> AppDialog {
         let text = ExtensionInstallDialogText(ask)
-        // Arc 1.176.0's 2x capture: its line's caps 149 pt down and the buttons from 178.5 pt, in a sheet 243 pt tall. Dia's:
-        // the box's top 12 pt under the title's baseline and the buttons 24.5 pt under the box. Both 30 Nov 2026.
-        return AppDialog(title: text.title, message: text.message ?? "", actions: [DialogAction(ExtensionInstallDialogText.accept), .cancel],
+        return AppDialog(title: text.title, message: text.message ?? "", actions: [DialogAction(ExtensionInstallDialogText.accept, role: .adding), .cancel],
                          icon: .extensionInstall(icon), list: text.heading.map { AppDialog.ListBox(heading: $0, lines: text.lines) })
     }
 

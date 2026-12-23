@@ -12,7 +12,6 @@ enum ImportMetrics {
     static let listTop: CGFloat = 174
     static let listHeight: CGFloat = 280
     static let buttonTop: CGFloat = 470
-    static let buttonHeight: CGFloat = 42
     static let artX: CGFloat = 451
     static let card = CGSize(width: 215, height: 80)
     static let gap: CGFloat = 10

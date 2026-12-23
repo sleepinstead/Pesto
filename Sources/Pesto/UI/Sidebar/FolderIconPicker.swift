@@ -11,43 +11,27 @@ struct FolderIconPicker: View {
     @State private var query = ""
     @FocusState private var searchFocused: Bool
 
-    static let size = NSSize(width: 272, height: 272)
-
-    private static let removeIcon: NSImage = {
-        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>"#
-        guard let image = NSImage(data: Data(svg.utf8)) else {
-            preconditionFailure("Invalid folder icon removal artwork")
-        }
-        image.isTemplate = true
-        return image
-    }()
+    private let palette = DialogPalette.app
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                Text("Icon").font(.system(size: 13, weight: .bold))
-                if current != nil {
-                    Button { onPick(nil) } label: {
-                        Image(nsImage: Self.removeIcon)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 16, height: 16)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Remove Icon")
-                    .help("Remove Icon")
-                }
+        VStack(spacing: 10) {
+            HStack(spacing: 6) {
+                Text("Icon").textLine(13, 18, weight: .title).padding(.leading, 4)
+                Spacer(minLength: 0)
+                if current != nil { PickerGlyphButton(symbol: "trash", help: "Remove Icon") { onPick(nil) } }
             }
-            .frame(height: 18)
-            .padding(.top, 13.5)
+            .frame(height: 32)
             SpaceSymbolGrid(current: current?.pickerID, query: $query, searchFocused: $searchFocused,
                             suggestions: FolderIconPick.pickerSuggestions, artwork: Self.artwork) { id in
                 if let pick = FolderIconPick(pickerID: id) { onPick(pick) }
             }
         }
-        .foregroundStyle(.primary)
-        .frame(width: Self.size.width, height: Self.size.height)
+        .padding(12)
+        .frame(width: SpaceIconPicker.size.width, height: SpaceIconPicker.size.height)
         .background(IconPickerEscapeWatch(searchText: query) { query = "" })
+        .environment(\.dialogPalette, palette)
+        .environment(\.colorScheme, palette.isDark ? .dark : .light)
+        .foregroundStyle(Color(palette.title))
         .onAppear { searchFocused = true }
     }
 
@@ -60,19 +44,12 @@ struct FolderIconPicker: View {
     @MainActor
     static func show(current: FolderIconPick?, anchor: NSView, rect: NSRect, onPick: @escaping (FolderIconPick?) -> Void) {
         guard let content = anchor.window?.contentView else { return }
-        let popover = NSPopover()
-        popover.behavior = .transient
-        let picker = FolderIconPicker(current: current) { [weak popover] pick in
+        weak var popover: NSPopover?
+        let picker = FolderIconPicker(current: current) { pick in
             onPick(pick)
             popover?.performClose(nil)
         }
-        let host = NSHostingController(rootView: picker)
-        host.sizingOptions = []
-        host.preferredContentSize = size
-        popover.contentViewController = host
-        popover.contentSize = host.preferredContentSize
-        popover.show(relativeTo: anchor.convert(rect, to: content), of: content,
-                     preferredEdge: content.isFlipped ? .maxY : .minY)
+        popover = IconPickerPopover.show(picker, relativeTo: anchor.convert(rect, to: content), of: content)
     }
 }
 
@@ -85,9 +62,8 @@ extension FolderIconPicker {
     @MainActor
     static func showMore(for id: UUID, store: SidebarStore, anchor: NSView, rect: NSRect) {
         guard let item = store.item(id), let content = anchor.window?.contentView else { return }
-        let popover = NSPopover()
-        popover.behavior = .transient
-        let set: (FolderIconPick?) -> Void = { [weak popover] pick in
+        weak var popover: NSPopover?
+        let set: (FolderIconPick?) -> Void = { pick in
             store.setFolderIconPick(pick, for: id)
             popover?.performClose(nil)
         }
@@ -105,13 +81,8 @@ extension FolderIconPicker {
                                      onRemove: { set(nil) },
                                      symbolSuggestions: FolderIconPick.pickerSuggestions, symbolArtwork: artwork,
                                      footer: AnyView(place))
-        let host = NSHostingController(rootView: picker)
-        host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: SpaceIconPicker.size.width, height: SpaceIconPicker.size.height + SpaceIconPicker.footerHeight)
-        popover.contentViewController = host
-        popover.contentSize = host.preferredContentSize
-        popover.show(relativeTo: anchor.convert(rect, to: content), of: content,
-                     preferredEdge: content.isFlipped ? .maxY : .minY)
+        popover = IconPickerPopover.show(picker, size: NSSize(width: SpaceIconPicker.size.width, height: SpaceIconPicker.size.height + SpaceIconPicker.footerHeight),
+                                         relativeTo: anchor.convert(rect, to: content), of: content)
     }
 }
 
@@ -122,14 +93,7 @@ private struct FolderIconPlacePicker: View {
     let onChange: (Bool) -> Void
 
     var body: some View {
-        Picker("", selection: $replaces) {
-            Text("Inside Folder").tag(false)
-            Text("Replace Folder").tag(true)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(width: 220)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: replaces) { _, on in onChange(on) }
+        PestoSegments(titles: ["Inside Folder", "Replace Folder"], selection: Binding(get: { replaces ? 1 : 0 }, set: { replaces = $0 == 1 }))
+            .onChange(of: replaces) { _, on in onChange(on) }
     }
 }

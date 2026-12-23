@@ -1,177 +1,93 @@
 import SwiftUI
 
-/// Arc's Air Traffic Control sheet (Settings ▸ Links, Arc 1.170), measured from window
-/// captures and the accessibility tree: title and "New Route" over a hairline, one
-/// two-line route per entry ("🔗 URL [Contains ⌃⌄] [text] ⊖" / "↳ Open in [Space ⌃⌄]",
-/// 52 pt tall on a 76 pt pitch), then "Default" below a second hairline. Past Arc (bug-258):
-/// a Little Window destination gets a second popup under it that picks its space.
+/// Air Traffic Control (Settings ▸ Links), Arc's: which links from other apps open in which space, and where the rest go.
+/// Past Arc (bug-258): a Little Window destination gets a second menu that picks its space.
 struct AirTrafficControlView: View {
     @Environment(SidebarStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
+    let close: () -> Void
     @FocusState private var focusedRoute: UUID?
 
     var body: some View {
         @Bindable var store = store
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                Text("Air Traffic Control").font(.system(size: 13, weight: .bold))
-                Spacer(minLength: 8)
-                Button { addRoute() } label: { Text("New Route").frame(width: 94) }
-                    .controlSize(.large)
-                    .buttonBorderShape(.roundedRectangle(radius: 6))
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .light)).frame(width: 32, height: 32).contentShape(Rectangle())
+        let routes = store.settings.linkRoutes
+        SettingsSheetFrame("Air Traffic Control", about: "Open links from other apps in the space they belong to.", width: 560, close: close) {
+            Button("New Route") { addRoute() }
+        } content: {
+            VStack(spacing: 0) {
+                SettingsSheetList(isEmpty: routes.isEmpty, empty: "Add a route to open matching links from other apps in a chosen space.",
+                                  newest: routes.last.flatMap { focusedRoute == $0.id ? $0.id : nil }) {
+                    ForEach(routes) { route in
+                        VStack(spacing: 0) {
+                            if route.id != routes.first?.id { SettingsCardDivider() }
+                            routeRow(route.id)
+                        }
+                        .id(route.id)
+                    }
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help("Close")
-                .keyboardShortcut(.cancelAction)
-                .padding(.leading, 24)
+                SettingsCardDivider()
+                HStack(spacing: 8) {
+                    SettingsWords(title: "Any other link")
+                    Spacer(minLength: 8)
+                    destinationPicker($store.settings.defaultLinkDestination)
+                }
+                .padding(.horizontal, 20).padding(.vertical, 14)
             }
-            .frame(height: 76)
-            .padding(.top, 8)
-            Divider()
-            routes
-            Divider()
-            HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text("Default").font(.system(size: 13))
-                    .frame(width: 104, alignment: .leading)
-                destinationPicker($store.settings.defaultLinkDestination)
-                Spacer(minLength: 0)
-            }
-            .padding(.leading, 36)
-            .frame(height: 90)
         }
-        .padding(.horizontal, 24)
-        .frame(width: 508, height: 440)
         // Arc opens the sheet with nothing focused; AppKit would select the first route's text.
         .onAppear { DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) } }
     }
 
-    private var routes: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                VStack(spacing: 24) {
-                    ForEach(store.settings.linkRoutes) { route in
-                        routeRow(route.id).id(route.id)
-                    }
-                }
-                .padding(.top, 24)
-                .padding(.bottom, 16)
-                .padding(.leading, 31)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .overlay {
-                if store.settings.linkRoutes.isEmpty {
-                    Text("Add a route to open matching links from other apps in a chosen space.")
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 300)
-                }
-            }
-            .onChange(of: store.settings.linkRoutes.last?.id) { _, id in
-                guard let id, focusedRoute == id else { return }
-                withAnimation { proxy.scrollTo(id, anchor: .bottom) }
-            }
-        }
-        .frame(maxHeight: .infinity)
-    }
-
     private func routeRow(_ id: UUID) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Label("URL", systemImage: "link")
-                    .labelStyle(RouteLabelStyle())
-                    .frame(width: 49, alignment: .leading)
-                    .accessibilityLabel("Link URL")
-                Picker("Match", selection: binding(id, \.match)) {
-                    ForEach(LinkMatchStyle.allCases) { Text($0.label).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 110)
-                TextField("URL", text: binding(id, \.text), prompt: Text("example.com"))
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focusedRoute, equals: id)
-                    .frame(width: 210)
-                Button { removeRoute(id) } label: {
-                    Image(systemName: "minus.circle.fill").font(.system(size: 13))
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.background, .secondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Remove")
+                Text("Link").textLine(13, 18, weight: .medium).frame(width: 52, alignment: .leading)
+                SettingsMenuPicker("Match", options: LinkMatchStyle.allCases.map { ($0.label, $0) }, selection: binding(id, \.match))
+                SettingsField(placeholder: "example.com", text: binding(id, \.text)).focused($focusedRoute, equals: id).accessibilityLabel("URL")
+                SettingsIconButton("minus.circle", "Remove") { removeRoute(id) }
             }
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Label("Open in", systemImage: "arrow.turn.down.right")
-                    .labelStyle(RouteLabelStyle())
-                    .frame(width: 70, alignment: .leading)
+            HStack(spacing: 8) {
+                Text("Open in").textLine(13, 18, weight: .medium).frame(width: 52, alignment: .leading)
                 destinationPicker(binding(id, \.destination))
+                Spacer(minLength: 0)
             }
-            .padding(.leading, 74)
         }
+        .padding(.leading, SettingsMetrics.cardRowInset).padding(.trailing, 8).padding(.vertical, 10)
     }
 
-    /// Arc's destination menu: an "Open in Space" header over Most Recent Space and
-    /// every space, then Little Arc after a separator. With Little Window chosen, a second
-    /// popup below it names the space the window opens in (bug-258).
+    /// Arc's destination menu: Most Recent Space and every space, then Little Window after a separator. With Little Window
+    /// chosen, a second menu beside it names the space the window opens in (bug-258).
     private func destinationPicker(_ selection: Binding<LinkDestination>) -> some View {
         let spaces = store.orderedSpaces
         func known(_ id: UUID?) -> UUID? { id.flatMap { id in spaces.contains { $0.id == id } ? id : nil } }
-        // A route to a deleted space opens in the most recent one; show it that way. The first
-        // popup shows any Little Window as "Little Window", and choosing it again keeps the space.
-        let shown = Binding<LinkDestination>(
-            get: {
-                switch selection.wrappedValue {
-                case .space(let sid) where known(sid) == nil: return .mostRecentSpace
-                case .littleWindow: return .littleWindowInUse
-                default: return selection.wrappedValue
-                }
-            },
-            set: { new in
-                if new.isLittleWindow, selection.wrappedValue.isLittleWindow { return }
-                selection.wrappedValue = new
-            })
-        let littleSpace = Binding<UUID?>(
-            get: { if case .littleWindow(let sid) = selection.wrappedValue { return known(sid) } else { return nil } },
-            set: { selection.wrappedValue = .littleWindow(space: $0) })
-        return VStack(alignment: .leading, spacing: 4) {
-            Picker("Open in", selection: shown) {
-                Section("Open in Space") {
-                    Text("Most Recent Space").tag(LinkDestination.mostRecentSpace)
-                    ForEach(spaces) { space in
-                        spaceChoice(space).tag(LinkDestination.space(space.id))
-                    }
-                }
-                Divider()
-                Text("Little Window").tag(LinkDestination.littleWindowInUse)
+        func item(_ space: Space) -> SettingsPopup.Item {
+            let title = SpaceMenuTitle.plain(space.title)
+            return .init(title: title.title, help: title.fullTitle, image: SpaceMenuIcon.image(for: space))
+        }
+        let destinations = [LinkDestination.mostRecentSpace] + spaces.map { .space($0.id) } + [.littleWindowInUse]
+        // A route to a deleted space opens in the most recent one; show it that way. The first menu shows any Little
+        // Window as "Little Window", and choosing it again keeps the space.
+        let shown: LinkDestination = switch selection.wrappedValue {
+        case .space(let sid) where known(sid) == nil: .mostRecentSpace
+        case .littleWindow: .littleWindowInUse
+        default: selection.wrappedValue
+        }
+        let places = [SettingsPopup.Item(title: "Most Recent Space", heading: "Open in Space")] + spaces.map { item($0) }
+        var littleSpace: UUID?
+        if case .littleWindow(let sid) = selection.wrappedValue { littleSpace = known(sid) }
+        let littles: [UUID?] = [nil] + spaces.map { Optional($0.id) }
+        return HStack(spacing: 8) {
+            SettingsMenuPicker(label: "Open in", items: places + [.init(title: "Little Window", starts: true)],
+                               selection: destinations.firstIndex(of: shown) ?? 0, maxWidth: 180) { i in
+                if destinations[i].isLittleWindow, selection.wrappedValue.isLittleWindow { return }
+                selection.wrappedValue = destinations[i]
             }
-            .labelsHidden()
-            .frame(width: 165)
             if selection.wrappedValue.isLittleWindow {
-                Picker("Little Window space", selection: littleSpace) {
-                    Section("Little Window in") {
-                        Text("Most Recent Space").tag(UUID?.none)
-                        ForEach(spaces) { space in
-                            spaceChoice(space).tag(UUID?.some(space.id))
-                        }
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 165)
-                .help("The space the Little Window opens in: the page loads with its sign-ins, and ⌘O moves it there")
+                SettingsMenuPicker(label: "Little Window space", items: [.init(title: "Most Recent Space", heading: "Little Window in")] + places.dropFirst(),
+                                   selection: littles.firstIndex(of: littleSpace) ?? 0, maxWidth: 180) { selection.wrappedValue = .littleWindow(space: littles[$0]) }
+                    .help("The space the Little Window opens in: the page loads with its sign-ins, and ⌘O moves it there")
             }
         }
-    }
-
-    @ViewBuilder
-    private func spaceChoice(_ space: Space) -> some View {
-        let title = SpaceMenuTitle.plain(space.title)
-        if let image = SpaceMenuIcon.image(for: space) {
-            Label { Text(title.title) } icon: { Image(nsImage: image) }
-                .help(title.fullTitle)
-        } else {
-            Text(title.title).help(title.fullTitle)
-        }
+        .fixedSize()
     }
 
     private func binding<T>(_ id: UUID, _ key: WritableKeyPath<LinkRoute, T>) -> Binding<T> {
@@ -192,16 +108,5 @@ struct AirTrafficControlView: View {
     private func removeRoute(_ id: UUID) {
         if focusedRoute == id { focusedRoute = nil }
         store.settings.linkRoutes.removeAll { $0.id == id }
-    }
-}
-
-/// Secondary 13 pt label with its symbol in front ("🔗 URL", "↳ Open in").
-private struct RouteLabelStyle: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
-            configuration.icon.font(.system(size: 12))
-            configuration.title.font(.system(size: 13))
-        }
-        .foregroundStyle(.secondary)
     }
 }

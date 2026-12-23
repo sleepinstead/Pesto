@@ -121,7 +121,7 @@ enum SidebarMenus {
                     let urls = store.tabs(under: id).compactMap { $0.tab?.url }
                     add(menu, "Copy All Links", enabled: !urls.isEmpty) {
                         copy(CleanURL.links(urls))
-                        actions.showToast("Copied item links")
+                        actions.showToast(.copiedLinks)
                     }
                 case .shareGroup: shareFolderItem(menu, item, list: list)
                 case .moveTo: moveToItems(menu, [id], list: list)
@@ -372,7 +372,7 @@ enum SidebarMenus {
                     // What ⇧⌘C copies with tabs picked (bug-322): each link without trackers, one per line.
                     add(menu, title, enabled: !links.isEmpty) {
                         copy(CleanURL.links(links.map(\.url)))
-                        actions.showToast("Copied item links")
+                        actions.showToast(.copiedLinks)
                     }
                 case "share":
                     // Arc's Share N Items… copied an arc.net folder link ("Copied Folder URL"); Pesto's link
@@ -382,7 +382,7 @@ enum SidebarMenus {
                         guard let link else { return }
                         confirmShare(over: list.sheetWindow) {
                             copy(link)
-                            actions.showToast("Copied Folder URL")
+                            actions.showToast(.init("Copied Folder URL", .link))
                         }
                     }
                 case "mute":
@@ -502,7 +502,7 @@ enum SidebarMenus {
             guard let link else { return }
             confirmShare(over: list.sheetWindow, kind: kind) {
                 copy(link)
-                toast("Copied \(kind) URL")
+                toast(.init("Copied \(kind) URL", .link))
             }
         }
     }
@@ -541,7 +541,7 @@ enum SidebarMenus {
                     let urls = store.tabs(under: id).compactMap { $0.tab?.url }
                     add(menu, "Copy All Links", enabled: !urls.isEmpty) {
                         copy(CleanURL.links(urls))
-                        actions.showToast("Copied item links")
+                        actions.showToast(.copiedLinks)
                     }
                 case .copyMarkdown:
                     add(menu, "Copy All Links as Markdown", enabled: !item.children.isEmpty) {
@@ -662,7 +662,7 @@ enum SidebarMenus {
     static func confirmDeleteLiveFolder(_ item: SidebarItem, store: SidebarStore, in window: NSWindow? = nil) {
         let alert = AppDialog(title: "Delete your \(item.title ?? "Pull Requests") Live Folder?",
                               message: "You can restore this folder at any time by right-clicking the sidebar.",
-                              actions: [DialogAction("Delete Folder", role: .destructive), .cancel])
+                              actions: [DialogAction("Delete Folder", role: .destructive), .cancel], icon: .delete)
         let id = item.id
         if let window = window ?? AppDialog.parentWindow {
             alert.present(over: window) { if $0 == .alertFirstButtonReturn { store.deleteFolder(id) } }
@@ -717,7 +717,7 @@ enum SidebarMenus {
         guard let setup = entry.presentation.setup else { create([:]); return }
         guard let window else { return }
         let dialog = AppDialog(title: setup.title, message: setup.message,
-            actions: [DialogAction("Add Folder"), .cancel], input: "", placeholder: setup.placeholder, width: DialogMetrics.width)
+            actions: [DialogAction("Add Folder"), .cancel], input: "", placeholder: setup.placeholder, icon: .tile("folder", .blue))
         dialog.present(over: window) { response in
             guard response == .alertFirstButtonReturn else { return }
             let input = (dialog.input ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -791,7 +791,7 @@ enum SidebarMenus {
                         guard let link else { return }
                         confirmShare(over: window, kind: "Split View") {
                             copy(link)
-                            actions.showToast("Copied Split View URL")
+                            actions.showToast(.init("Copied Split View URL", .link))
                         }
                     }
                 case .close: if let pane = children.first { add(menu, "Close Split View") { actions.closeTab(pane) } }

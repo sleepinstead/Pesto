@@ -148,7 +148,7 @@ extension LittleWindowController {
         if UserDefaults.standard.bool(forKey: Self.bypassProfileDialogKey) { reload(inProfile: id); return }
         let alert = AppDialog(title: "Open this page in \(store.profileName(id))?",
                               message: "Each Profile has different browser data, so this webpage might look a little different.",
-                              actions: [DialogAction("Change Profile"), .cancel], suppressionTitle: "Don’t ask again")
+                              actions: [DialogAction("Change Profile"), .cancel], suppressionTitle: "Don’t ask again", icon: .tile("person.2", .blue))
         alert.present(over: window) { [weak self, weak alert] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
             if alert?.isSuppressed == true { UserDefaults.standard.set(true, forKey: Self.bypassProfileDialogKey) }
@@ -235,13 +235,13 @@ extension LittleWindowController {
         case "clearSiteData": browser?.clearSiteDataAndReload(.siteData)
         case "stop":
             browser?.stopLoading()
-        case "zoomIn": if let label = browser?.zoomStep(in: true) { showToast(label) }
-        case "zoomOut": if let label = browser?.zoomStep(in: false) { showToast(label) }
-        case "resetZoom": if let label = browser?.resetZoomShowing() { showToast(label) }
+        case "zoomIn": if let label = browser?.zoomStep(in: true) { showToast(.init(label, .zoom)) }
+        case "zoomOut": if let label = browser?.zoomStep(in: false) { showToast(.init(label, .zoom)) }
+        case "resetZoom": if let label = browser?.resetZoomShowing() { showToast(.init(label, .zoom)) }
         case "copyURL": copyURL()
         case "copyURLMarkdown":
             copy("[\(browser?.currentTitle ?? state.title)](\(currentURL))")
-            showToast("Copied URL as Markdown")
+            showToast(.copiedMarkdown)
         case "viewSource": browser?.viewSource()
         case "devTools": runDevTools(.toggle)
         case "jsConsole": runDevTools(.console)
@@ -257,8 +257,8 @@ extension LittleWindowController {
         case "capturePortrait": PageCommands.capturePortrait(self)
         case "jumpToSelection": PageCommands.jumpToSelection(browser)
         case "pictureInPicture": browser?.requestPictureInPicture(automatic: false)
-        case "cast": if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast("Nothing to Cast") }
-        case "taskManager": if browser?.runChromeCommand("IDC_TASK_MANAGER") != true { showToast("Open a Page First") }
+        case "cast": if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast(.nothingToCast) }
+        case "taskManager": if browser?.runChromeCommand("IDC_TASK_MANAGER") != true { showToast(.openPageFirst) }
         case "toggleDeveloperMode": if hasPage { store.settings.toggleDeveloperMode(url: currentURL) }
         case "stayOnTop": toggleStayOnTop()
         case "promoteLittleWindow":
@@ -306,15 +306,12 @@ extension LittleWindowController {
     /// ⇧⌘C and the link button: Arc's toast over the window's top-right corner, as in a browser window.
     func copyURL() {
         copy(currentURL)
-        showToast("Copied Current URL", action: .share(currentURL))
+        showToast(.copiedURL, action: .share(currentURL))
     }
 
-    /// The toast sits 8 pt under the window's top, over the toolbar (Arc's Little Arc).
-    func showToast(_ text: String, keyCap: (keys: String, after: String)? = nil, action: ShinyToast.Action? = nil,
-                   accessory: ShinyToast.Action? = nil) {
+    func showToast(_ message: ToastMessage, action: PestoToast.Action? = nil) {
         guard let window, let content = window.contentView else { return }
-        toast.show(text, keyCap: keyCap, action: action, accessory: accessory, page: content.convert(content.bounds, to: nil),
-                   in: window, colors: LittlePalette.toast)
+        toast.show(message, action: action, page: content.convert(content.bounds, to: nil), in: window)
     }
 
     /// The Peek's user closes (its Close button, ⌘W, Esc, a click outside) go through here. A Peek on

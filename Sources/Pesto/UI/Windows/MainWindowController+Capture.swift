@@ -47,7 +47,7 @@ extension MainWindowController {
                 guard let self, self.captureRequest?.id == request else { return }
                 let failed = { [weak self] in
                     NSLog("Pesto: capture failed: %@", error ?? "no data")
-                    self?.showCaptureToast("Capture Failed", in: peek)
+                    self?.showCaptureToast(.captureFailed, in: peek)
                 }
                 // No picture: the capture ends now, so another can start straight away.
                 guard let shot else {
@@ -93,8 +93,8 @@ extension MainWindowController {
     }
 
     /// Shows a Capture toast on the Little Window when Capture originated there, else on this window (bug-835).
-    func showCaptureToast(_ text: String, in peek: LittleWindowController?) {
-        if let peek { peek.showToast(text) } else { showToast(text) }
+    func showCaptureToast(_ message: ToastMessage, in peek: LittleWindowController?) {
+        if let peek { peek.showToast(message) } else { showToast(message) }
     }
 
     /// The focused page on screen, whether its view is embedded in the card or in its own window.

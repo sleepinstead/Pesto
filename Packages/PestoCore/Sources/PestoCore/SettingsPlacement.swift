@@ -1,0 +1,54 @@
+import CoreGraphics
+
+/// Where Settings' card stands in the browser window it opens over: in the middle, 880 × 640 where there is room and as
+/// big as the window lets it be where there isn't.
+public struct SettingsPlacement: Equatable, Sendable {
+    public static let size = CGSize(width: 880, height: 640)
+    /// Clear room between the card and the window's edges.
+    public static let margin: CGFloat = 24
+    /// Narrower than this the list is icons alone, with the search beside the page's name.
+    public static let fullListFrom: CGFloat = 760
+
+    public let card: CGRect
+    public let compact: Bool
+
+    public init(window: CGSize) {
+        let width = min(Self.size.width, max(0, window.width - 2 * Self.margin))
+        let height = min(Self.size.height, max(0, window.height - 2 * Self.margin))
+        card = CGRect(x: ((window.width - width) / 2).rounded(), y: ((window.height - height) / 2).rounded(), width: width, height: height)
+        compact = width < Self.fullListFrom
+    }
+
+    public var listWidth: CGFloat { compact ? 54 : 210 }
+}
+
+/// Settings is a card over the browser window, so what a key or a command does depends on what the card has on it.
+public enum SettingsOverlay {
+    public enum Escape: Equatable, Sendable { case endEditing, clearSearch, close }
+
+    /// Esc undoes the last thing opened: a field being typed in, then the search, then Settings.
+    public static func escape(typing: Bool, searching: Bool) -> Escape {
+        typing ? .endEditing : searching ? .clearSearch : .close
+    }
+
+    /// Commands that leave Settings up: they change how Pesto looks or runs, or open a window of their own. Any other acts on
+    /// the page or the sidebar under the card, so the card goes first.
+    private static let stays: Set<String> = [
+        "settings", "toolbarSettings", "quickActions", "essentialShortcuts", "closeTab", "closeWindow", "toggleSidebar", "toggleToolbar", "focusMode",
+        "appearanceAutomatic", "appearanceLight", "appearanceDark", "toggleDarkWebsites", "pauseAllMedia", "stayOnTop", "checkForUpdates", "setDefaultBrowser",
+        "copyAppInfo", "revealData", "newWindow", "newBlankWindow", "newIncognitoWindow", "newLittleWindow", "closeLittleWindows",
+    ]
+
+    public static func closes(for action: String) -> Bool { command(for: action) == nil && !stays.contains(action) }
+
+    /// The page's commands that Settings has too: from the menu bar or a key of one's own they act on it while it is up.
+    public enum Command: Equatable, Sendable { case find, back, forward }
+    public static func command(for action: String) -> Command? {
+        switch action {
+        case "find": return .find
+        case "goBack": return .back
+        case "goForward": return .forward
+        default: return nil
+        }
+    }
+}

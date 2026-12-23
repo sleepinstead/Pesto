@@ -56,7 +56,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var fullscreenLayout = WindowFullscreenLayout()
     /// The tab whose page (a video) is in element fullscreen.
     var contentFullscreenTab: UUID? { didSet { shell?.contentFullscreenTabID = contentFullscreenTab } }
-    /// Esc in a page's full screen while the page holds the keyboard (Arc: "[⎋] again to exit fullscreen").
+    /// Esc in a page's full screen while the page holds the keyboard (Arc: "[⎋] again to exit full screen").
     var keyboardLockEscape = KeyboardLockEscape()
     /// Esc in the window the user made full screen: a press offers the next, which leaves (bug-1398).
     var windowFullscreenEscape = WindowFullscreenEscape()
@@ -115,7 +115,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandBarClosingClick = DismissingClick()
     /// The window that took the keys from the bar and closed it (bug-429); nil when the bar closed itself.
     var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
-    let toast = ShinyToast()
+    let toast = PestoToast()
     /// The page whose protected-video prompt this window last showed (its tab and page key), and
     /// whether the toast still shows it (false once another toast took its place or it was answered).
     /// Each live tab's load clock for the loading bar (LoadingIndicator.Clock, bug-942) and the check when the shown pill
@@ -432,7 +432,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if hiddenByResize, !UserDefaults.standard.bool(forKey: Self.hiddenSidebarByDragKey) {
                 UserDefaults.standard.set(true, forKey: Self.hiddenSidebarByDragKey)
                 let keys = KeyBindingRegistry.shared.action("toggleSidebar")?.primary?.display ?? "⌘S"
-                showToast("You can use", keyCap: (keys, "to easily show and hide your Sidebar!"))
+                showToast(.sidebarKey(keys))
             }
             hiddenByResize = false
             store.prefs.sidebarWidth = Double(shell.sidebarWidth)
@@ -757,7 +757,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.separatePinnedTab = { [weak self] id in self?.separatePinnedTab(id) }
         sidebarActions.separateFavorite = { [weak self] id in self?.separateFavorite(id) }
         sidebarActions.editPinnedURL = { [weak self] id in self?.editPinnedURL(id) }
-        sidebarActions.showToast = { [weak self] text in self?.showToast(text) }
+        sidebarActions.showToast = { [weak self] in self?.showToast($0) }
         sidebarActions.openURL = { [weak self] url in
             guard let self else { return }
             self.store.createTab(url: url, window: self.windowID)
@@ -975,7 +975,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func addSplitPane() {
         guard let current = selectedTabID else { openCommandBar(.newTab); return }
         if store.paneTabIDs(for: current).count >= store.splitPaneLimit {
-            showToast("Cannot Add New Pane")
+            showToast(.cannotAddPane)
             return
         }
         // At the end of the split, whichever pane has focus, as in Arc (bug-1112). The new pane is this window's open one,
@@ -996,7 +996,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                                     stacking: PageSplitDrop.stacking(store: store, shell: shell), lines: shell.shownStackLines),
               PageSplitDrop.drop(.link(.init(url: "", title: "")), at: target, panes: panes, splitOrientation: orientation,
                                  store: store, window: windowID) != nil else {
-            showToast("Cannot Add New Pane")
+            showToast(.cannotAddPane)
             return
         }
         refresh()
@@ -1027,7 +1027,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             let browser = app.runtime(for: id)?.browser ?? currentBrowser
-            if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast("Nothing to Cast") }
+            if browser?.runChromeCommand("IDC_ROUTE_MEDIA") != true { showToast(.nothingToCast) }
         }
     }
 
@@ -1036,7 +1036,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func openTabInSplit(_ id: UUID) {
         guard let current = selectedTabID, current != id, store.item(current)?.isEmptyTab == false else { return }
         if store.paneTabIDs(for: current).contains(id) { store.selectTab(id, window: windowID); return }
-        guard store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast("Cannot Add New Pane"); return }
+        guard store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast(.cannotAddPane); return }
         let split = store.splitContaining(current).map { sp in store.addToSplit(sp.id, tabID: id, at: nil); return store.item(sp.id) }
             ?? store.createSplit(with: [current, id], at: current)
         store.selectTab(split.flatMap { store.paneID(for: id, in: $0) } ?? id, window: windowID)
@@ -1093,7 +1093,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// The pane goes to a thumbnail in the split's corner and its neighbour takes the focus (SplitMinimize).
     func minimizeSplitPane(_ id: UUID) {
-        guard store.minimizePane(id, window: windowID) else { showToast("The last pane stays open"); return }
+        guard store.minimizePane(id, window: windowID) else { showToast(.hint("The last pane stays open", "rectangle.split.2x1")); return }
         refresh()
     }
 
@@ -1104,7 +1104,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func addNotePane() {
         guard !isIncognito, let current = selectedTabID else { return }
         let empty = store.item(current)?.isEmptyTab == true
-        guard empty || store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast("Cannot Add New Pane"); return }
+        guard empty || store.paneTabIDs(for: current).count < store.splitPaneLimit else { showToast(.cannotAddPane); return }
         let note = store.createTab(url: Note().url, title: Note.untitled, select: false, window: windowID)
         if empty { fillEmptyPane(current, with: note.id) } else { openTabInSplit(note.id) }
         refresh()
@@ -1372,7 +1372,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         // A page full screen in its own Space: the toast is over it there.
         if let space = videoSpaceWindows[tabID] {
             PestoLog.note("page notice: \(toast.text)")
-            space.toast.show(toast.text, page: space.window.contentView?.bounds ?? .zero, in: space.window, theme: focusedSpace.theme)
+            space.toast.show(toast.message, page: space.window.contentView?.bounds ?? .zero, in: space.window)
             return
         }
         guard let window, browsers.visibleTabIDs.contains(tabID) || contentFullscreenTab == tabID else { return }
@@ -1385,7 +1385,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     func showNoticeToast(_ toast: ExclusiveAccessNotice.Toast) {
         PestoLog.note("page notice: \(toast.text)")
-        showToast(toast.text)
+        showToast(toast.message)
     }
 
     /// On CEF, Chromium owned the DevTools window (embedding in our NSView tripped a Chromium CHECK

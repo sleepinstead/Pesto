@@ -436,13 +436,13 @@ extension MainWindowController {
     /// View ▸ Zoom In / Zoom Out (⌘+ ⌘−): Chrome's next step, and Arc's toast names it ("125%", bug-856).
     func zoom(in zoomIn: Bool) {
         guard let label = currentBrowser?.zoomStep(in: zoomIn) else { return }
-        showToast(label)
+        showToast(.init(label, .zoom))
     }
 
     /// View ▸ Zoom to Actual Size (⌘0), with Arc's "100%" toast (bug-856).
     func resetPageZoom() {
         guard let label = currentBrowser?.resetZoomShowing() else { return }
-        showToast(label)
+        showToast(.init(label, .zoom))
     }
 
     /// The capture menu's choice, once the overlay is down.
@@ -458,7 +458,7 @@ extension MainWindowController {
         case .copy?:
             guard let png else { return }
             PageCommands.copyCapture(png)
-            if let peek { peek.showToast("Screenshot Copied to Clipboard") } else { showToast("Screenshot Copied to Clipboard") }
+            if let peek { peek.showToast(.screenshotCopied) } else { showToast(.screenshotCopied) }
         case .save?:
             if let png { saveCapture(png, over: peek?.window) }
         case .message?:
@@ -478,7 +478,7 @@ extension MainWindowController {
         let url = dir.appendingPathComponent(PageCommands.captureFileName())
         guard (try? png.write(to: url)) != nil, let service = NSSharingService(named: .composeMessage),
               service.canPerform(withItems: [url]) else {
-            showCaptureToast("Messages Isn't Available", in: peek)
+            showCaptureToast(.failed("Messages Isn’t Available", "message.fill"), in: peek)
             return
         }
         service.perform(withItems: [url])

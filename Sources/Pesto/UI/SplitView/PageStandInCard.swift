@@ -1,36 +1,33 @@
 import SwiftUI
 
 /// What a pane card shows over the blurred snapshot of a page that is somewhere else: a full-screen video in its own
-/// Space (VideoSpaceStandIn) or a tab open in another window (ElsewhereStandIn). Arc's dialog card and buttons
-/// (DialogSurface, DialogButton), as Pesto's other cards over a page, on a dimmed page, so a missing snapshot is never a
+/// Space (VideoSpaceStandIn) or a tab open in another window (ElsewhereStandIn). The dialogs' card and buttons
+/// (DialogSurface, DialogButton), on a dimmed page, so a missing snapshot is never a
 /// bare black page area.
 struct PageStandInCard<Buttons: View>: View {
     let symbol: String
     let title: String
     let message: String
     @ViewBuilder let buttons: Buttons
+    private let palette = DialogPalette.app
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.system(size: 26, weight: .medium))
-                .foregroundStyle(Color(DialogPalette.dark.label))
-            VStack(spacing: 4) {
-                Text(title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Color(DialogPalette.dark.title))
-                Text(message)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color(DialogPalette.dark.body))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: DialogMetrics.gap) {
+            VStack(spacing: 14) {
+                DialogTile(symbol: symbol)
+                VStack(spacing: 5) {
+                    Text(title).textLine(16, 21, weight: .title).foregroundStyle(Color(palette.title))
+                    Text(message).textLine(13, 19).foregroundStyle(Color(palette.body))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            HStack(spacing: 8) { buttons }
+            HStack(spacing: 10) { buttons }
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 22)
-        .frame(width: 320)
+        .padding(DialogMetrics.inset)
+        .frame(width: 360)
         .modifier(DialogSurface())
+        .environment(\.dialogPalette, palette)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.opacity(0.35))
     }
@@ -45,7 +42,7 @@ struct ElsewhereStandIn: View {
     var body: some View {
         PageStandInCard(symbol: "macwindow.on.rectangle", title: "Open in another window",
                         message: "A page shows in one window at a time. Click here to see it in this window.") {
-            DialogButton(title: "Show Here", key: "", enabled: true, style: .accent, action: showHere)
+            DialogButton(title: "Show Here", kind: .hue(.blue), fills: true, action: showHere)
         }
     }
 }

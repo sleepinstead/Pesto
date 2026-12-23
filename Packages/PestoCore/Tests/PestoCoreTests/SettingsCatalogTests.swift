@@ -237,4 +237,13 @@ import Testing
         #expect(PageEdges.applied(.nan, to: edge).pageMargin == 10)
         #expect(PageEdges.range == 0...10)
     }
+
+    /// Performance, picked from a search, came up part-way down.
+    @Test func aPageStartsAtItsTop() {
+        #expect(SettingsHistory.startsAtTop(.general, from: nil, lights: false))
+        #expect(SettingsHistory.startsAtTop(.performance, from: .general, lights: false))
+        #expect(SettingsHistory.startsAtTop(.general, from: .tabs, lights: false))
+        #expect(!SettingsHistory.startsAtTop(.advanced, from: .performance, lights: false), "back out of a row's page")
+        #expect(!SettingsHistory.startsAtTop(.advanced, from: .general, lights: true), "to the row a search found")
+    }
 }

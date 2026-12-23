@@ -1,7 +1,7 @@
 import AppKit
 
-/// Pesto's own sheet for Chromium's "Save password?" (bug-1513): Arc 1.178's dialog with the key tile, "Save password for
-/// <host>?", and Never on this site, No (Esc) and Save (Return). Chromium's own bubble hung from the top right of the
+/// Pesto's own sheet for Chromium's "Save password?" (bug-1513): a key tile, "Save password for
+/// <host>?", and Save (Return) over Never on This Site and Not Now (Esc). Chromium's own bubble hung from the top right of the
 /// window, from a key icon in a toolbar Pesto doesn't draw. The engine hands the prompt over through
 /// `AppDelegate.askPasswordSave`, and tests offer a made-up one the same way.
 @MainActor
@@ -28,13 +28,14 @@ final class PasswordSavePrompts {
 
     /// The sheet for `prompt`, not shown yet.
     static func sheet(for prompt: PasswordSavePrompt) -> AppDialog {
-        AppDialog(title: prompt.title, message: PasswordSavePrompt.message, actions: PasswordSavePrompt.actions, icon: .passwordKey)
+        AppDialog(title: prompt.title, message: PasswordSavePrompt.message, actions: PasswordSavePrompt.actions,
+                  icon: .tile("key", .blue), detail: prompt.username.isEmpty ? nil : .init(symbol: "person", text: prompt.username, end: "••••••••"))
     }
 
     /// For the tests: the title, the buttons and where the sheet is; "none" without one.
     func readout() -> String {
         guard let (dialog, prompt) = shown, let window = dialog.window else { return "none" }
-        let buttons = dialog.actions.leadingOrder + dialog.actions.trailingOrder
+        let buttons = dialog.actions.displayOrder
         return ["title=\(prompt.title)", "message=\(PasswordSavePrompt.message)",
                 "buttons=\(buttons.map { dialog.actions.buttons[$0].title }.joined(separator: "|"))",
                 "frame=\(NSStringFromRect(window.frame))",

@@ -16,12 +16,12 @@ struct ContainersPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach([nil] + store.profiles.map { Optional($0.id) }, id: \.self) { profileID in
                     if !store.profiles.isEmpty {
-                        SettingsHeader(store.profileName(profileID)).padding(.top, profileID == nil ? 0 : 20)
+                        SettingsHeader(store.profileName(profileID)).padding(.top, profileID == nil ? 0 : SettingsMetrics.sectionGap)
                     }
                     card(profileID)
                 }
             }
-            .opacity(store.settings.tabContainersEnabled ? 1 : 0.4)
+            .opacity(store.settings.tabContainersEnabled ? 1 : 0.45)
             .disabled(!store.settings.tabContainersEnabled)
     }
 
@@ -60,7 +60,7 @@ struct ContainersPage: View {
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .help("Colour")
                 TextField("Name", text: Binding(get: { c.name }, set: { var e = c; e.name = $0; store.updateContainer(e) }))
-                    .textFieldStyle(.plain).font(.system(size: 13))
+                    .textFieldStyle(.plain).font(.system(size: 13, weight: .medium))
             }
         } trailing: {
             HStack(spacing: 8) {

@@ -690,8 +690,6 @@ final class RiseCapsule: NSView {
     /// Filled, with a rim, rather than outlined (HomeContrast.raised); a symbol a disc.
     var raised = false { didSet { if raised != oldValue { restyle() } } }
     var onPress: (() -> Void)?
-    /// The title's size, for a button smaller than the bar's (the Default Browser bar's, 13 pt); nil for the bar's own.
-    var textSize: CGFloat? { didSet { restyle() } }
     /// The title alone, centred.
     private var textOnly: Bool { symbol.isEmpty }
     private let label = NSTextField(labelWithString: "")
@@ -738,7 +736,7 @@ final class RiseCapsule: NSView {
         layer?.borderWidth = 0
         switch kind {
         case .words:
-            label.font = .systemFont(ofSize: textSize ?? 13)
+            label.font = .systemFont(ofSize: 13)
             label.textColor = ink.withAlphaComponent(raised ? 0.78 : 0.6)
             glyph.contentTintColor = ink.withAlphaComponent(raised ? 0.7 : 0.6)
             layer?.borderWidth = 1
@@ -770,7 +768,7 @@ final class RiseCapsule: NSView {
             glyph.contentTintColor = enabled ? (light ? .white : .black) : ink.withAlphaComponent(light ? 0.35 : 0.4)
             alphaValue = enabled && pressed ? 0.78 : enabled && hovered ? 0.9 : 1
         case .go:
-            label.font = .systemFont(ofSize: textSize ?? 15, weight: .semibold)
+            label.font = .systemFont(ofSize: 15, weight: .semibold)
             if enabled {
                 // Dia's grey on both appearances: #4C4C4C on light, #D5D5D5 on dark.
                 let fill = light ? NSColor(srgbRed: 76 / 255, green: 76 / 255, blue: 76 / 255, alpha: 1) : NSColor(srgbRed: 213 / 255, green: 213 / 255, blue: 213 / 255, alpha: 1)

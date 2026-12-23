@@ -1,7 +1,7 @@
 import AppKit
 
 /// A borderless button that runs a closure: SwiftUI's `Button { } label: { Image(…) }` with
-/// `.buttonStyle(.plain)`, or a small push button with a title.
+/// `.buttonStyle(.plain)`.
 final class ClosureButton: NSButton {
     var onPress: () -> Void
 
@@ -19,25 +19,12 @@ final class ClosureButton: NSButton {
         sizeToFit()
     }
 
-    /// A push button with a title.
-    init(title: String, controlSize: NSControl.ControlSize = .regular, onPress: @escaping () -> Void) {
-        self.onPress = onPress
-        super.init(frame: .zero)
-        self.title = title
-        bezelStyle = .push
-        self.controlSize = controlSize
-        font = .systemFont(ofSize: NSFont.systemFontSize(for: controlSize))
-        target = self
-        action = #selector(fire)
-        sizeToFit()
-    }
-
     required init?(coder: NSCoder) { fatalError() }
 
     @objc private func fire() { onPress() }
 }
 
-/// The shadow of a FindBarCard drawn in the browser window, with none under the card (CardShadow).
+/// The shadow of the find bar's card drawn in the browser window, with none under the card (CardShadow).
 final class CardShadowLayer: CALayer {
     private let around = CAShapeLayer()
 
@@ -69,27 +56,6 @@ final class CardShadowLayer: CALayer {
         around.path = CardShadow.mask(card: bounds, cornerRadius: cornerRadius)
     }
 
-}
-
-/// The find bar's card, in the command bar's colour. Solid: a material blends only with its own window, and the bar's is
-/// empty, so over a white page the card was a pale grey with white text on it.
-final class FindBarCard: NSView {
-    init(radius: CGFloat) {
-        super.init(frame: .zero)
-        wantsLayer = true
-        layer?.cornerRadius = radius
-        layer?.cornerCurve = .continuous
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override var wantsUpdateLayer: Bool { true }
-
-    override func updateLayer() {
-        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let c = FindBarLayout.ground(dark: dark)
-        layer?.backgroundColor = NSColor(srgbRed: c.red, green: c.green, blue: c.blue, alpha: 1).cgColor
-    }
 }
 
 extension NSView {

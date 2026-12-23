@@ -17,9 +17,9 @@ struct PerformancePane: View {
     var body: some View {
         @Bindable var store = store
         VStack(alignment: .leading, spacing: 0) {
-            Picker("", selection: $section) { ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .frame(maxWidth: .infinity)
+            PestoSegments(titles: Section.allCases.map(\.rawValue), selection: Binding(get: { Section.allCases.firstIndex(of: section) ?? 0 },
+                                                                                       set: { section = Section.allCases[$0] }))
+                .frame(width: 300)
                 .padding(.bottom, 16)
             switch section {
             case .overview: overview($store.settings.perfRecording)
@@ -52,17 +52,17 @@ struct PerformancePane: View {
 
         if let r = report {
             if !r.insights.isEmpty {
-                SettingsHeader("Findings").padding(.top, 20)
+                SettingsHeader("Findings").padding(.top, SettingsMetrics.sectionGap)
                 SettingsCard {
                     ForEach(Array(r.insights.enumerated()), id: \.element.id) { i, insight in
                         if i > 0 { SettingsCardDivider() }
                         SettingsCardRow {
                             HStack(alignment: .top, spacing: 8) {
                                 Image(systemName: insight.severity == .warning ? "exclamationmark.triangle.fill" : "info.circle.fill")
-                                    .foregroundStyle(insight.severity == .warning ? Color(nsColor: .systemOrange) : Color.secondary)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(insight.title).font(.system(size: 13))
-                                    Text(insight.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                                    .foregroundStyle(insight.severity == .warning ? Color(nsColor: SettingsPalette.warning) : Color.settingsFaint)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(insight.title).textLine(13, 18, weight: .medium)
+                                    Text(insight.detail).textLine(12, 16).foregroundStyle(Color.settingsFaint)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
@@ -94,8 +94,8 @@ struct PerformancePane: View {
             }
             card("Tabs", tabRows(r))
             Text("Session \(r.session.id), launch \(r.session.launch), up \(Int(r.session.uptimeSeconds / 60)) min · recording costs \(String(format: "%.3f", r.selfCost.cpuPct)) % of a core")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-                .padding(.leading, 8).padding(.top, 12)
+                .textLine(12, 16).foregroundStyle(Color.settingsFaint)
+                .padding(.leading, 2).padding(.top, 12)
         } else if !recording.wrappedValue {
             SettingsFootnote("Recording is off: no samples, no timers, nothing written. Files already recorded stay until you clear them.")
                 .padding(.top, 12)
@@ -119,14 +119,14 @@ struct PerformancePane: View {
 
     @ViewBuilder private func card(_ title: String, _ rows: [(String, String)]) -> some View {
         if !rows.isEmpty {
-            SettingsHeader(title).padding(.top, 20)
+            SettingsHeader(title).padding(.top, SettingsMetrics.sectionGap)
             SettingsCard {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     if i > 0 { SettingsCardDivider() }
                     SettingsCardRow {
-                        Text(row.0).font(.system(size: 13))
+                        Text(row.0).textLine(13, 18, weight: .medium)
                     } trailing: {
-                        Text(row.1).font(.system(size: 13).monospacedDigit()).foregroundStyle(.secondary)
+                        Text(row.1).textLine(13, 18).monospacedDigit().foregroundStyle(Color.settingsFaint)
                     }
                 }
             }
@@ -144,14 +144,14 @@ struct PerformancePane: View {
                 ForEach(Array(list.prefix(100).enumerated()), id: \.offset) { i, e in
                     if i > 0 { SettingsCardDivider() }
                     SettingsCardRow {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(e.title).font(.system(size: 13))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(e.title).textLine(13, 18, weight: .medium)
                             if !e.detail.isEmpty {
-                                Text(e.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
+                                Text(e.detail).textLine(12, 16).foregroundStyle(Color.settingsFaint).lineLimit(2)
                             }
                         }
                     } trailing: {
-                        Text(e.time).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                        Text(e.time).textLine(12, 16).monospacedDigit().foregroundStyle(Color.settingsFaint)
                     }
                 }
             }
@@ -181,11 +181,7 @@ struct PerformancePane: View {
 
     @ViewBuilder private func export(_ hideSites: Binding<Bool>) -> some View {
         SettingsCard {
-            SettingsCardRow {
-                Text("Hide site names").font(.system(size: 13))
-            } trailing: {
-                Toggle("Hide site names", isOn: hideSites).settingsSwitch().labelsHidden()
-            }
+            SettingsToggleRow("Hide site names", icon: SettingsIcon("eye.slash.fill", .gray), isOn: hideSites)
         }
         SettingsFootnote("Sites in the exported files become site-1, site-2… in every file, logs included. Without it they keep their host name (never the full address), as Pesto's logs always have.")
         HStack(spacing: 8) {
@@ -208,7 +204,7 @@ struct PerformancePane: View {
     private func confirmClear() {
         let alert = AppDialog(title: "Clear the performance recording?",
                               message: "This session's numbers, the last 24 hours and saved freezes are deleted.",
-                              actions: [DialogAction("Clear", role: .destructive), .cancel])
+                              actions: [DialogAction("Clear", role: .destructive), .cancel], icon: .delete)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         PerfRecorder.clear()
         report = nil

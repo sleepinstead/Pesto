@@ -60,7 +60,7 @@ final class EnginePageDialog {
         let width = PageDialog.width(usual: DialogMetrics.width, pageWidth: anchor.frame.width)
         guard !dialog.fields.isEmpty else {
             let card = AppDialog(title: dialog.title, message: dialog.message,
-                                 actions: PageDialog.actions(accept: dialog.accept, cancel: dialog.cancel).buttons, width: width)
+                                 actions: PageDialog.actions(accept: dialog.accept, cancel: dialog.cancel).buttons, icon: .tile("arrow.clockwise", .blue), width: width)
             card.present(over: anchor, completion: answer)
             panel = card.window
             return
@@ -170,13 +170,14 @@ private struct SignInDialog: View {
 
     var body: some View {
         let room = width - 2 * DialogMetrics.inset
-        DialogForm(title: dialog.title, message: dialog.message, action: dialog.accept, enabled: true, width: width,
+        DialogForm(title: dialog.title, message: dialog.message, symbol: "lock", action: dialog.accept, enabled: true, width: width,
                    onAction: signIn, onCancel: onCancel) {
-            DialogLabel(dialog.fields[0])
-            DialogTextField(text: $name, placeholder: "", width: room, onSubmit: signIn).padding(.top, 7)
-            DialogLabel(dialog.fields[1]).padding(.top, 16)
-            DialogTextField(text: $password, placeholder: hasPassword ? "••••••••" : "", width: room, kind: .secure, opensFocused: false, onSubmit: signIn)
-                .padding(.top, 7)
+            VStack(alignment: .leading, spacing: 14) {
+                DialogLabeled(dialog.fields[0]) { DialogTextField(text: $name, placeholder: "", width: room, onSubmit: signIn) }
+                DialogLabeled(dialog.fields[1]) {
+                    DialogTextField(text: $password, placeholder: hasPassword ? "••••••••" : "", width: room, kind: .secure, opensFocused: false, onSubmit: signIn)
+                }
+            }
         }
     }
 

@@ -31,7 +31,7 @@ extension MainWindowController {
         // is laid out (PaneCardView.layout): a toast placed on the frame from before the resize stayed there.
         shell.layoutSubtreeIfNeeded()
         if peekVeil.isOn { applyPeekVeil(animated: false) }
-        toast.follow(page: shell.webContainer.convert(shell.webContainer.bounds, to: nil), in: window)
+        toast.follow(page: toastPage, in: window)
     }
 
     func windowWillStartLiveResize(_ notification: Notification) {
@@ -249,9 +249,9 @@ extension MainWindowController {
         } else if WindowFullscreenEscape.entryToast(enteredForPage: pageFullscreenWindow.enteredForPage, restored: restored) != nil,
                   let keys = app.bindings.exitKeys {
             // The user's own full screen (bug-1398): Arc says how to leave it, as for a page's, with Exit's keys (bug-1512).
-            let text = ExitShortcut.entryText(keys: keys)
-            PestoLog.note("window notice: \(text)")
-            showToast(text)
+            let message = ToastMessage.exitFullScreen(keys)
+            PestoLog.note("window notice: \(message.spoken)")
+            showToast(message)
         }
         runAfterFullScreen()
         holdSidebarOpenIfEmpty()

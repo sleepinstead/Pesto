@@ -1,17 +1,17 @@
 import AppKit
 import SwiftUI
 
-/// The measures of a dialog's card, Dia's (its Create Profile dialog, 2x screenshot, 22 Dec 2026).
+/// The measures of a dialog's card.
 enum DialogMetrics {
-    static let width: CGFloat = 387
-    static let inset: CGFloat = 24
-    static let top: CGFloat = 28
-    static let bottom: CGFloat = 23
-    static let corner: CGFloat = 11
-    /// From what stands above the buttons to them.
-    static let buttonGap: CGFloat = 24
+    static let width: CGFloat = 388
+    static let inset: CGFloat = 20
+    static let corner: CGFloat = 14
+    /// Between a dialog's parts: its heading, what it asks and its buttons.
+    static let gap: CGFloat = 18
     static let fieldHeight: CGFloat = 36
-    static let control: CGFloat = 8
+    static let fieldCorner: CGFloat = 8
+    static let boxCorner: CGFloat = 10
+    static let tile: CGFloat = 40
 }
 
 private struct DialogPaletteKey: EnvironmentKey {
@@ -26,60 +26,126 @@ extension EnvironmentValues {
     }
 }
 
+/// Text on lines `line` tall, the room shared above and below each as a design's line height does.
+private struct LineHeight: ViewModifier {
+    let font: NSFont
+    let line: CGFloat
+    func body(content: Content) -> some View {
+        let extra = max(0, line - ceil(font.ascender - font.descender + font.leading))
+        content.font(Font(font)).lineSpacing(extra).padding(.vertical, extra / 2)
+    }
+}
+
+extension View {
+    func textLine(_ size: CGFloat, _ line: CGFloat, weight: NSFont.Weight = .regular) -> some View {
+        modifier(LineHeight(font: .systemFont(ofSize: size, weight: weight), line: line))
+    }
+}
+
+extension NSFont.Weight {
+    /// Between semibold and bold: the title of a dialog, a page of Settings and its sections.
+    static let title = NSFont.Weight(0.35)
+}
+
+/// An SF Symbol, through NSImage: SwiftUI's Image(systemName:) draws nothing in a view cached to a bitmap (the dialog
+/// snapshots).
+struct PestoSymbol: View {
+    let name: String
+    let size: CGFloat
+    var weight = NSFont.Weight.medium
+
+    var body: some View {
+        Image(nsImage: Self.image(name, size, weight)).renderingMode(.template)
+    }
+
+    static func image(_ name: String, _ size: CGFloat, _ weight: NSFont.Weight) -> NSImage {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: size, weight: weight)) ?? NSImage()
+    }
+}
+
 /// The card a dialog draws on.
 struct DialogSurface: ViewModifier {
-    var cornerRadius: CGFloat = DialogMetrics.corner
     @Environment(\.dialogPalette) private var palette
 
     func body(content: Content) -> some View {
-        // No rounder than the sheet it covers: macOS 15's 10 pt sheet showed white in a 16 pt card's corners (bug-753).
-        let shape = RoundedRectangle(cornerRadius: DialogCorner.radius(cornerRadius, macOSMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion),
-                                     style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: DialogMetrics.corner, style: .continuous)
         content
             .background(Color(palette.card), in: shape)
-            .overlay(shape.strokeBorder(Color(palette.cardEdge), lineWidth: 1).allowsHitTesting(false))
+            .overlay(shape.strokeBorder(palette.edge, lineWidth: 1).allowsHitTesting(false))
             .environment(\.colorScheme, palette.isDark ? .dark : .light)
     }
 }
 
-/// A dialog's title and what it says under it.
-struct DialogHeading: View {
-    let title: String
-    var message = ""
+/// The square of colour at a dialog's top left, with what it is about on it. Grey without a hue.
+struct DialogTile: View {
+    let symbol: String
+    var hue: PestoHue? = .blue
+    var size: CGFloat = DialogMetrics.tile
     @Environment(\.dialogPalette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(Color(palette.title))
-                .fixedSize(horizontal: false, vertical: true)
-            if !message.isEmpty {
-                Text(message)
-                    .font(.system(size: 13))
-                    .lineSpacing(4)
-                    .foregroundStyle(Color(palette.body))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 13)
+        RoundedRectangle(cornerRadius: size * 0.275, style: .continuous)
+            .fill(hue.map { Color($0.rest) } ?? Color(palette.button(.grey).rest))
+            .frame(width: size, height: size)
+            .overlay(PestoSymbol(name: symbol, size: size * 0.44).foregroundStyle(hue == nil ? Color(palette.title) : .white))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Pesto's icon (or an app's) with its art `size` across: macOS's grid keeps the art in the middle 824 of its 1024 px.
+struct DialogAppIcon: View {
+    var image: NSImage = NSApp.applicationIconImage
+    var size: CGFloat = DialogMetrics.tile
+
+    var body: some View {
+        let full = size * 1024 / 824
+        Image(nsImage: image).resizable().interpolation(.high)
+            .frame(width: full, height: full)
+            .padding((size - full) / 2)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A dialog's title and what it says under it, beside what it is about.
+struct DialogHeading<Lead: View>: View {
+    let title: String
+    let message: String
+    @ViewBuilder let lead: Lead
+    @Environment(\.dialogPalette) private var palette
+
+    var body: some View {
+        HStack(alignment: message.isEmpty ? .center : .top, spacing: 14) {
+            lead
+            VStack(alignment: .leading, spacing: 5) {
+                // A site's own hyphen is no place to break its name.
+                Text(title.replacingOccurrences(of: "-", with: "\u{2011}")).textLine(16, 21, weight: .title).tracking(-0.19).foregroundStyle(Color(palette.title))
+                    .accessibilityLabel(title)
+                    .accessibilityAddTraits(.isHeader)
+                if !message.isEmpty {
+                    Text(message).textLine(13, 19).foregroundStyle(Color(palette.body))
+                }
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
 
-/// A dialog that asks for something: heading, what it asks, and Cancel and one button at the card's edges.
-struct DialogForm<Content: View>: View {
+/// A dialog that asks for something: heading, what it asks, and Cancel and one button, each half as wide as the card.
+struct DialogForm<Lead: View, Content: View>: View {
     let title: String
     let message: String
     let action: String
     let enabled: Bool
-    let width: CGFloat
+    var width: CGFloat = DialogMetrics.width
     let onAction: () -> Void
     let onCancel: () -> Void
-    @ViewBuilder let content: () -> Content
-    private let palette = DialogPalette(dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) != .aqua)
+    @ViewBuilder let lead: Lead
+    @ViewBuilder let content: Content
+    private let palette = DialogPalette.app
 
     init(title: String, message: String, action: String, enabled: Bool, width: CGFloat = DialogMetrics.width,
-         onAction: @escaping () -> Void, onCancel: @escaping () -> Void, @ViewBuilder content: @escaping () -> Content) {
+         onAction: @escaping () -> Void, onCancel: @escaping () -> Void, @ViewBuilder lead: () -> Lead, @ViewBuilder content: () -> Content) {
         self.title = title
         self.message = message
         self.action = action
@@ -87,23 +153,20 @@ struct DialogForm<Content: View>: View {
         self.width = width
         self.onAction = onAction
         self.onCancel = onCancel
-        self.content = content
+        self.lead = lead()
+        self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            DialogHeading(title: title, message: message).padding(.bottom, 24)
-            content()
-            HStack {
-                DialogButton(title: "Cancel", key: "ESC", enabled: true, style: .secondary, action: onCancel).keyboardShortcut(.cancelAction)
-                Spacer()
-                DialogButton(title: action, key: "↩", enabled: enabled, style: .accent, action: onAction).keyboardShortcut(.defaultAction)
+        VStack(alignment: .leading, spacing: DialogMetrics.gap) {
+            DialogHeading(title: title, message: message) { lead }
+            content
+            HStack(spacing: 10) {
+                DialogButton(title: "Cancel", key: "esc", fills: true, action: onCancel).keyboardShortcut(.cancelAction)
+                DialogButton(title: action, key: "↩", enabled: enabled, kind: .hue(.blue), fills: true, action: onAction).keyboardShortcut(.defaultAction)
             }
-            .padding(.top, DialogMetrics.buttonGap)
         }
-        .padding(.horizontal, DialogMetrics.inset)
-        .padding(.top, DialogMetrics.top)
-        .padding(.bottom, DialogMetrics.bottom)
+        .padding(DialogMetrics.inset)
         .frame(width: width)
         .fixedSize(horizontal: false, vertical: true)
         .modifier(DialogSurface())
@@ -111,25 +174,49 @@ struct DialogForm<Content: View>: View {
     }
 }
 
-/// Small print under a field.
-struct DialogNote: View {
-    let text: String
-    @Environment(\.dialogPalette) private var palette
-    init(_ text: String) { self.text = text }
-    var body: some View {
-        Text(text).font(.system(size: 11)).foregroundStyle(Color(palette.keyLabel)).fixedSize(horizontal: false, vertical: true)
+extension DialogForm where Lead == DialogTile {
+    init(title: String, message: String, symbol: String, action: String, enabled: Bool, width: CGFloat = DialogMetrics.width,
+         onAction: @escaping () -> Void, onCancel: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.init(title: title, message: message, action: action, enabled: enabled, width: width, onAction: onAction, onCancel: onCancel,
+                  lead: { DialogTile(symbol: symbol) }, content: content)
     }
 }
 
-/// The name of a field or row in a dialog ("Name", "Color").
-struct DialogLabel: View {
+/// A line under a field, or what is wrong with it.
+struct DialogNote: View {
     let text: String
+    var isError = false
     @Environment(\.dialogPalette) private var palette
-    init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(palette.title)) }
+    init(_ text: String, isError: Bool = false) {
+        self.text = text
+        self.isError = isError
+    }
+    var body: some View {
+        Text(text).textLine(12, 16).foregroundStyle(Color(isError ? palette.error : palette.faint)).fixedSize(horizontal: false, vertical: true)
+    }
 }
 
-/// A dialog's text field, with the blue ring while it has the keys. The first takes them as the dialog opens.
+/// A field or row of choices under its name ("Name", "Color").
+struct DialogLabeled<Content: View>: View {
+    let label: String
+    @ViewBuilder let content: Content
+    @Environment(\.dialogPalette) private var palette
+
+    init(_ label: String, @ViewBuilder content: () -> Content) {
+        self.label = label
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(label).textLine(12.5, 17, weight: .semibold).foregroundStyle(Color(palette.title))
+            content
+        }
+    }
+}
+
+/// A dialog's text field, with a blue ring while it has the keys and a red one while its text can't be used. The first
+/// takes the keys as the dialog opens.
 struct DialogTextField: View {
     @Binding var text: String
     let placeholder: String
@@ -137,45 +224,91 @@ struct DialogTextField: View {
     var kind = DialogInputKind.text
     /// Off for a form's second field.
     var opensFocused = true
+    var isError = false
     var onSubmit: (() -> Void)?
     @Environment(\.dialogPalette) private var palette
     @State private var focused: Bool?
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: DialogMetrics.control, style: .continuous)
-        let ringed = focused ?? opensFocused
-        DialogInputField(text: $text, placeholder: placeholder, width: width, ink: NSColor(palette.fieldText), placeholderInk: NSColor(palette.placeholder), kind: kind,
+        let shape = RoundedRectangle(cornerRadius: DialogMetrics.fieldCorner, style: .continuous)
+        let ringed = isError || focused ?? opensFocused
+        let ring = isError ? palette.errorRing : palette.focusRing
+        DialogInputField(text: $text, placeholder: placeholder, width: width, ink: NSColor(palette.title), placeholderInk: NSColor(palette.placeholder), kind: kind,
                          opensFocused: opensFocused, onFocus: { focused = $0 }, onSubmit: onSubmit)
             .frame(width: width, height: DialogMetrics.fieldHeight)
             .background(shape.fill(Color(palette.fieldFill)))
-            .overlay(shape.strokeBorder(Color(ringed ? palette.focusRing : palette.fieldEdge), lineWidth: ringed ? 2 : 1).allowsHitTesting(false))
+            .overlay(shape.strokeBorder(Color(ringed ? ring : palette.fieldEdge), lineWidth: ringed ? 2 : 1).allowsHitTesting(false))
+            .overlay {
+                if ringed {
+                    RoundedRectangle(cornerRadius: DialogMetrics.fieldCorner + 4, style: .continuous).strokeBorder(Color(ring).opacity(0.24), lineWidth: 4)
+                        .padding(-4).allowsHitTesting(false)
+                }
+            }
     }
 }
 
-/// A row with a switch at its end ("Share data with current profile"); a click anywhere on it turns it.
-struct DialogSwitchRow: View {
-    let title: String
-    @Binding var isOn: Bool
+/// Rows in one box with hairlines between them.
+struct DialogBox: View {
+    let rows: [AnyView]
     @Environment(\.dialogPalette) private var palette
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: DialogMetrics.control + 1, style: .continuous)
-        HStack {
-            Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Color(palette.title))
-            Spacer(minLength: 8)
-            Toggle("", isOn: $isOn).toggleStyle(.switch).controlSize(.mini).labelsHidden().tint(Color(palette.focusRing))
+        let shape = RoundedRectangle(cornerRadius: DialogMetrics.boxCorner, style: .continuous)
+        VStack(spacing: 0) {
+            ForEach(rows.indices, id: \.self) { i in
+                if i > 0 { Rectangle().fill(palette.line).frame(height: 1).padding(.leading, 12) }
+                rows[i].padding(.horizontal, 12).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 47)
+        .foregroundStyle(Color(palette.title))
         .background(shape.fill(Color(palette.fieldFill)))
-        .overlay(shape.strokeBorder(Color(palette.fieldEdge), lineWidth: 1).allowsHitTesting(false))
-        .contentShape(shape)
-        .onTapGesture { isOn.toggle() }
-        .accessibilityElement(children: .combine)
+        .overlay(shape.strokeBorder(palette.line, lineWidth: 1).allowsHitTesting(false))
+        .clipShape(shape)
     }
 }
 
-/// Dia's eight colours in a row, the chosen one ringed.
+/// Pesto's switch: blue while it is on.
+struct PestoSwitchStyle: ToggleStyle {
+    var size = CGSize(width: 34, height: 20)
+    /// Off where the row says it already: a style draws its label under `labelsHidden()` too.
+    var showsLabel = true
+    @Environment(\.dialogPalette) private var palette
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var still
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 10) {
+            if showsLabel { configuration.label }
+            Capsule().fill(Color(configuration.isOn ? PestoHue.blue.rest : palette.switchOff))
+                .frame(width: size.width, height: size.height)
+                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                    Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+                }
+                .opacity(enabled ? 1 : 0.45)
+        }
+        .animation(still ? nil : .easeOut(duration: 0.14), value: configuration.isOn)
+        .contentShape(Rectangle())
+        .onTapGesture { configuration.isOn.toggle() }
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
+    }
+}
+
+/// A row with a switch at its end ("Don’t show this again"); a click anywhere on it turns it.
+struct DialogSwitchRow: View {
+    let title: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        DialogBox(rows: [AnyView(
+            Toggle(isOn: $isOn) {
+                Text(title).textLine(13, 18, weight: .medium).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(PestoSwitchStyle())
+        )])
+    }
+}
+
+/// The eight colours in a row, the chosen one ringed and ticked.
 struct DialogColorRow: View {
     @Binding var color: SpaceColor
 
@@ -184,9 +317,13 @@ struct DialogColorRow: View {
             ForEach(SpaceColor.allCases, id: \.self) { c in
                 if c != SpaceColor.allCases.first { Spacer(minLength: 0) }
                 Button { color = c } label: {
-                    Circle().fill(SpaceColorSwatch.fill(c)).frame(width: 29, height: 29)
-                        .overlay { if c == color { Circle().strokeBorder(Color(hex: c.swatchRing), lineWidth: 2).padding(-4) } }
-                        .overlay { if c == color { Image(systemName: "pencil").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white) } }
+                    Circle().fill(Color(hex: c.hex)).frame(width: 28, height: 28)
+                        .overlay {
+                            if c == color {
+                                Circle().strokeBorder(Color(hex: c.hex), lineWidth: 2).padding(-4.5)
+                                PestoSymbol(name: "checkmark", size: 12, weight: .bold).foregroundStyle(.white)
+                            }
+                        }
                         .contentShape(Circle().inset(by: -5))
                 }
                 .buttonStyle(.plain)
@@ -195,19 +332,14 @@ struct DialogColorRow: View {
                 .accessibilityAddTraits(c == color ? [.isSelected] : [])
             }
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 4.5)
+        .padding(.vertical, 4.5)
         .animation(.easeOut(duration: 0.12), value: color)
     }
 }
 
-/// How a space's colour shows as a swatch: flat, graphite lit from its top left, as Dia's.
+/// How a space's colour shows in a menu.
 enum SpaceColorSwatch {
-    static func fill(_ c: SpaceColor) -> LinearGradient {
-        let hexes = c == .graphite ? ["#676D73", "#303237"] : [c.hex, c.hex]
-        return LinearGradient(colors: hexes.map { Color(hex: $0) }, startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-
-    /// The swatch for a menu.
     static func image(_ c: SpaceColor) -> NSImage {
         NSImage(size: NSSize(width: 14, height: 14), flipped: false) { rect in
             NSColor(Color(hex: c.hex)).setFill()
@@ -217,147 +349,112 @@ enum SpaceColorSwatch {
     }
 }
 
-extension SpaceColor {
-    var swatchRing: String { self == .graphite ? "#8A8C90" : hex }
+/// Pesto's button for any SwiftUI button: flat, one of the palette's kinds, in one of three sizes.
+struct PestoButtonStyle: ButtonStyle {
+    var kind = ButtonKind.grey
+    var size = ButtonSize.large
+    /// As wide as the room it gets, its title in the middle.
+    var fills = false
+    @Environment(\.dialogPalette) private var palette
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let colors = enabled ? palette.button(kind) : palette.offButton
+        let shape = RoundedRectangle(cornerRadius: size.corner, style: .continuous)
+        configuration.label
+            .font(.system(size: size.font, weight: .semibold))
+            .lineLimit(1)
+            .foregroundStyle(Color(colors.label))
+            .padding(.horizontal, size.padding)
+            .frame(maxWidth: fills ? .infinity : nil)
+            .frame(height: size.height)
+            .background(shape.fill(Color(colors.fill(hovered: hovered, pressed: configuration.isPressed))))
+            .overlay {
+                if focused {
+                    RoundedRectangle(cornerRadius: size.corner + 4, style: .continuous).strokeBorder(Color(palette.link), lineWidth: 2).padding(-4)
+                }
+            }
+            .contentShape(shape)
+            .onHover { hovered = $0 }
+            .animation(.easeOut(duration: 0.1), value: hovered)
+    }
 }
 
-/// The button as it is drawn: `.plain` fades a disabled one, which took Create Space's grey title into its fill.
-private struct DialogButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.85 : 1).contentShape(Rectangle())
+/// A key as it shows on a button: Return as its arrow, any other as its letters.
+struct KeyCap: View {
+    let key: String
+    let ink: Color
+    let fill: Color
+    var height: CGFloat = 18
+
+    var body: some View {
+        Group {
+            if key == "↩" {
+                PestoSymbol(name: "return", size: 9, weight: .bold)
+            } else {
+                Text(key).font(.system(size: 10.5, weight: .semibold))
+            }
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, 4)
+        .frame(minWidth: height)
+        .frame(height: height)
+        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(fill))
+        .accessibilityHidden(true)
     }
 }
 
 struct DialogButton: View {
-    enum Style { case secondary, accent, destructive }
-    /// Colours of its own in place of the dialog palette's, for a button off a dialog: fill, 1 pt edge, title, key and its badge, and what a hover lays over it.
-    struct Colors: Equatable {
-        var fill: Color
-        var edge: Color
-        var label: Color
-        var key: Color
-        var badge: Color
-        var hover: Color
-    }
     let title: String
-    let key: String
-    let enabled: Bool
-    let style: Style
-    var badge: CGSize?
-    var colors: Colors?
-    /// An SF Symbol before the title, in the title's ink (the home bar's "Open a tab or file" arrow).
+    var key = ""
+    var enabled = true
+    var kind = ButtonKind.grey
+    var size = ButtonSize.large
+    /// An SF Symbol before the title. Never with a key: one thing beside a title is enough.
     var symbol: String?
-    var height: CGFloat = 34
+    var fills = false
+    /// Never narrower than its title: a row of buttons that can't hold them all stacks instead.
+    var keepsTitle = false
     let action: () -> Void
-    @State private var hovered = false
     @Environment(\.dialogPalette) private var palette
 
-    init(title: String, key: String, enabled: Bool, style: Style, badge: CGSize? = nil, colors: Colors? = nil, symbol: String? = nil,
-         height: CGFloat = 34, action: @escaping () -> Void) {
-        self.title = title
-        self.key = key
-        self.enabled = enabled
-        self.style = style
-        self.badge = badge
-        self.colors = colors
-        self.symbol = symbol
-        self.height = height
-        self.action = action
-    }
-
-    private var labelColor: Color {
-        if let colors { return colors.label }
-        switch style {
-        case .secondary: return Color(enabled ? palette.label : palette.labelDisabled)
-        case .accent: return Color(enabled ? palette.accentLabel : palette.accentLabelDisabled)
-        case .destructive: return .white
-        }
-    }
-    private var keyColor: Color { colors?.key ?? (style == .secondary ? Color(palette.keyLabel) : labelColor.opacity(0.6)) }
-    private var fillColor: Color {
-        if let colors { return colors.fill }
-        let hot = hovered && enabled
-        switch style {
-        case .secondary: return Color(hot ? palette.secondaryHover : palette.secondaryFill)
-        case .accent: return Color(!enabled ? palette.accentDisabled : hot ? palette.accentHover : palette.accentFill)
-        case .destructive: return Color(hot ? palette.destructiveHover : palette.destructiveFill)
-        }
-    }
-
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: DialogMetrics.control, style: .continuous)
+        let colors = enabled ? palette.button(kind) : palette.offButton
         Button(action: action) {
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    if let symbol { Image(systemName: symbol).font(.system(size: 10, weight: .medium)) }
-                    if !title.isEmpty { Text(title).font(.system(size: 13, weight: .medium)) }
-                }
-                .foregroundStyle(labelColor)
-                keyView
+            HStack(spacing: size.gap) {
+                if let symbol, key.isEmpty { PestoSymbol(name: symbol, size: size.icon * 0.8, weight: .semibold) }
+                Text(title).tracking(-0.065)
+                if !key.isEmpty { KeyCap(key: key, ink: Color(colors.keyLabel), fill: Color(colors.keyCap), height: size.cap) }
             }
-            .padding(.horizontal, 14)
-            .frame(height: height)
-            .background(shape.fill(fillColor))
-            .overlay(shape.strokeBorder(colors?.edge ?? .clear, lineWidth: 1))
-            .overlay(shape.fill(hovered && enabled ? colors?.hover ?? .clear : .clear).allowsHitTesting(false))
+            .fixedSize(horizontal: keepsTitle, vertical: false)
         }
-        .opacity(!enabled && style == .destructive ? 0.5 : 1)
-        .buttonStyle(DialogButtonStyle())
+        .buttonStyle(PestoButtonStyle(kind: kind, size: size, fills: fills))
         .disabled(!enabled)
-        .onHover { hovered = $0 }
-        .animation(.easeOut(duration: 0.1), value: hovered)
         .accessibilityLabel(title)
-        .fixedSize()
+        .fixedSize(horizontal: !fills, vertical: true)
         .clickTarget(title)
-    }
-
-    /// Return shows as a bare glyph, a named key (ESC) in a thin box.
-    @ViewBuilder private var keyView: some View {
-        if key == "↩" {
-            Image(systemName: "return").font(.system(size: 11, weight: .medium)).foregroundStyle(keyColor)
-        } else if !key.isEmpty {
-            let shape = RoundedRectangle(cornerRadius: 3.5, style: .continuous)
-            Text(key).font(.system(size: 9, weight: .bold)).foregroundStyle(keyColor)
-                .frame(width: badge?.width ?? 26, height: badge?.height ?? 16)
-                .background(shape.fill(colors?.badge ?? .clear))
-                .overlay(shape.strokeBorder(colors == nil ? Color(palette.keyEdge) : .clear, lineWidth: 1))
-        }
     }
 }
 
-/// Dia's "It can:" box on its install sheet (2x capture, 30 Nov 2026; a screenshot, so to about half a point), drawn on
-/// Arc's card for Pesto's install sheet (bug-998): the heading's caps 12.5 pt and its ink 11 pt into the box, a bulleted line
-/// per permission in 13 pt on a 20 pt pitch with the bullets 18.5 pt and their text 27 pt in, the last line's descenders
-/// 7.5 pt above the box's bottom, 8 pt corners, and a fill a little lighter than the card (`DialogPalette.listFill`). The
-/// lines Chromium puts under a permission (its sites) follow it in 12 pt.
-struct DialogListBox: View {
-    let heading: String
+/// What an extension can do, on its install sheet (bug-998): a row for each permission, the lines Chromium puts under one
+/// (its sites) under it.
+struct DialogPermissionList: View {
     let lines: [ExtensionInstallAsk.Permission]
     @Environment(\.dialogPalette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(heading)
-            ForEach(lines.indices, id: \.self) { index in
-                HStack(alignment: .firstTextBaseline, spacing: 3.5) {
-                    Text("•")
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(lines[index].line).fixedSize(horizontal: false, vertical: true)
-                        ForEach(lines[index].details.indices, id: \.self) { detail in
-                            Text(lines[index].details[detail]).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+        DialogBox(rows: lines.map { line in
+            AnyView(HStack(alignment: .top, spacing: 10) {
+                PestoSymbol(name: ExtensionPermissionSymbol.name(for: line.line), size: 13).foregroundStyle(Color(palette.body)).frame(width: 18, height: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(line.line).textLine(13, 18)
+                    ForEach(line.details.indices, id: \.self) { Text(line.details[$0]).textLine(12, 16).foregroundStyle(Color(palette.faint)) }
                 }
-                .padding(.leading, 7)
-            }
-        }
-        .font(.system(size: 13))
-        .foregroundStyle(Color(palette.body))
-        .padding(.horizontal, 10)
-        .padding(.top, 9)
-        .padding(.bottom, 7)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(palette.listFill)))
+                .fixedSize(horizontal: false, vertical: true)
+            })
+        })
     }
 }
 
@@ -379,13 +476,18 @@ struct DialogScrollContent<Content: View>: NSViewRepresentable {
         scroll.scrollerStyle = .overlay
         scroll.borderType = .noBorder
         scroll.horizontalScrollElasticity = .none
-        scroll.documentView = NSHostingView(rootView: AnyView(content().frame(width: width, alignment: .leading)))
+        scroll.documentView = NSHostingView(rootView: rooted(context))
         return scroll
+    }
+
+    /// A hosting view of its own starts from SwiftUI's defaults: the light card's words were drawn in the dark one's white.
+    private func rooted(_ context: Context) -> AnyView {
+        AnyView(content().frame(width: width, alignment: .leading).environment(\.dialogPalette, context.environment.dialogPalette))
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let host = scroll.documentView as? NSHostingView<AnyView> else { return }
-        host.rootView = AnyView(content().frame(width: width, alignment: .leading))
+        host.rootView = rooted(context)
         resize(scroll)
     }
 
@@ -417,12 +519,13 @@ final class DialogPanel: NSPanel, SidebarAskedSheet {
     override var canBecomeKey: Bool { true }
 
     convenience init<Content: View>(over parent: NSWindow?, content: Content) {
-        self.init(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        // Borderless: a titled sheet's own frame is light and rounds at 10 pt on macOS 14 and 15, so it showed white in the
+        // card's rounder corners (bug-753). The shadow follows what the card draws.
+        self.init(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         isOpaque = false
         backgroundColor = .clear
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
+        hasShadow = true
         hidesOnDeactivate = false
         let host = NSHostingView(rootView: content)
         contentView = host
@@ -443,9 +546,11 @@ final class DialogPanel: NSPanel, SidebarAskedSheet {
     /// The window a sheet asked for over `window` hangs on: a child panel's browser window (the floating sidebar's, bug-1519).
     static func host(for window: NSWindow) -> NSWindow {
         // A panel whose content is drawn in another window (the floating sidebar in the browser window) hangs its sheets there.
-        if let drawnIn = (window as? DialogHostingPanel)?.dialogHost { return drawnIn }
-        guard DialogHost.hangsOnParent(isPanel: window is NSPanel, hasParent: window.parent != nil), let parent = window.parent else { return window }
-        return parent
+        var window = (window as? DialogHostingPanel)?.dialogHost ?? window
+        if !((window as? DialogHostingPanel)?.coversParent ?? false),
+           DialogHost.hangsOnParent(isPanel: window is NSPanel, hasParent: window.parent != nil), let parent = window.parent { window = parent }
+        // Settings over the browser window holds its sheets while it is up.
+        return window.childWindows?.first { ($0 as? DialogHostingPanel)?.coversParent == true } ?? window
     }
 
     func show() {
@@ -500,7 +605,10 @@ final class DialogPanel: NSPanel, SidebarAskedSheet {
 /// A panel whose content may be drawn in another window, which then holds its sheets (DialogPanel.host(for:)).
 protocol DialogHostingPanel: NSWindow {
     var dialogHost: NSWindow? { get }
+    /// It lies over all of its browser window (Settings), so what is asked there is asked on it.
+    var coversParent: Bool { get }
 }
 
-extension Color {
+extension DialogHostingPanel {
+    var coversParent: Bool { false }
 }

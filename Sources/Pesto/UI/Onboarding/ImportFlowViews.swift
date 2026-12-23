@@ -569,32 +569,19 @@ private struct OpensSkipped: ViewModifier {
     }
 }
 
-/// Full-width primary button with Dia's return-key glyph.
+/// The step's main button: Return presses it.
 struct PrimaryButton: View {
     let title: String
     let c: ImportColors
     let enabled: Bool
     var width: CGFloat = ImportMetrics.columnWidth + 2
     let action: () -> Void
-    @State private var hover = false
 
     var body: some View {
-        Button { if enabled { action() } } label: {
-            HStack(spacing: 8) {
-                Text(title).font(.system(size: 13, weight: .semibold))
-                Image(systemName: "return").font(.system(size: 12, weight: .medium)).opacity(0.75)
-            }
-            .foregroundStyle(enabled ? c.primaryText : c.primaryTextDisabled)
-            .frame(maxWidth: .infinity)
-            .frame(height: ImportMetrics.buttonHeight)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(hover && enabled ? c.primaryFillHover : c.primaryFill))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .keyboardShortcut(.defaultAction)
-        .onHover { hover = $0 }
-        .accessibilityLabel(title)
-        .frame(width: width)
+        DialogButton(title: title, key: "↩", enabled: enabled, kind: .hue(.blue), fills: true, action: action)
+            .keyboardShortcut(.defaultAction)
+            .frame(width: width)
+            .environment(\.dialogPalette, c.dark ? .dark : .light)
     }
 }
 
@@ -602,19 +589,9 @@ struct SecondaryButton: View {
     let title: String
     let c: ImportColors
     let action: () -> Void
-    @State private var hover = false
 
     var body: some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(c.body)
-                .frame(maxWidth: .infinity)
-                .frame(height: ImportMetrics.buttonHeight)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(hover ? c.secondaryFillHover : c.secondaryFill))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
-        .accessibilityLabel(title)
+        DialogButton(title: title, fills: true, action: action).environment(\.dialogPalette, c.dark ? .dark : .light)
     }
 }
 

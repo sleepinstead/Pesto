@@ -1446,22 +1446,15 @@ final class SpaceListView: NSView, NSDraggingSource {
     func showSplitIconPicker(_ id: UUID) {
         guard let row = views[.item(id)] as? SplitRowView, let split = store.item(id)?.split,
               let content = row.window?.contentView else { return }
-        let popover = NSPopover()
-        popover.behavior = .transient
+        weak var popover: NSPopover?
         let store = self.store
-        let set: (SpaceIcon) -> Void = { [weak popover] icon in
+        let set: (SpaceIcon) -> Void = { icon in
             store.setSplitIcon(id, icon)
             popover?.performClose(nil)
         }
         let picker = SpaceIconPicker(current: split.emoji ?? "", currentSymbol: split.symbol, showsImage: false,
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) }, onRemove: { set(.none) })
-        let host = NSHostingController(rootView: picker)
-        host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: 272, height: 272)
-        popover.contentViewController = host
-        popover.contentSize = host.preferredContentSize
-        let rect = row.iconRect
-        popover.show(relativeTo: row.convert(rect, to: content), of: content, preferredEdge: content.isFlipped ? .maxY : .minY)
+        popover = IconPickerPopover.show(picker, relativeTo: row.convert(row.iconRect, to: content), of: content)
     }
 
     /// Change Icon… on a tab's row (bug-640): the picker under the row's icon.

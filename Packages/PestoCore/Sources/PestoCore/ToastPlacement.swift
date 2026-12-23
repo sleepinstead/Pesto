@@ -1,57 +1,72 @@
 import CoreGraphics
 
-/// Where Arc's toast (ShinyToast in the app) sits: 8 pt below the top of the page and 9 pt in from its right
-/// edge (Arc 1.171, 2 Nov 2026). Beside the Library the page keeps its width and runs past the window's right
-/// edge (LibraryWidth.page, bug-340); there the toast keeps 9 pt in from the window's edge, where the page shows,
-/// as Arc 1.176's toast ends inside the window after a Restore in Library ▸ Archived Tabs. Placed from the
-/// page's own edge, it hung about 70 pt past the window. Frames are AppKit's (y up), in window coordinates.
-///
-/// A toast measures its whole text, so a long one (a long space name in "Tab restored to <space>.", a long host in
-/// "Still waiting for <host> to respond") could be wider than the window and start past its left edge (bug-1129). It is
-/// cut to start no nearer than 9 pt to the window's left edge, and its text ends in "…". A toast that fits keeps its
-/// size and place.
+/// Where a toast rests: 20 pt in from the right and the bottom of the window. A sidebar at the window's right keeps its
+/// place, and the toast sits beside it, over the page. Frames are AppKit's (y up), in window coordinates.
 public enum ToastPlacement {
-    public static let topInset: CGFloat = 8
-    public static let trailingInset: CGFloat = 9
+    public static let inset: CGFloat = 20
+    /// How far below its place a toast starts, and where it goes: past the window's bottom edge.
+    public static let travel: CGFloat = 80
+    /// More than this between the page and the window's right edge is a sidebar, not the page's margin.
+    static let sidebar: CGFloat = 60
 
-    /// The toast's frame, `size` big, at the top right of what `window` (the window's bounds) shows of `page`, and no
-    /// wider than reaches 9 pt in from the window's left edge.
+    /// The widest a toast gets in `window`: it starts no nearer than `inset` to the left edge, and a long text ends in "…".
+    public static func limit(page: CGRect, window: CGRect) -> CGFloat {
+        min(ToastLayout.maxWidth, right(page, window) - window.minX - 2 * inset)
+    }
+
     public static func frame(size: CGSize, page: CGRect, window: CGRect) -> CGRect {
-        let right = min(page.maxX, window.maxX) - trailingInset
-        let width = min(size.width, right - window.minX - trailingInset)
-        return CGRect(x: right - width, y: min(page.maxY, window.maxY) - topInset - size.height, width: width, height: size.height)
+        CGRect(x: right(page, window) - inset - size.width, y: window.minY + inset, width: size.width, height: size.height)
     }
 
-    /// Where a toast hangs from an icon instead (the Safari engine notice under the compass in the address field,
-    /// SafariEngineNotice): centred under `anchor`, the icon's box, with a caret on its top edge that points up at it.
-    /// Its top is 8 pt into the page, as the top right toast's, or 8 pt under the icon where the icon sits lower than
-    /// the page's top (the sidebar's address field). A window too narrow to centre it moves it along to stay 9 pt
-    /// inside, and cuts it as `frame` does; the caret keeps to the icon, clear of the pill's corners by `corner`.
-    /// `caretX` is the caret's middle from the pill's left edge.
-    ///
-    /// The pill starts on a whole point, because AppKit moves a window that starts between two whole points down to the
-    /// lower one, also on a 2x screen: a pill of an odd width, centred at 481.5, would show at 481 with its caret half a
-    /// point off the icon. Started at 481, it is centred to half a point, and its caret is on the icon's middle.
-    public static func hanging(size: CGSize, under anchor: CGRect, page: CGRect, window: CGRect,
-                               corner: CGFloat, caretHalfWidth: CGFloat) -> (frame: CGRect, caretX: CGFloat) {
-        let width = min(size.width, window.width - 2 * trailingInset)
-        let centred = (anchor.midX - width / 2).rounded(.down)
-        let x = min(max(centred, window.minX + trailingInset), window.maxX - trailingInset - width)
-        let top = min(page.maxY, window.maxY, anchor.minY) - topInset
-        let edge = corner + caretHalfWidth
-        let caretX = min(max(anchor.midX - x, edge), width - edge)
-        return (CGRect(x: x, y: top - size.height, width: width, height: size.height), caretX)
+    private static func right(_ page: CGRect, _ window: CGRect) -> CGFloat {
+        window.maxX - page.maxX > sidebar ? page.maxX : window.maxX
     }
+}
 
-    /// The widths the toast's texts keep when the window cuts `cut` points off it: the cut comes off the last text
-    /// first (the words after a key cap, "[⌘S] to easily show and hide your Sidebar!"), then off the one before it.
-    /// A text that loses any width ends in "…".
-    public static func texts(_ widths: [CGFloat], cut: CGFloat) -> [CGFloat] {
-        var left = cut
-        return widths.reversed().map { width in
-            let off = min(width, left)
-            left -= off
-            return width - off
-        }.reversed()
+/// A toast's parts, left to right on one 44 pt row: its tile, words, a key's cap and the words after it, a chevron when
+/// the whole toast opens something, and its buttons.
+public struct ToastLayout: Equatable, Sendable {
+    public static let height: CGFloat = 44
+    public static let corner: CGFloat = 14
+    public static let maxWidth: CGFloat = 520
+    public static let tile: CGFloat = 28
+    public static let chevron: CGFloat = 16
+    static let pad: CGFloat = 8
+    static let gap: CGFloat = 10
+    static let buttonGap: CGFloat = 4
+
+    public private(set) var width: CGFloat
+    public private(set) var text = CGRect.zero
+    public private(set) var cap = CGRect.zero
+    public private(set) var after = CGRect.zero
+    public private(set) var chevron = CGRect.zero
+    public private(set) var buttons: [CGRect] = []
+
+    public static let tileFrame = CGRect(x: pad, y: (height - tile) / 2, width: tile, height: tile)
+
+    /// From the parts' own widths (0 for one it doesn't have). Wider than `limit`, the words after the cap give up their
+    /// width first, then the words before it.
+    public init(text textWidth: CGFloat, cap capWidth: CGFloat = 0, after afterWidth: CGFloat = 0, opens: Bool = false,
+                buttons buttonWidths: [CGFloat] = [], limit: CGFloat = maxWidth) {
+        func lay(_ words: [CGFloat]) -> CGFloat {
+            var x = Self.tileFrame.maxX
+            func place(_ width: CGFloat, _ height: CGFloat, gap: CGFloat = Self.gap) -> CGRect {
+                guard width > 0 else { return .zero }
+                defer { x += gap + width }
+                return CGRect(x: x + gap, y: (Self.height - height) / 2, width: width, height: height)
+            }
+            text = place(words[0], 18)
+            cap = place(capWidth, 24)
+            after = place(words[1], 18)
+            chevron = opens ? place(Self.chevron, Self.chevron, gap: 6) : .zero
+            buttons = buttonWidths.enumerated().map { place($1, ButtonSize.medium.height, gap: $0 == 0 ? Self.gap + 4 : Self.buttonGap) }
+            return x + (buttonWidths.isEmpty ? opens ? 10 : 16 : Self.pad)
+        }
+        width = 0
+        let whole = lay([textWidth, afterWidth])
+        width = whole
+        guard whole > limit else { return }
+        let offAfter = min(afterWidth, whole - limit)
+        width = lay([textWidth - min(textWidth, whole - limit - offAfter), afterWidth - offAfter])
     }
 }

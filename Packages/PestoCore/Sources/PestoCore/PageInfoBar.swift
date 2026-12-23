@@ -31,9 +31,17 @@ public struct PageInfoBar: Equatable, Sendable {
                   closeable: (entry["closeable"] as? NSNumber)?.boolValue ?? entry["closeable"] as? Bool ?? true)
     }
 
-    /// Chrome's infobar height, each bar stacked above the page.
-    public static let height: Double = 40
+    /// A bar's card, and the room round each: they stand one above the other over the page.
+    public static let height: Double = 44
+    public static let gap: Double = 6
 
     /// What the bars take from the top of the page.
-    public static func inset(for bars: [PageInfoBar]) -> Double { Double(bars.count) * height }
+    public static func inset(for bars: [PageInfoBar]) -> Double { bars.isEmpty ? 0 : Double(bars.count) * (height + gap) + gap }
+
+    /// The look of the button titled `title`: red for one that stops something (Stop Sharing), blue for the bar's OK, grey
+    /// for the rest.
+    public func kind(of title: String) -> ButtonKind {
+        if title.lowercased().hasPrefix("stop") { return .hue(.red) }
+        return title == ok ? .hue(.blue) : .grey
+    }
 }

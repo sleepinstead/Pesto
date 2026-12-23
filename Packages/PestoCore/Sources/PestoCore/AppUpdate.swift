@@ -47,9 +47,7 @@ public struct AppVersion: Comparable, Sendable, CustomStringConvertible {
 /// A Pesto release on GitHub that this Mac can install.
 public struct AppRelease: Equatable, Sendable {
     public let version: AppVersion
-    /// What changed, a line each, without Markdown.
-    public let notes: [String]
-    /// The release's page.
+    /// The release's page, with its notes.
     public let page: URL
     /// The zip `scripts/package.sh` makes.
     public let download: URL
@@ -82,7 +80,7 @@ public enum AppUpdate {
                   let download = URL(string: zip.browser_download_url), download.host == host,
                   download.scheme == "https" || host != "github.com",
                   let sha256 = checksum(zip.digest) else { return nil }
-            return AppRelease(version: version, notes: notes(entry.body ?? ""), page: page, download: download, sha256: sha256)
+            return AppRelease(version: version, page: page, download: download, sha256: sha256)
         }.max { $0.version < $1.version }
     }
 
@@ -105,32 +103,11 @@ public enum AppUpdate {
         return hex.count == 64 && hex.allSatisfy(\.isHexDigit) ? String(hex) : nil
     }
 
-    /// The list items of a release's text, or its paragraphs when it has none.
-    static func notes(_ markdown: String) -> [String] {
-        let lines = markdown.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty && !$0.hasPrefix("#") && !$0.hasPrefix("<!--") && !$0.hasPrefix("---") }
-        let bullets = lines.filter { $0.hasPrefix("- ") || $0.hasPrefix("* ") }.map { String($0.dropFirst(2)) }
-        return (bullets.isEmpty ? lines : bullets).map(plain).filter { !$0.isEmpty }
-    }
-
-    /// The lines the dialog has room for, and how many it leaves out.
-    public static func shownNotes(_ notes: [String], limit: Int = 6) -> [String] {
-        guard notes.count > limit else { return notes }
-        return notes.prefix(limit - 1) + ["And \(notes.count - limit + 1) more changes"]
-    }
-
-    private static func plain(_ line: String) -> String {
-        line.replacingOccurrences(of: #"!?\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
-            .replacingOccurrences(of: #"\*\*|__|`"#, with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespaces)
-    }
-
     private struct Entry: Decodable {
         let tag_name: String
         let html_url: String
         let draft: Bool
         let prerelease: Bool
-        let body: String?
         let assets: [Asset]
     }
 

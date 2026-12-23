@@ -111,6 +111,8 @@ extension MainWindowController {
         wanted += ChromiumDialogs.dialogs(over: window)
         wanted += PermissionPopover.panels(over: window)
         wanted += bar
+        // Settings covers all of the window: a page or tab that comes in goes under it.
+        wanted += (window.childWindows ?? []).filter { ($0 as? SettingsWindow)?.isUp == true }
         // The launch shimmer (bug-2207) goes over the whole window, pages that come in under it too.
         wanted += LaunchShimmerPanel.panels(over: window) as [NSWindow]
         // Already the last children, in order, and showing: re-adding each one rebuilt the
@@ -930,14 +932,14 @@ extension MainWindowController {
             }
             // Under the page's keyboard lock (Arc): a press is the page's and offers the next; that one leaves.
             if event.isARepeat { return false }
-            switch keyboardLockEscape.press(at: event.timestamp, offerTime: ShinyToast.visibleFor) {
+            switch keyboardLockEscape.press(at: event.timestamp, offerTime: PestoToast.visibleFor) {
             case .exitFullscreen:
                 PestoLog.note("page notice: Esc again leaves full screen")
                 browser.exitFullscreen()
                 return true
             case .offerAgain:
                 PestoLog.note("page notice: \(KeyboardLockEscape.againKeys) \(KeyboardLockEscape.againText)")
-                showToast("", keyCap: (KeyboardLockEscape.againKeys, KeyboardLockEscape.againText))
+                showToast(.again(KeyboardLockEscape.againKeys, KeyboardLockEscape.againText, .fullScreen))
                 return false
             }
         }
@@ -1057,11 +1059,11 @@ extension MainWindowController {
             PestoLog.note("split full: link in a tab behind")
             browsers.openLinkTab(url, from: tabID, inBackground: true, pagesNewTab: true)
             // After the tab's own toast, so the split's is the one that shows.
-            showToast("Cannot Add New Pane")
+            showToast(.cannotAddPane)
             return
         }
         guard store.openLinkInSplit(url, from: tabID, window: windowID) != nil else {
-            showToast("Cannot Add New Pane")
+            showToast(.cannotAddPane)
             return
         }
         refresh()

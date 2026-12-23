@@ -127,7 +127,7 @@ public enum SettingsIcons {
             (.green, ["Memory and Power": "bolt.fill"]),
             (.indigo, ["Data and Sync": "arrow.triangle.2.circlepath"]),
             (.red, ["Performance": "gauge.with.needle.fill"]),
-            (.blue, ["Extensions and DevTools": "hammer.fill", "Chromium’s own settings": "gearshape.fill"]),
+            (.blue, ["Extensions and DevTools": "hammer.fill"]),
             (.gray, ["Version": "info", "Diagnostics": "stethoscope"]),
         ],
         .memory: [

@@ -1,7 +1,12 @@
 import Foundation
 
 public struct DialogAction: Equatable, Sendable {
-    public enum Role: Sendable { case primary, secondary, destructive, cancel }
+    public enum Role: Sendable {
+        case primary
+        /// The main button when it adds or updates something.
+        case adding
+        case secondary, destructive, cancel
+    }
 
     public let title: String
     public let role: Role
@@ -23,7 +28,7 @@ public struct DialogActions: Equatable, Sendable {
     }
 
     public var defaultIndex: Int? {
-        buttons.firstIndex { $0.role == .primary || $0.role == .destructive }
+        buttons.firstIndex { [.primary, .adding, .destructive].contains($0.role) }
     }
 
     public var cancelIndex: Int? {
@@ -35,14 +40,32 @@ public struct DialogActions: Equatable, Sendable {
         return others + (defaultIndex.map { [$0] } ?? [])
     }
 
-    /// Dia's buttons: Cancel at the card's left edge, the others at its right, the default button last.
-    public var leadingOrder: [Int] { displayOrder.filter { buttons[$0].role == .cancel && buttons.count > 1 } }
+    /// The buttons as rows, each as wide as the card and its buttons as wide as each other: one row, the main button last,
+    /// or with three the main button over the others.
+    public var rows: [[Int]] {
+        guard buttons.count > 2, let main = defaultIndex else { return [displayOrder] }
+        return [[main], displayOrder.filter { $0 != main }]
+    }
 
-    public var trailingOrder: [Int] { displayOrder.filter { !leadingOrder.contains($0) } }
+    /// Titles too long to stand side by side: the main button on top and Cancel last.
+    public var stackedOrder: [Int] {
+        (defaultIndex.map { [$0] } ?? []) + buttons.indices.filter { $0 != defaultIndex && buttons[$0].role != .cancel }
+            + buttons.indices.filter { $0 != defaultIndex && buttons[$0].role == .cancel }
+    }
+
+    /// How the button at `index` looks.
+    public func kind(at index: Int) -> ButtonKind {
+        switch buttons[index].role {
+        case .primary: return .hue(.blue)
+        case .adding: return .hue(.green)
+        case .destructive: return index == defaultIndex ? .hue(.red) : .greyRed
+        case .secondary, .cancel: return .grey
+        }
+    }
 
     public func key(at index: Int) -> String {
         if index == defaultIndex { return "↩" }
-        return index == cancelIndex ? "ESC" : ""
+        return index == cancelIndex ? "esc" : ""
     }
 
     public enum KeyOutcome: Equatable, Sendable {

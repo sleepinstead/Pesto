@@ -15,11 +15,12 @@ enum PageDialogs {
         installAlerts()
     }
 
-    fileprivate static func dialog(for alert: NSAlert, pageWidth: CGFloat) -> AppDialog {
+    fileprivate static func dialog(for alert: NSAlert, pageWidth: CGFloat, leaving: Bool = false) -> AppDialog {
         let actions = PageDialog.actions(accept: alert.buttons.first?.title ?? "OK", cancel: alert.buttons.dropFirst().first?.title)
+        let icon: AppDialog.Icon = leaving ? .tile("rectangle.portrait.and.arrow.right", .blue) : .tile("globe", actions.buttons.count == 1 ? nil : .blue)
         return AppDialog(title: alert.messageText, message: alert.informativeText, actions: actions.buttons,
                          input: (alert.accessoryView as? NSTextField)?.stringValue,
-                         suppressionTitle: alert.showsSuppressionButton ? alert.suppressionButton?.title : nil,
+                         suppressionTitle: alert.showsSuppressionButton ? alert.suppressionButton?.title : nil, icon: icon,
                          width: PageDialog.width(usual: DialogMetrics.width, pageWidth: pageWidth))
     }
 
@@ -82,7 +83,7 @@ enum PageDialogs {
                 guard let alert = helper.perform(alertSelector)?.takeUnretainedValue() as? NSAlert,
                       let window = AppDialog.parentWindow(fitting: DialogMetrics.width),
                       DialogPanel.host(for: window).attachedSheet == nil else { return false }
-                let dialog = dialog(for: alert, pageWidth: window.frame.width)
+                let dialog = dialog(for: alert, pageWidth: window.frame.width, leaving: true)
                 shown.setObject(dialog, forKey: helper)
                 dialog.present(over: window) { response in
                     // Chromium took the alert down itself: there is nobody left to answer.

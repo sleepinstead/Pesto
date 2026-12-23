@@ -7,15 +7,14 @@ struct SpaceRenameDialogTests {
         #expect(SpaceRenameDialog.title("TEST") == "Rename “TEST”")
     }
 
-    /// Cancel with its ESC key at the left, the blue Rename with its ↩ key last; Rename is dimmed while the field
+    /// Cancel with its esc key at the left, the blue Rename with its ↩ key last; Rename is dimmed while the field
     /// is empty.
     @Test func renameIsTheDefaultAndCancelTheEscape() {
         let actions = DialogActions(SpaceRenameDialog.actions)
         #expect(actions.buttons == [DialogAction("Rename"), DialogAction("Cancel", role: .cancel)])
-        #expect(actions.leadingOrder == [1])
-        #expect(actions.trailingOrder == [0])
+        #expect(actions.rows == [[1, 0]])
         #expect(actions.key(at: 0) == "↩")
-        #expect(actions.key(at: 1) == "ESC")
+        #expect(actions.key(at: 1) == "esc")
         #expect(!actions.isEnabled(at: 0, input: " ", requiresInput: true))
         #expect(actions.isEnabled(at: 0, input: "Work", requiresInput: true))
     }

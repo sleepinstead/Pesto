@@ -9,7 +9,7 @@ final class MainWindowController: NSWindowController {
     var onCaptureFinished: ((CaptureOverlay.Action?, Data?) -> Void)?
 
     var toasts: [String] = []
-    func showToast(_ text: String) { toasts.append(text) }
+    func showToast(_ message: ToastMessage) { toasts.append(message.text) }
 
     func captureFinished(_ action: CaptureOverlay.Action?, _ png: Data?, in peek: LittleWindowController? = nil,
                          from: (browser: PestoBrowser, rect: CGRect, page: CGSize)? = nil) {
@@ -31,7 +31,7 @@ final class LittleWindowController: NSWindowController {
     var closingPeek = false
 
     var toasts: [String] = []
-    func showToast(_ text: String) { toasts.append(text) }
+    func showToast(_ message: ToastMessage) { toasts.append(message.text) }
 }
 
 @MainActor

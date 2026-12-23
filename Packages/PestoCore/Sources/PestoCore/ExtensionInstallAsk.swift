@@ -114,7 +114,7 @@ public struct ExtensionInstallDialogText: Equatable, Sendable {
     public static let acceptDelay: TimeInterval = 0.5
 
     public init(_ ask: ExtensionInstallAsk) {
-        title = "Add the “\(ask.name)” extension to Pesto?"
+        title = "Add “\(ask.name)” to Pesto?"
         lines = ask.permissions
         message = lines.isEmpty ? Self.noPermissions : nil
         heading = lines.isEmpty ? nil : Self.permissionsHeading

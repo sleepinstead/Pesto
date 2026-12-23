@@ -10,21 +10,32 @@ public struct SettingsEntry: Hashable, Sendable {
     public let detail: String
     /// A page itself or a thing in a list the window draws: picking it opens the page and lights nothing.
     public let listed: Bool
+    /// The tile it has on its page.
+    public let tile: SettingsRow.Tile
+    /// It isn't on a page: picking it does this.
+    public let command: SettingsCommand?
+    /// The shortcut it is, by its action.
+    public let shortcut: String?
 
-    public init(page: SettingsPage, section: String, title: String, detail: String, listed: Bool = false) {
+    public init(page: SettingsPage, section: String, title: String, detail: String, listed: Bool = false, tile: SettingsRow.Tile? = nil,
+                command: SettingsCommand? = nil, shortcut: String? = nil) {
         self.page = page
         self.section = section
         self.title = title
         self.detail = detail
         self.listed = listed
+        self.tile = tile ?? SettingsCatalog.tile(of: page)
+        self.command = command
+        self.shortcut = shortcut
     }
 
-    /// "Sidebar ▸ Folders": the section, the page a row in it opens, and the heading.
+    /// "Sidebar, Folders": the section, the page a row in it opens, and the heading.
     public var trail: String {
+        if command != nil { return "Opens in a tab" }
         var parts = [page.section.title]
         if page.parent != nil, title != page.title { parts.append(page.title) }
         if !section.isEmpty { parts.append(section) }
-        return parts.joined(separator: " ▸ ")
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -61,6 +72,25 @@ public enum SettingsSearch {
             .filter { seen.insert($0.page.rawValue + "/" + $0.title).inserted }
             .prefix(limit)
             .map { $0 }
+    }
+
+    /// A keyboard shortcut as search finds it: by its name, or by its keys as words ("command e", ShortcutSearch).
+    public struct Shortcut {
+        let id, name, menu: String
+        let keys: [KeyChord]
+        public init(id: String, name: String, menu: String = "", keys: [KeyChord]) {
+            self.id = id
+            self.name = name
+            self.menu = menu
+            self.keys = keys
+        }
+    }
+
+    /// The settings a search finds, then the shortcuts.
+    public static func results(for query: String, shortcuts: [Shortcut]) -> [SettingsEntry] {
+        guard !words(query).isEmpty else { return [] }
+        let found = shortcuts.filter { ShortcutSearch.matches(query, name: $0.name, shortcuts: $0.keys) }
+        return results(for: query) + found.prefix(30).map { SettingsEntry(page: .shortcuts, section: $0.menu, title: $0.name, detail: "", shortcut: $0.id) }
     }
 
     /// Lowercased, accent-free words: letters and digits, with ⌘ ⌥ ⇧ ⌃ kept as words of their own, each in American

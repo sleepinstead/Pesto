@@ -6,15 +6,14 @@ import Testing
 struct ShortcutPriorityTests {
     static let command = KeyChord.Modifiers.command.rawValue
 
-    /// keybindings.json stores Arc's own values, and the pop-up shows Arc's names and lines with Pesto for Arc.
+    /// keybindings.json stores Arc's own values, and the pop-up shows Arc's names with Pesto for Arc.
     @Test(.bug(id: "bug-374"))
     func arcsValuesNamesAndWording() {
         #expect(ShortcutPriority.allCases.map(\.rawValue) == ["overrideWebView", "promptAfterConsumedByWebView", "low"])
         #expect(ShortcutPriority.allCases.map(\.title) == ["Prefer Pesto", "Use Both", "Prefer Websites"])
-        #expect(ShortcutPriority.preferPesto.subtitle == "When shortcuts conflict, Pesto wins.")
-        #expect(ShortcutPriority.useBoth.subtitle
-            == "Press this shortcut once to use the website’s shortcut. Press it twice to use Pesto’s shortcut.")
-        #expect(ShortcutPriority.preferWebsites.subtitle == "When shortcuts conflict, the website wins.")
+        #expect(ShortcutPriority.preferPesto.subtitle == "Pesto gets the keys.")
+        #expect(ShortcutPriority.useBoth.subtitle == "Press once for the website, twice for Pesto.")
+        #expect(ShortcutPriority.preferWebsites.subtitle == "The website gets the keys.")
     }
 
     /// Prefer Pesto takes the key before the page sees it; Prefer Websites never does (the page gets it,

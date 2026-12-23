@@ -45,8 +45,8 @@ enum HomeExtraAction {
 }
 
 /// The Default Browser bar at the page's foot, after Dia's "Dia works best as your default browser" (10 Dec
-/// 2026): the Pesto mark and a line on the left; the page's own buttons on the right, the quiet one outlined and the
-/// main one filled like Go; a × at the end.
+/// 2026): the Pesto mark and a line on the left; the page's own buttons on the right, the quiet one grey and the
+/// main one blue; a × at the end.
 final class HomeDefaultBar: NSView {
     var light = true { didSet { restyle() } }
     var onPrimary: (() -> Void)?
@@ -54,9 +54,9 @@ final class HomeDefaultBar: NSView {
     var onClose: (() -> Void)?
     private let icon = NSImageView()
     private let label = NSTextField(labelWithString: "")
-    private let secondary = RiseCapsule()
-    private let primary = RiseCapsule()
-    private let close = NSButton()
+    private lazy var secondary = FlatButton("", size: .medium) { [weak self] in self?.onSecondary?() }
+    private lazy var primary = FlatButton("", kind: .hue(.blue), size: .medium) { [weak self] in self?.onPrimary?() }
+    private lazy var close = GlyphButton("xmark", points: 11, label: "Close") { [weak self] _ in self?.onClose?() }
     static let height: CGFloat = 32
 
     override init(frame: NSRect) {
@@ -67,21 +67,7 @@ final class HomeDefaultBar: NSView {
         label.font = .systemFont(ofSize: 13)
         label.lineBreakMode = .byTruncatingTail
         addSubview(label)
-        secondary.kind = .words
-        primary.kind = .go
-        for b in [secondary, primary] {
-            b.textSize = 13
-            addSubview(b)
-        }
-        secondary.onPress = { [weak self] in self?.onSecondary?() }
-        primary.onPress = { [weak self] in self?.onPrimary?() }
-        close.isBordered = false
-        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")?
-            .withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
-        close.target = self
-        close.action = #selector(closePressed)
-        close.setAccessibilityLabel("Close")
-        addSubview(close)
+        for b in [secondary, primary, close] as [NSView] { addSubview(b) }
         restyle()
     }
 
@@ -107,14 +93,13 @@ final class HomeDefaultBar: NSView {
         secondary.title = second ?? ""
         secondary.isHidden = second == nil
         primary.title = first
-        for b in [secondary, primary] { b.setAccessibilityLabel(b.title) }
         needsLayout = true
     }
 
     /// As wide as its line and buttons want, for the page to centre it.
     var fittingWidth: CGFloat {
-        16 + 10 + ceil(label.attributedStringValue.size().width) + 28 + (secondary.isHidden ? 0 : secondary.fittingWidth + 8)
-            + primary.fittingWidth + 12 + 20
+        16 + 10 + ceil(label.attributedStringValue.size().width) + 28 + (secondary.isHidden ? 0 : secondary.intrinsicContentSize.width + 8)
+            + primary.intrinsicContentSize.width + 6 + 28
     }
 
     /// The narrowest that still reads: both buttons and the line's first words.
@@ -127,16 +112,17 @@ final class HomeDefaultBar: NSView {
         let ink: NSColor = light ? .black : .white
         icon.contentTintColor = ink.withAlphaComponent(0.45)
         label.textColor = ink.withAlphaComponent(0.6)
-        close.contentTintColor = ink.withAlphaComponent(0.45)
-        for b in [secondary, primary] { b.light = light }
+        close.tint = ink.withAlphaComponent(0.45)
+        // The page's ground says whether they are light or dark, not the Mac.
+        appearance = NSAppearance(named: light ? .aqua : .darkAqua)
     }
 
     override func layout() {
         super.layout()
         let h = bounds.height, w = bounds.width
-        close.frame = NSRect(x: w - 20, y: (h - 20) / 2, width: 20, height: 20)
-        let pw = primary.fittingWidth, sw = secondary.fittingWidth
-        primary.frame = NSRect(x: max(26, close.frame.minX - 12 - pw), y: (h - 28) / 2, width: pw, height: 28)
+        close.frame = NSRect(x: w - 28, y: (h - 28) / 2, width: 28, height: 28)
+        let pw = primary.intrinsicContentSize.width, sw = secondary.intrinsicContentSize.width
+        primary.frame = NSRect(x: max(26, close.frame.minX - 6 - pw), y: (h - 28) / 2, width: pw, height: 28)
         // A bar too narrow for both buttons beside the mark keeps the main one; the other steps out rather than drawing
         // past the bar's left edge, where it couldn't be clicked (review, 11 Dec 2026).
         let secondaryFits = primary.frame.minX - 8 - sw >= 26
@@ -147,8 +133,6 @@ final class HomeDefaultBar: NSView {
         let lh = ceil(label.intrinsicContentSize.height)
         label.frame = NSRect(x: 26, y: (h - lh) / 2, width: max(0, secondary.frame.minX - 16 - 26), height: lh)
     }
-
-    @objc private func closePressed() { onClose?() }
 }
 
 /// One key cap in the page's greys, the tooltips' design (ArcTooltipLabel): a face over a darker edge 2.5 pt deeper at

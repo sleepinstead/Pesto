@@ -1,11 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Arc 1.171's space icon picker (SpaceIconPickerState): a popover under the header's icon with
-/// Emoji / Icon tabs and a trash button, a search field, an 8-wide grid that opens on the current
-/// emoji's row, and a category bar. Measured from 2x captures (1 Nov): content 272 × 272 pt,
-/// cells on a 31 pt pitch, the current emoji on a 27.5 pt rounded tile. A folder's under More folder icons is the same
-/// picker with its Icon tab on the folder's list and a footer (FolderIconPicker.showMore).
+/// The icon picker of a space, tab, split, group and folder: Emoji | Icon | Image tabs and a trash button, a search field
+/// with the categories beside it, and a grid eight wide that opens on the current icon's row. A folder's under More folder
+/// icons is the same picker with its Icon tab on the folder's list and a footer (FolderIconPicker.showMore).
 struct SpaceIconPicker: View {
     let current: String
     let currentSymbol: String?
@@ -28,39 +26,24 @@ struct SpaceIconPicker: View {
     /// Under both tabs: a folder's Inside Folder | Replace Folder (More folder icons).
     var footer: AnyView? = nil
 
-    static let size = NSSize(width: 272, height: 272)
-    /// The picker's height with a footer under it.
-    static let footerHeight: CGFloat = 40
+    static let size = NSSize(width: 296, height: 312)
+    /// What a footer adds to the picker's height.
+    static let footerHeight: CGFloat = 42
 
     @State private var tab = 0
     @State private var query = ""
     @State private var symbolQuery = ""
-    @State private var hovered: String?
     @FocusState private var searchFocused: Bool
 
-    private let columns = Array(repeating: GridItem(.fixed(31), spacing: 0), count: 8)
+    private let palette = DialogPalette.app
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 14) {
-                Picker("", selection: $tab) {
-                    Text("Emoji").tag(0)
-                    Text("Icon").tag(1)
-                    if showsImage { Text("Image").tag(2) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: showsImage ? 160 : 108)
-                Button(action: onRemove) {
-                    Image(systemName: "trash").font(.system(size: 14, weight: .regular))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.primary)
-                .help("Remove Icon")
+        VStack(spacing: 10) {
+            HStack(spacing: 6) {
+                PestoSegments(titles: showsImage ? ["Emoji", "Icon", "Image"] : ["Emoji", "Icon"], selection: $tab)
+                PickerGlyphButton(symbol: "trash", help: "Remove Icon", action: onRemove)
             }
-            .padding(.top, 13.5)
             if tab == 0 {
-                IconPickerSearchField(text: $query, focused: $searchFocused).padding(.horizontal, 8).padding(.top, 9.5)
                 emojiGrid
             } else if tab == 1 {
                 SpaceSymbolGrid(current: currentSymbol, query: $symbolQuery, searchFocused: $searchFocused,
@@ -68,16 +51,17 @@ struct SpaceIconPicker: View {
             } else {
                 SpaceImageTab(current: currentImage, tinted: currentImageTinted, onPick: onPickImage, onTint: onTintImage)
             }
-            if let footer {
-                Divider()
-                footer.frame(height: Self.footerHeight - 1)
-            }
+            if let footer { footer.frame(height: Self.footerHeight - 10) }
         }
+        .padding(12)
         .frame(width: Self.size.width, height: Self.size.height + (footer == nil ? 0 : Self.footerHeight))
         .background(IconPickerEscapeWatch(searchText: tab == 0 ? query : tab == 1 ? symbolQuery : "") {
             query = ""
             symbolQuery = ""
         })
+        .environment(\.dialogPalette, palette)
+        .environment(\.colorScheme, palette.isDark ? .dark : .light)
+        .foregroundStyle(Color(palette.title))
         .onAppear {
             tab = currentImage != nil ? 2 : (currentSymbol == nil ? 0 : 1)
             searchFocused = true
@@ -86,52 +70,35 @@ struct SpaceIconPicker: View {
     }
 
     private var emojiGrid: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
+        ScrollViewReader { proxy in
+            VStack(spacing: 10) {
+                HStack(spacing: 6) {
+                    IconPickerSearchField(text: $query, focused: $searchFocused) {
+                        if !query.isEmpty, let first = EmojiCatalog.search(query).first { onPick(first.emoji) }
+                    }
+                    PickerMenuButton(symbol: "star", help: "Categories") {
+                        ForEach(EmojiCatalog.categories) { c in
+                            Button {
+                                query = ""
+                                // The whole list is back before it scrolls.
+                                DispatchQueue.main.async { proxy.scrollTo(c.entries.first?.emoji, anchor: .top) }
+                            } label: { Label(c.id.capitalized, systemImage: c.symbol) }
+                        }
+                    }
+                }
+                let found = query.isEmpty ? EmojiCatalog.all : EmojiCatalog.search(query)
                 ScrollView {
-                    LazyVGrid(columns: columns, spacing: 0) {
-                        if query.isEmpty {
-                            // One run across the categories, as in Arc (its 🐦 opens in the second column).
-                            ForEach(EmojiCatalog.all, id: \.self) { e in cell(e).id(e.emoji) }
-                        } else {
-                            ForEach(EmojiCatalog.search(query), id: \.self) { e in cell(e) }
+                    LazyVGrid(columns: pickerColumns, spacing: 0) {
+                        ForEach(found, id: \.self) { e in
+                            PickerCell(help: e.name, isCurrent: e.emoji == current, pick: { onPick(e.emoji) }) { Text(e.emoji).font(.system(size: 20)) }.id(e.emoji)
                         }
                     }
-                    .padding(.horizontal, 11)
                 }
-                .padding(.top, 8.5)
+                .scrollIndicators(.never)
+                .overlay { if found.isEmpty { PickerEmpty() } }
                 .onAppear { proxy.scrollTo(rowAnchor(current), anchor: .top) }
-                Divider().padding(.horizontal, 11)
-                HStack(spacing: 0) {
-                    ForEach(EmojiCatalog.categories) { c in
-                        Button {
-                            query = ""
-                            proxy.scrollTo(c.entries.first?.emoji, anchor: .top)
-                        } label: {
-                            Image(systemName: c.symbol).font(.system(size: 13)).frame(width: 31, height: 30)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.bottom, 4)
             }
         }
-    }
-
-    private func cell(_ e: EmojiCatalog.Entry) -> some View {
-        Text(e.emoji)
-            .font(.system(size: 21))
-            .frame(width: 31, height: 31.5)
-            .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color.primary.opacity(e.emoji == current ? 0.16 : hovered == e.emoji ? 0.08 : 0))
-                    .frame(width: 27.5, height: 27.5)
-            )
-            .contentShape(Rectangle())
-            .onHover { hovered = $0 ? e.emoji : (hovered == e.emoji ? nil : hovered) }
-            .onTapGesture { onPick(e.emoji) }
-            .help(e.name)
     }
 
     /// The grid opens with the current emoji's row at the top; rows are 8 wide, so that is the
@@ -140,6 +107,174 @@ struct SpaceIconPicker: View {
         guard let i = EmojiCatalog.all.firstIndex(where: { $0.emoji == emoji }) else { return nil }
         return EmojiCatalog.all[i - i % 8].emoji
     }
+}
+
+/// Choices side by side in a box, one of them on.
+struct PestoSegments: View {
+    let titles: [String]
+    /// A picture before each title, when there is one for each.
+    var images: [NSImage] = []
+    @Binding var selection: Int
+    @Environment(\.dialogPalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(titles.indices, id: \.self) { i in
+                Button { selection = i } label: {
+                    HStack(spacing: 5) {
+                        if images.count == titles.count { Image(nsImage: images[i]) }
+                        Text(titles[i]).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(Color(i == selection ? palette.title : palette.body))
+                    }
+                        .fixedSize().padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity).frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(i == selection ? Color(palette.button(.grey).hover) : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(i == selection ? [.isSelected] : [])
+            }
+        }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(palette.fieldFill)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(palette.line, lineWidth: 1).allowsHitTesting(false))
+    }
+}
+
+/// PestoSegments in an AppKit view.
+final class SegmentsView: NSView {
+    private let titles: [String]
+    private let images: [NSImage]
+    private let pick: (Int) -> Void
+    private let host = NSHostingView(rootView: AnyView(EmptyView()))
+    var choice = 0 { didSet { if choice != oldValue { refresh() } } }
+
+    init(titles: [String], images: [NSImage] = [], pick: @escaping (Int) -> Void) {
+        self.titles = titles
+        self.images = images
+        self.pick = pick
+        super.init(frame: .zero)
+        host.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(host)
+        NSLayoutConstraint.activate([host.leadingAnchor.constraint(equalTo: leadingAnchor), host.trailingAnchor.constraint(equalTo: trailingAnchor),
+                                     host.topAnchor.constraint(equalTo: topAnchor), host.bottomAnchor.constraint(equalTo: bottomAnchor),
+                                     heightAnchor.constraint(equalToConstant: 32)])
+        refresh()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refresh()
+    }
+
+    private func refresh() {
+        host.rootView = AnyView(PestoSegments(titles: titles, images: images, selection: Binding(get: { [weak self] in self?.choice ?? 0 }, set: { [weak self] in self?.pick($0) }))
+            .environment(\.dialogPalette, .of(effectiveAppearance)))
+    }
+}
+
+/// A picker's button that is only a glyph.
+struct PickerGlyphButton: View {
+    let symbol: String
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { PestoSymbol(name: symbol, size: 14) }
+            .buttonStyle(PickerGlyphStyle())
+            .help(help)
+            .accessibilityLabel(help)
+    }
+}
+
+private struct PickerGlyphStyle: ButtonStyle {
+    @Environment(\.dialogPalette) private var palette
+    @State private var hovered = false
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Color(palette.title))
+            .frame(width: 32, height: 32)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(configuration.isPressed ? palette.pressed : hovered ? palette.hover : .clear))
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
+    }
+}
+
+/// The same button with a menu under it.
+private struct PickerMenuButton<Items: View>: View {
+    let symbol: String
+    let help: String
+    @ViewBuilder let items: Items
+
+    var body: some View {
+        Menu { items } label: { PestoSymbol(name: symbol, size: 14) }
+            .menuStyle(.button)
+            .buttonStyle(PickerGlyphStyle())
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help(help)
+            .accessibilityLabel(help)
+    }
+}
+
+private let pickerColumns = Array(repeating: GridItem(.fixed(34), spacing: 0), count: 8)
+
+/// One icon in the grid. Hover lives here, so the pointer crossing the grid doesn't search again.
+private struct PickerCell<Glyph: View>: View {
+    let help: String
+    let isCurrent: Bool
+    let pick: () -> Void
+    @ViewBuilder let glyph: Glyph
+    @State private var hovered = false
+    @Environment(\.dialogPalette) private var palette
+
+    var body: some View {
+        glyph
+            .frame(width: 34, height: 34)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isCurrent ? Color(palette.button(.grey).hover) : hovered ? palette.hover : .clear))
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
+            .onTapGesture(perform: pick)
+            .help(help)
+            .accessibilityElement()
+            .accessibilityLabel(help)
+            .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { pick() }
+    }
+}
+
+private struct PickerEmpty: View {
+    @Environment(\.dialogPalette) private var palette
+    var body: some View { Text("No icons found").font(.system(size: 13)).foregroundStyle(Color(palette.faint)) }
+}
+
+/// A picker under what it changes: on the dialogs' card, its arrow too, and a fixed size. (NSPopover placed itself for a
+/// hosting view's first, larger size and then shrank toward its bottom-left corner, which left the picker 52 pt low.)
+@MainActor
+final class IconPickerPopover: NSPopover, NSPopoverDelegate {
+    var onClose: (() -> Void)?
+
+    static func show<Picker: View>(_ picker: Picker, size: NSSize = SpaceIconPicker.size, relativeTo rect: NSRect, of view: NSView, above: Bool = false,
+                                   onClose: (() -> Void)? = nil) -> IconPickerPopover {
+        let popover = IconPickerPopover()
+        popover.behavior = .transient
+        popover.hasFullSizeContent = true
+        popover.appearance = NSApp.effectiveAppearance
+        popover.onClose = onClose
+        popover.delegate = popover
+        let host = NSHostingController(rootView: ZStack { Color(DialogPalette.app.card).ignoresSafeArea(); picker })
+        host.sizingOptions = []
+        host.preferredContentSize = size
+        popover.contentViewController = host
+        popover.contentSize = size
+        let under: NSRectEdge = view.isFlipped ? .maxY : .minY, over: NSRectEdge = view.isFlipped ? .minY : .maxY
+        popover.show(relativeTo: rect, of: view, preferredEdge: above ? over : under)
+        return popover
+    }
+
+    func popoverDidClose(_ notification: Notification) { onClose?() }
 }
 
 /// Esc closes the icon picker it sits in, as Arc's does (IconPickerEscape): a space's, a split's, a tab's or a folder's.
@@ -216,18 +351,20 @@ struct IconPickerSearchField: View {
     @Binding var text: String
     var focused: FocusState<Bool>.Binding
     var onSubmit: () -> Void = {}
+    @Environment(\.dialogPalette) private var palette
 
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
-            TextField("Search", text: $text).textFieldStyle(.plain).font(.system(size: 13)).focused(focused)
-                .onSubmit(onSubmit)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous), on = focused.wrappedValue
+        HStack(spacing: 8) {
+            PestoSymbol(name: "magnifyingglass", size: 12).foregroundStyle(Color(palette.faint))
+            TextField("", text: $text, prompt: Text("Search").foregroundStyle(Color(palette.placeholder)))
+                .textFieldStyle(.plain).font(.system(size: 13)).focused(focused).onSubmit(onSubmit)
+                .accessibilityLabel("Search icons")
         }
-        .padding(.horizontal, 8)
-        .frame(height: 27)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.07)))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(Color.accentColor.opacity(focused.wrappedValue ? 0.75 : 0), lineWidth: 3))
+        .padding(.horizontal, 10)
+        .frame(height: 32)
+        .background(shape.fill(Color(palette.fieldFill)))
+        .overlay(shape.strokeBorder(Color(on ? palette.focusRing : palette.fieldEdge), lineWidth: on ? 2 : 1).allowsHitTesting(false))
     }
 }
 
@@ -272,32 +409,28 @@ struct SpaceSymbolGrid: View {
         // Searched once per pass. Hover lives in the cells, so moving the pointer over the grid
         // doesn't run it again.
         let results = catalog.pickerResults(query: query, scope: scope, suggestions: suggestions)
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
+        VStack(spacing: 10) {
+            HStack(spacing: 6) {
                 // Return picks the first match of a search.
                 IconPickerSearchField(text: $query, focused: searchFocused) {
                     if let pick = catalog.returnPick(query: query, scope: scope, suggestions: suggestions) { onPick(pick) }
                 }
                 scopeMenu
             }
-            .padding(.horizontal, 8)
-            .padding(.top, 9.5)
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(31), spacing: 0), count: 8), spacing: 0) {
+                    LazyVGrid(columns: pickerColumns, spacing: 0) {
                         ForEach(results, id: \.self) { name in
-                            SpaceSymbolCell(name: name, artwork: artwork(name), isCurrent: name == current) { onPick(name) }
+                            let art = artwork(name)
+                            PickerCell(help: art?.title ?? name, isCurrent: name == current, pick: { onPick(name) }) { glyph(name, art?.image) }
                         }
                     }
-                    .padding(.horizontal, 11)
-                    .padding(.top, 8)
-                    .padding(.bottom, 8)
                 }
                 // The scroller flashes once as the tab opens, so it shows there is more below the
                 // first rows (20 Nov 2026, bug-638).
                 .scrollIndicatorsFlash(onAppear: true)
                 .overlay {
-                    if results.isEmpty { Text("No Symbols").font(.system(size: 13)).foregroundStyle(.secondary) }
+                    if results.isEmpty { PickerEmpty() }
                 }
                 .onAppear {
                     if let symbol = current, results.contains(symbol) {
@@ -316,11 +449,20 @@ struct SpaceSymbolGrid: View {
     }
 
 
+    /// Arc's folder glyphs are pictures; every other cell is a symbol.
+    @ViewBuilder private func glyph(_ name: String, _ art: NSImage?) -> some View {
+        if let art {
+            Image(nsImage: art).resizable().scaledToFit().frame(width: 17, height: 17)
+        } else {
+            SpaceSymbolImage(name: name, size: 15, weight: .medium)
+        }
+    }
+
     private var scopeMenu: some View {
-        Menu {
-            Picker("Symbols", selection: $scope) {
+        PickerMenuButton(symbol: scopeIcon, help: "Categories") {
+            Picker("Icons", selection: $scope) {
                 Label("Suggested", systemImage: "star").tag(SFSymbolCatalog.Scope.suggested)
-                Label("All Symbols", systemImage: "square.grid.2x2").tag(SFSymbolCatalog.Scope.all)
+                Label("All Icons", systemImage: "square.grid.2x2").tag(SFSymbolCatalog.Scope.all)
                 Divider()
                 ForEach(catalog.categories) { c in
                     Label(c.title, systemImage: c.icon).tag(SFSymbolCatalog.Scope.category(c.id))
@@ -328,15 +470,7 @@ struct SpaceSymbolGrid: View {
             }
             .pickerStyle(.inline)
             .labelsHidden()
-        } label: {
-            Image(systemName: scopeIcon).font(.system(size: 13, weight: .medium))
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .frame(width: 27, height: 27)
-        .foregroundStyle(.secondary)
-        .help("Symbol Category")
     }
 
     private var scopeIcon: String {
@@ -360,51 +494,13 @@ struct SpaceSymbolGrid: View {
     }
 }
 
-/// mockup). Not "Suggested": that is the scope menu's default, with its star, in the same tab.
-/// search for every cell the pointer crosses.
-private struct SpaceSymbolCell: View {
-    let name: String
-    let artwork: (image: NSImage, title: String)?
-    let isCurrent: Bool
-    let pick: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        glyph
-            .foregroundStyle(.primary)
-            .frame(width: 31, height: 31)
-            .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color.primary.opacity(isCurrent ? 0.16 : hovered ? 0.1 : 0))
-                    .frame(width: 29, height: 29)
-            )
-            .contentShape(Rectangle())
-            .onHover { hovered = $0 }
-            .onTapGesture(perform: pick)
-            .help(artwork?.title ?? name)
-            .accessibilityElement()
-            .accessibilityLabel(artwork?.title ?? name)
-            .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { pick() }
-    }
-
-    @ViewBuilder private var glyph: some View {
-        if let artwork {
-            // Arc's folder glyphs, at the size Arc's folder picker drew them.
-            Image(nsImage: artwork.image).resizable().scaledToFit().frame(width: 14, height: 14)
-        } else {
-            SpaceSymbolImage(name: name, size: 13, weight: .medium)
-        }
-    }
-}
-
 extension SFSymbolCatalog {
     /// The symbols this Mac can draw. Built the first time the Icon tab opens.
     static let mac = SFSymbolCatalog(platform: .macOS, version: ProcessInfo.processInfo.operatingSystemVersion)
 }
 
 /// The Image tab (not in Arc): a PNG or SVG, or any picture, from a file chooser or dropped on the
-/// tile. It is scaled down once and kept in the space, so the original file can go.
+/// tab. It is scaled down once and kept in the space, so the original file can go.
 struct SpaceImageTab: View {
     let current: Data?
     var tinted = false
@@ -413,52 +509,43 @@ struct SpaceImageTab: View {
     @State private var targeted = false
     @State private var failed = false
     @State private var tintOn: Bool?
+    @Environment(\.dialogPalette) private var palette
 
     var body: some View {
         VStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(targeted ? Color.accentColor : Color.primary.opacity(0.25),
-                                  style: StrokeStyle(lineWidth: targeted ? 2 : 1, dash: current == nil ? [5, 4] : []))
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.primary.opacity(0.05)))
-                if let current, let image = SpaceIconImage.image(current, points: 64, template: tintOn ?? tinted) {
-                    Image(nsImage: image).foregroundStyle(.primary)
-                } else {
-                    VStack(spacing: 6) {
-                        Image(systemName: "photo.badge.plus").font(.system(size: 22, weight: .regular)).foregroundStyle(.secondary)
-                        Text("Drop a PNG or SVG here").font(.system(size: 12)).foregroundStyle(.secondary)
-                    }
-                }
+            if let current, let image = SpaceIconImage.image(current, points: 64, template: tintOn ?? tinted) {
+                Image(nsImage: image).frame(width: 80, height: 80)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(palette.fieldFill)))
             }
-            .frame(width: 120, height: 120)
-            .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
-                guard let provider = providers.first else { return false }
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    DispatchQueue.main.async {
-                        guard let url, let data = SpaceIconImage.normalized(from: url) else { failed = true; return }
-                        failed = false
-                        onPick(data)
-                    }
-                }
-                return true
-            }
-            Button(current == nil ? "Choose Image…" : "Choose Another…") {
+            Text(failed ? "Pesto can’t read that file. Try a PNG or SVG." : "Use your own picture as the icon.")
+                .textLine(13, 18)
+                .foregroundStyle(Color(failed ? palette.error : palette.body))
+                .multilineTextAlignment(.center)
+            DialogButton(title: current == nil ? "Choose Image" : "Choose Another", size: .medium) {
                 failed = false
                 SpaceIconImage.choose(completion: onPick)
             }
             if current != nil, let onTint {
                 // In the theme's ink, as the symbols are; a one-colour picture starts that way.
                 Toggle("Tint with theme", isOn: Binding(get: { tintOn ?? tinted }, set: { tintOn = $0; onTint($0) }))
-                    .toggleStyle(.checkbox).font(.system(size: 12))
+                    .font(.system(size: 13))
+                    .toggleStyle(PestoSwitchStyle())
+                    .fixedSize()
             }
-            Text(failed ? "That file isn't a picture Pesto can read."
-                 : (tintOn ?? tinted) ? "Drawn in the theme's colour, as the symbols are." : "Shown in full colour when the space is open, faded when it isn't.")
-                .font(.system(size: 11))
-                .foregroundStyle(failed ? Color.red : Color.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 16)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        .padding(.top, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(palette.focusRing), lineWidth: targeted ? 2 : 0))
+        .contentShape(Rectangle())
+        .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+            guard let provider = providers.first else { return false }
+            _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                DispatchQueue.main.async {
+                    guard let url, let data = SpaceIconImage.normalized(from: url) else { failed = true; return }
+                    failed = false
+                    onPick(data)
+                }
+            }
+            return true
+        }
     }
 }

@@ -18,9 +18,20 @@ struct SettingsContext {
 
     /// A block's view, with everything the panes read from the environment.
     func hosted<V: View>(_ view: V) -> AnyView {
-        AnyView(view
-            .buttonStyle(SettingsButtonStyle())
-            .environment(store).environment(bindings).environment(sync))
+        AnyView(view.settingsLook().environment(store).environment(bindings).environment(sync))
+    }
+
+    /// A search result picked: what it does, its shortcut, or its page with the row lit.
+    func reveal(_ entry: SettingsEntry) {
+        if let command = entry.command {
+            nav.endSearch()
+            actions.run(command, self)
+        } else if let shortcut = entry.shortcut {
+            nav.shortcut = shortcut
+            nav.open(.shortcuts)
+        } else {
+            nav.reveal(entry, in: store.settings)
+        }
     }
 }
 
@@ -33,6 +44,8 @@ final class SettingsFormView: NSView {
     private let scroll = NSScrollView()
     private let document = FlippedView()
     private var blocks: [Block] = []
+    /// The Shortcuts page's list and details, whose tools stand beside the page's name.
+    private(set) var shortcuts: SettingsShortcutsView?
     private var fills: Bool { SettingsCatalog.sections(page).first?.hosted?.fillsPage == true }
 
     private struct Block {
@@ -54,12 +67,18 @@ final class SettingsFormView: NSView {
         scroll.documentView = document
         addSubview(scroll)
         for section in SettingsCatalog.sections(page) {
-            let title = section.title.isEmpty ? nil : Self.label(section.title, size: 13, weight: .bold, color: .labelColor)
-            let about = section.about.isEmpty ? nil : Self.label(section.about, size: 11, weight: .regular, color: .secondaryLabelColor)
-            let note = section.note.isEmpty ? nil : Self.label(section.note, size: 11, weight: .regular, color: .secondaryLabelColor)
+            let title = section.title.isEmpty ? nil : settingsLabel(section.title, 13, 18, .title, SettingsPalette.title)
+            let about = section.about.isEmpty ? nil : settingsLabel(section.about, 12, 17, .regular, SettingsPalette.faint, lines: 0)
+            let note = section.note.isEmpty ? nil : settingsLabel(section.note, 12, 16, .regular, SettingsPalette.faint, lines: 0)
             let body: NSView
-            if let hosted = section.hosted {
-                body = SettingsBlockView(rootView: SettingsBlocks.view(hosted, context: context))
+            if section.hosted == .shortcuts {
+                let v = SettingsShortcutsView(context: context)
+                shortcuts = v
+                body = v
+            } else if let hosted = section.hosted {
+                let block = SettingsBlockView(SettingsBlocks.view(hosted, context: context))
+                block.resized = { [weak self] in self?.blockChangedHeight() }
+                body = block
             } else {
                 body = SettingsCardView(section: section, context: context)
             }
@@ -71,14 +90,6 @@ final class SettingsFormView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
-
-    static func label(_ text: String, size: CGFloat, weight: NSFont.Weight, color: NSColor) -> NSTextField {
-        let l = NSTextField(wrappingLabelWithString: text)
-        l.isSelectable = false
-        l.font = .systemFont(ofSize: size, weight: weight)
-        l.textColor = color
-        return l
-    }
 
     /// The settings as they are now, in every row; rows that hang on another come and go.
     func refresh(animated: Bool) {
@@ -113,22 +124,20 @@ final class SettingsFormView: NSView {
             block.frame = bounds
             return document.setFrameSize(bounds.size)
         }
-        let inset = SettingsMetrics.paneInset, width = SettingsMetrics.cardWidth, textX = inset + SettingsMetrics.cardRowInset
-        guard bounds.width > 0 else { return }
-        var y: CGFloat = SettingsMetrics.paneInset
+        let inset = SettingsMetrics.paneInset, width = bounds.width - 2 * inset
+        guard width > 0 else { return }
+        /// Words stand 2 pt in from the box's edge; a label's own padding is those 2 pt.
+        func words(_ label: NSTextField, _ y: CGFloat) -> CGFloat {
+            let height = label.sizeThatFits(NSSize(width: width, height: .greatestFiniteMagnitude)).height
+            place(label, NSRect(x: inset, y: y, width: width, height: height), animated)
+            return height
+        }
+        var y: CGFloat = 4
         for (i, block) in blocks.enumerated() {
+            if i > 0 { y += SettingsMetrics.sectionGap }
             if let title = block.title {
-                // 24.5 pt from the card above to the title's middle, 13.5 from there to its own card.
-                let centre = i == 0 ? y + 8 : y + 24.5
-                place(title, NSRect(x: textX - 2, y: centre - 8, width: width - 20, height: 16), animated)
-                y = centre + 13.5
-                if let about = block.about {
-                    let size = about.sizeThatFits(NSSize(width: width - 20, height: .greatestFiniteMagnitude))
-                    place(about, NSRect(x: textX - 2, y: centre + 13.5, width: width - 20, height: size.height), animated)
-                    y += size.height + 8
-                }
-            } else if i > 0 {
-                y += SettingsMetrics.paneInset
+                y += words(title, y) + 8
+                if let about = block.about { y += words(about, y - 4) + 6 }
             }
             let height: CGFloat
             if let card = block.body as? SettingsCardView {
@@ -138,14 +147,9 @@ final class SettingsFormView: NSView {
             }
             place(block.body, NSRect(x: inset, y: y, width: width, height: height), animated)
             y += height
-            if let note = block.note {
-                let size = note.sizeThatFits(NSSize(width: width - 20, height: .greatestFiniteMagnitude))
-                place(note, NSRect(x: textX - 2, y: y + 8, width: width - 20, height: size.height), animated)
-                y += 8 + size.height
-            }
+            if let note = block.note { y += 10 + words(note, y + 10) }
         }
-        let height = max(y + SettingsMetrics.paneInset, bounds.height)
-        place(document, NSRect(x: 0, y: 0, width: bounds.width, height: height), animated)
+        place(document, NSRect(x: 0, y: 0, width: bounds.width, height: max(y + 28, bounds.height)), animated)
     }
 
     func scrollToTop() { document.scroll(.zero) }
@@ -165,30 +169,7 @@ final class SettingsFormView: NSView {
     private final class FlippedView: NSView { override var isFlipped: Bool { true } }
 }
 
-/// A SwiftUI block in the form, as tall as it wants to be.
-final class SettingsBlockView: NSHostingView<AnyView> {
-    required init(rootView: AnyView) {
-        super.init(rootView: rootView)
-        sizingOptions = [.intrinsicContentSize]
-    }
-    required init?(coder: NSCoder) { fatalError() }
-
-    func height(width: CGFloat) -> CGFloat {
-        if frame.width != width { setFrameSize(NSSize(width: width, height: max(1, frame.height))) }
-        return max(1, intrinsicContentSize.height)
-    }
-
-    override func invalidateIntrinsicContentSize() {
-        super.invalidateIntrinsicContentSize()
-        var view = superview
-        while let v = view {
-            if let form = v as? SettingsFormView { return form.blockChangedHeight() }
-            view = v.superview
-        }
-    }
-}
-
-/// A rounded card of rows.
+/// A box of rows.
 @MainActor
 final class SettingsCardView: SettingsLayerView {
     private var rows: [SettingsRowView] = []
@@ -197,7 +178,7 @@ final class SettingsCardView: SettingsLayerView {
 
     init(section: SettingsSection, context: SettingsContext) {
         self.context = context
-        super.init(fill: SettingsPalette.card, corner: SettingsMetrics.cardCorner, edge: SettingsPalette.cardEdge)
+        super.init(fill: SettingsPalette.card, corner: SettingsMetrics.cardCorner, edge: SettingsPalette.hairline)
         layer?.masksToBounds = true
         for row in section.rows {
             if case .app(.toolbarButtons) = row.control {
@@ -249,9 +230,10 @@ final class SettingsCardView: SettingsLayerView {
         var y: CGFloat = 0
         for row in rows where !row.isHidden {
             row.drawsLine = y > 0
-            let f = NSRect(x: 0, y: y, width: width, height: row.fullHeight)
+            let height = row.height(width)
+            let f = NSRect(x: 0, y: y, width: width, height: height)
             if row !== dragged, row.frame != f { if animated, row.frame.width > 0 { row.animator().frame = f } else { row.frame = f } }
-            y += row.fullHeight
+            y += height
         }
         return y
     }
@@ -269,7 +251,7 @@ final class SettingsCardView: SettingsLayerView {
         while let e = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]), e.type == .leftMouseDragged {
             let y = min(max(convert(e.locationInWindow, from: nil).y - grip, 0), bounds.height - row.frame.height)
             row.setFrameOrigin(NSPoint(x: 0, y: y))
-            let to = min(max(Int((y / SettingsMetrics.cardRowHeight).rounded()), 0), rows.count - 1)
+            let to = min(max(Int((y / row.frame.height).rounded()), 0), rows.count - 1)
             guard let from = rows.firstIndex(where: { $0 === row }), from != to else { continue }
             rows.insert(rows.remove(at: from), at: to)
             animateRows()
@@ -290,32 +272,29 @@ final class SettingsCardView: SettingsLayerView {
     }
 }
 
-/// One line of a card: a tile when it has one, its name, an ⓘ with what it does while the pointer is over the row, and its
-/// control at the right.
+/// One row of a box: a tile when it has one, its name with what it does under it, and its control at the right.
 @MainActor
 class SettingsRowView: NSView {
     let row: SettingsRow
     fileprivate let context: SettingsContext
-    fileprivate let label = NSTextField(labelWithString: "")
-    private let info = NSImageView()
+    private let label: NSTextField
+    private var help: NSTextField?
     private var tile: SettingsTileView?
     fileprivate var control: NSView?
     private var show: (AppSettings) -> Void = { _ in }
     private let wash = SettingsLayerView()
+    private var helpHeight: (width: CGFloat, height: CGFloat) = (-1, 0)
     var drawsLine = false { didSet { if drawsLine != oldValue { needsDisplay = true } } }
-
-    /// How tall it stands: taller with pictures to pick from.
-    var fullHeight: CGFloat { row.pictures.isEmpty ? SettingsMetrics.cardRowHeight : SettingsMetrics.pictureRowHeight }
+    /// Room before the tile, for a grip.
+    fileprivate var lead: CGFloat { 0 }
 
     init(row: SettingsRow, context: SettingsContext) {
         self.row = row
         self.context = context
+        label = settingsLabel(row.title, 13, 18, .medium, SettingsPalette.title)
         super.init(frame: .zero)
         wantsLayer = true
         addSubview(wash)
-        label.stringValue = row.title
-        label.font = .systemFont(ofSize: 13)
-        label.lineBreakMode = .byTruncatingTail
         addSubview(label)
         if let t = row.tile {
             let v = SettingsTileView(symbol: t.symbol, color: t.color.nsColor)
@@ -323,12 +302,9 @@ class SettingsRowView: NSView {
             tile = v
         }
         if !row.help.isEmpty {
-            info.image = NSImage(systemSymbolName: "info.circle", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 12, weight: .regular))
-            info.contentTintColor = SettingsPalette.info
-            info.alphaValue = 0
-            info.toolTip = row.help
-            label.toolTip = row.help
-            addSubview(info)
+            let v = settingsLabel(row.help, 12, 16, .regular, SettingsPalette.faint, lines: 0)
+            addSubview(v)
+            help = v
         }
         makeControl()
         control.map(addSubview)
@@ -338,6 +314,21 @@ class SettingsRowView: NSView {
 
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private var textX: CGFloat { SettingsMetrics.cardRowInset + lead + (tile == nil ? 0 : SettingsMetrics.tile + SettingsMetrics.rowGap) }
+    private var controlSize: NSSize { control.map { $0 is NSImageView ? $0.frame.size : $0.fittingOrIntrinsicSize } ?? .zero }
+    private func textWidth(_ width: CGFloat) -> CGFloat {
+        max(40, width - SettingsMetrics.cardRowInset - textX - (control == nil ? 0 : controlSize.width + SettingsMetrics.rowGap))
+    }
+
+    /// How tall it stands in a box `width` wide: as tall as its words or its control need.
+    func height(_ width: CGFloat) -> CGFloat {
+        let text = textWidth(width)
+        if let help, helpHeight.width != text {
+            helpHeight = (text, help.sizeThatFits(NSSize(width: text + 4, height: .greatestFiniteMagnitude)).height)
+        }
+        return max(SettingsMetrics.cardRowHeight, 14 + 18 + helpHeight.height, row.pictures.isEmpty ? 0 : 14 + controlSize.height).rounded(.up)
+    }
 
     private func makeControl() {
         let context = context
@@ -377,7 +368,7 @@ class SettingsRowView: NSView {
             show = { v.show(get($0)) }
             control = v
         case .button(let title, let command):
-            control = SettingsButton(title) { context.actions.run(command, context) }
+            control = FlatButton(title) { context.actions.run(command, context) }
             if command == .copyVersion {
                 let v = SettingsTrailing([Self.valueLabel(SettingsActions.version), control ?? NSView()])
                 control = v
@@ -385,7 +376,7 @@ class SettingsRowView: NSView {
         case .page:
             let v = NSImageView()
             v.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
-            v.contentTintColor = .tertiaryLabelColor
+            v.contentTintColor = SettingsPalette.faint
             v.setAccessibilityElement(false)
             v.frame.size = NSSize(width: 10, height: 14)
             control = v
@@ -396,8 +387,8 @@ class SettingsRowView: NSView {
 
     static func valueLabel(_ text: String) -> NSTextField {
         let l = NSTextField(labelWithString: text)
-        l.font = .systemFont(ofSize: 13)
-        l.textColor = .secondaryLabelColor
+        l.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        l.textColor = SettingsPalette.faint
         l.alignment = .right
         l.lineBreakMode = .byTruncatingMiddle
         return l
@@ -406,38 +397,32 @@ class SettingsRowView: NSView {
     func refresh(_ s: AppSettings) {
         show(s)
         let on = row.enabled(s)
-        label.textColor = on ? .labelColor : .tertiaryLabelColor
+        for v in [label, help, tile] as [NSView?] { v?.alphaValue = on ? 1 : 0.45 }
         (control as? NSControl)?.isEnabled = on
-        (control as? SettingsPressView)?.isEnabled = on
+        (control as? PressView)?.isEnabled = on
         (control as? SettingsPictureChoice)?.isEnabled = on
+        (control as? SettingsSlider)?.isEnabled = on
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
         wash.frame = bounds
-        // The name of a row with pictures stands where any other's does.
-        let middle = row.pictures.isEmpty ? bounds.height / 2 : SettingsMetrics.cardRowHeight / 2
-        var x = SettingsMetrics.cardRowInset
-        if let tile {
-            tile.frame = NSRect(x: x, y: middle - 10, width: 20, height: 20)
-            x += 28
-        }
-        var right = bounds.width - SettingsMetrics.cardRowInset
-        if let control {
-            let size = control is NSImageView ? control.frame.size : control.fittingOrIntrinsicSize
-            control.frame = NSRect(x: right - size.width, y: row.pictures.isEmpty ? (middle - size.height / 2).rounded() : 8, width: size.width, height: size.height)
-            right -= size.width + 10
-        }
-        let wide = min(label.intrinsicContentSize.width.rounded(.up) + 6, right - x - (row.help.isEmpty ? 0 : 20))
-        label.frame = NSRect(x: x - 2, y: (middle - 8).rounded(), width: wide, height: 16)
-        info.frame = NSRect(x: x + wide, y: (middle - 7.5).rounded(), width: 15, height: 15)
+        let middle = bounds.height / 2
+        tile?.frame = NSRect(x: SettingsMetrics.cardRowInset + lead, y: (middle - SettingsMetrics.tile / 2).rounded(), width: SettingsMetrics.tile, height: SettingsMetrics.tile)
+        let size = controlSize
+        control?.frame = NSRect(x: bounds.width - SettingsMetrics.cardRowInset - size.width, y: (middle - size.height / 2).rounded(), width: size.width, height: size.height)
+        let needed = height(bounds.width), text = textWidth(bounds.width), words = 18 + helpHeight.height, top = (middle - words / 2).rounded()
+        label.frame = NSRect(x: textX - 2, y: top, width: text + 4, height: 18)
+        help?.frame = NSRect(x: textX - 2, y: top + 18, width: text + 4, height: helpHeight.height)
+        // A control that grew ("Confirm in the Dialog…") can leave its row's words one line more.
+        if needed != bounds.height, let form = enclosingScrollView?.superview as? SettingsFormView { form.blockChangedHeight() }
     }
 
     override func draw(_ dirtyRect: NSRect) {
         guard drawsLine else { return }
         SettingsPalette.hairline.setFill()
-        NSRect(x: SettingsMetrics.cardRowInset, y: 0, width: bounds.width - 2 * SettingsMetrics.cardRowInset, height: 0.5).fill(using: .sourceOver)
+        NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill(using: .sourceOver)
     }
 
     // MARK: Pointer
@@ -449,8 +434,7 @@ class SettingsRowView: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        hover(trackHover(.activeInKeyWindow))
     }
     override func mouseEntered(with event: NSEvent) { hover(true) }
     override func mouseExited(with event: NSEvent) { hover(false) }
@@ -459,16 +443,21 @@ class SettingsRowView: NSView {
         hover(false)
     }
     private func hover(_ on: Bool) {
-        info.animator().alphaValue = on ? 1 : 0
         if opensPage != nil, !lit { wash.fill = on ? SettingsPalette.hoveredRow : nil }
     }
 
     override func mouseDown(with event: NSEvent) {
         guard let page = opensPage else { return super.mouseDown(with: event) }
-        wash.fill = SettingsPalette.selectedRow
+        wash.fill = SettingsPalette.chosenRow
         let up = window?.nextEvent(matching: [.leftMouseUp])
         wash.fill = nil
         if let up, bounds.contains(convert(up.locationInWindow, from: nil)) { context.nav.open(page) }
+    }
+    override var acceptsFirstResponder: Bool { opensPage != nil && NSApp.isFullKeyboardAccessEnabled }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { bounds.insetBy(dx: 3, dy: 3).fill() }
+    override func keyDown(with event: NSEvent) {
+        if let page = opensPage, event.keyCode == 49 { context.nav.open(page) } else { super.keyDown(with: event) }
     }
     override func isAccessibilityElement() -> Bool { opensPage != nil }
     override func accessibilityRole() -> NSAccessibility.Role? { opensPage != nil ? .button : super.accessibilityRole() }
@@ -484,7 +473,7 @@ class SettingsRowView: NSView {
     private var lit = false
     func light() {
         lit = true
-        wash.fill = NSColor.controlAccentColor.withAlphaComponent(0.25)
+        wash.fill = SettingsPalette.found
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
             guard let self else { return }
             let fade = CATransition()
@@ -506,25 +495,38 @@ extension NSView {
     }
 }
 
-/// Dia's 20 pt square of colour with a white glyph.
+/// A 24 pt square of colour with a white glyph.
 final class SettingsTileView: NSView {
     private let color: NSColor
-    private let glyph: NSImage?
+    private let symbol: String
     init(symbol: String, color: NSColor) {
         self.color = color
-        glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 10, weight: .semibold).applying(.init(paletteColors: [.white])))
+        self.symbol = symbol
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { fatalError() }
-    override func draw(_ dirtyRect: NSRect) {
-        color.setFill()
-        NSBezierPath(roundedRect: bounds, xRadius: 5, yRadius: 5).fill()
-        guard let glyph else { return }
-        let scale = min(1, 14 / max(glyph.size.width, glyph.size.height)), size = NSSize(width: glyph.size.width * scale, height: glyph.size.height * scale)
-        glyph.draw(in: NSRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height))
-    }
+    override func draw(_ dirtyRect: NSRect) { Draw.tile(symbol, color, .white, in: bounds) }
+}
+
+/// Words in one of the palette's colours on lines `line` tall; with `lines` 0 on as many as they need.
+@MainActor
+func settingsLabel(_ text: String, _ size: CGFloat, _ line: CGFloat, _ weight: NSFont.Weight, _ color: NSColor, lines: Int = 1) -> NSTextField {
+    let l = lines == 1 ? NSTextField(labelWithString: "") : NSTextField(wrappingLabelWithString: "")
+    l.isSelectable = false
+    l.attributedStringValue = NSAttributedString(string: text, attributes: settingsLook(size, line, weight, color, lines: lines))
+    if lines == 1 { l.lineBreakMode = .byTruncatingTail }
+    return l
+}
+
+func settingsLook(_ size: CGFloat, _ line: CGFloat, _ weight: NSFont.Weight, _ color: NSColor, lines: Int = 0) -> [NSAttributedString.Key: Any] {
+    let style = NSMutableParagraphStyle()
+    style.minimumLineHeight = line
+    style.maximumLineHeight = line
+    style.lineBreakMode = lines == 1 ? .byTruncatingTail : .byWordWrapping
+    let font = NSFont.systemFont(ofSize: size, weight: weight)
+    // A taller line puts its extra room over the words; half of it belongs under them.
+    return [.font: font, .foregroundColor: color, .paragraphStyle: style, .baselineOffset: (line - (font.ascender - font.descender)) / 2]
 }
 
 /// Things side by side at a row's right end.
@@ -539,7 +541,7 @@ final class SettingsTrailing: NSView {
     override var isFlipped: Bool { true }
     private var shown: [NSView] { parts.filter { !$0.isHidden } }
     override var intrinsicContentSize: NSSize {
-        NSSize(width: shown.reduce(0) { $0 + $1.fittingOrIntrinsicSize.width } + CGFloat(max(0, shown.count - 1)) * 10, height: 24)
+        NSSize(width: shown.reduce(0) { $0 + $1.fittingOrIntrinsicSize.width } + CGFloat(max(0, shown.count - 1)) * 8, height: 24)
     }
     override func layout() {
         super.layout()
@@ -547,7 +549,7 @@ final class SettingsTrailing: NSView {
         for v in shown {
             let s = v.fittingOrIntrinsicSize
             v.frame = NSRect(x: x, y: ((bounds.height - s.height) / 2).rounded(), width: s.width, height: s.height)
-            x += s.width + 10
+            x += s.width + 8
         }
     }
     func changed() {
@@ -563,7 +565,8 @@ final class SettingsToolbarButtonRow: SettingsRowView {
     let button: ToolbarOptions.Button
     private let grip = SettingsGrip()
     private let backing = SettingsLayerView()
-    var lifted = false { didSet { backing.fill = lifted ? SettingsPalette.pressedButton : nil } }
+    var lifted = false { didSet { backing.fill = lifted ? SettingsPalette.lifted : nil } }
+    fileprivate override var lead: CGFloat { 18 }
 
     init(button: ToolbarOptions.Button, context: SettingsContext) {
         self.button = button
@@ -585,18 +588,20 @@ final class SettingsToolbarButtonRow: SettingsRowView {
     override func layout() {
         super.layout()
         backing.frame = bounds
-        grip.frame = NSRect(x: bounds.width - SettingsMetrics.cardRowInset - 16, y: bounds.midY - 12, width: 16, height: 24)
-        if let control { control.setFrameOrigin(NSPoint(x: grip.frame.minX - 10 - control.frame.width, y: control.frame.minY)) }
+        grip.frame = NSRect(x: SettingsMetrics.cardRowInset - 4, y: 0, width: 16, height: bounds.height)
     }
 }
 
-/// The ≡ a row is dragged by; ↑ and ↓ move it from the keyboard.
+/// The six dots a row is dragged by; ↑ and ↓ move it from the keyboard.
 final class SettingsGrip: NSView {
     var pressed: (NSEvent) -> Void = { _ in }
     var moved: (Int) -> Void = { _ in }
     override func draw(_ dirtyRect: NSRect) {
-        NSColor.tertiaryLabelColor.setFill()
-        for i in -1...1 { NSRect(x: 2, y: bounds.midY - 0.5 + CGFloat(i) * 4, width: 12, height: 1).fill(using: .sourceOver) }
+        for i in -1...1 {
+            for x in [6, 10] as [CGFloat] {
+                Draw.box(NSRect(x: x - 1.2, y: bounds.midY + CGFloat(i) * 5 - 1.2, width: 2.4, height: 2.4), corner: 1.2, SettingsPalette.faint)
+            }
+        }
     }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
     override func mouseDown(with event: NSEvent) { pressed(event) }

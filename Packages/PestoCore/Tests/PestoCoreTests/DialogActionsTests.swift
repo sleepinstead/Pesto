@@ -10,7 +10,7 @@ struct DialogActionsTests {
         #expect(actions.defaultIndex == 0)
         #expect(actions.cancelIndex == 1)
         #expect(actions.key(at: 0) == "↩")
-        #expect(actions.key(at: 1) == "ESC")
+        #expect(actions.key(at: 1) == "esc")
     }
 
     @Test func threeButtonsKeepForceQuitSeparateFromTheDefaultAction() {
@@ -21,12 +21,29 @@ struct DialogActionsTests {
         #expect(actions.key(at: 1).isEmpty)
     }
 
-    /// Arc 1.172.1's Quit sheet: "Quit, and don’t ask again" at the card's left edge, Cancel and Quit at its right.
-    @Test func quitPutsTheSecondaryChoiceAtTheLeftEdge() {
-        let actions = DialogActions([DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)])
-        #expect(actions.leadingOrder == [1])
-        #expect(actions.trailingOrder == [2, 0])
-        #expect(actions.key(at: 2).isEmpty)
+    @Test func twoButtonsShareARowAndThreePutTheMainOneOnTop() {
+        #expect(DialogActions([DialogAction("Delete", role: .destructive), .cancel]).rows == [[1, 0]])
+        let three = DialogActions([DialogAction("Save"), .cancel, DialogAction("Never on This Site", role: .secondary)])
+        #expect(three.rows == [[0], [2, 1]])
+        #expect(DialogActions([DialogAction("OK")]).rows == [[0]])
+        // Nothing stands out: they stay together.
+        let none = DialogActions([DialogAction("A", role: .secondary), DialogAction("B", role: .secondary), .cancel])
+        #expect(none.rows == [none.displayOrder])
+    }
+
+    @Test func titlesTooLongForARowStackWithCancelLast() {
+        let sync = DialogActions([DialogAction("Use That Sidebar"), .cancel, DialogAction("Replace It with This Mac’s", role: .secondary)])
+        #expect(sync.stackedOrder == [0, 2, 1])
+    }
+
+    @Test func theMainButtonsColourSaysWhatItDoes() {
+        #expect(DialogActions([DialogAction("Save"), .cancel]).kind(at: 0) == .hue(.blue))
+        #expect(DialogActions([DialogAction("Add", role: .adding), .cancel]).kind(at: 0) == .hue(.green))
+        #expect(DialogActions([DialogAction("Delete", role: .destructive), .cancel]).kind(at: 0) == .hue(.red))
+        #expect(DialogActions([DialogAction("Delete", role: .destructive), .cancel]).kind(at: 1) == .grey)
+        // Force Quit beside Try Again: red words on grey, so one button stands out.
+        #expect(DialogActions([DialogAction("Try Again"), DialogAction("Force Quit", role: .destructive), .cancel]).kind(at: 1) == .greyRed)
+        #expect(DialogActions([DialogAction("Update", role: .adding), .cancel]).defaultIndex == 0)
     }
 
     @Test func singleAcknowledgementAcceptsReturnAndEscape() {
@@ -103,13 +120,5 @@ struct DialogActionsTests {
         for keyCode: UInt16 in [36, 76, 53] {
             #expect(actions.keyOutcome(keyCode: keyCode, modifiers: 0, hasMarkedText: true) == nil)
         }
-    }
-
-    @Test func quitWithoutAskingAgainIsNotTheReturnOrEscapeAction() {
-        let actions = DialogActions([DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)])
-        #expect(actions.displayOrder == [2, 1, 0])
-        #expect(actions.defaultIndex == 0)
-        #expect(actions.cancelIndex == 1)
-        #expect(actions.key(at: 2).isEmpty)
     }
 }

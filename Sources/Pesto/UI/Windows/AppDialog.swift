@@ -15,6 +15,12 @@ final class AppDialog {
 
     let list: ListBox?
 
+    /// A small button beside the title.
+    let link: Link?
+
+    /// A line in a box: whose password it is.
+    let detail: Detail?
+
     let width: CGFloat
 
     var input: String?
@@ -36,7 +42,7 @@ final class AppDialog {
     /// A key besides Return that presses the first button, auto-repeats aside: ⌘Q again on "Quit Pesto?", as in Arc.
     var firstButtonKey: ((NSEvent) -> Bool)?
 
-    /// Arc's sheet in the app's appearance, read when its window is made: dark in Dark mode, light in Light (bug-990).
+    /// The app's appearance, read when its window is made: dark in Dark mode, light in Light (bug-990).
     private(set) var palette = DialogPalette.dark
 
     private var presentedWindow: DialogPanel?
@@ -49,12 +55,14 @@ final class AppDialog {
 
     init(title: String, message: String = "", actions: [DialogAction] = [DialogAction("OK")],
          input: String? = nil, placeholder: String = "", requiresInput: Bool = false, inputKind: DialogInputKind = .text, suppressionTitle: String? = nil,
-         icon: Icon = .none, list: ListBox? = nil, width: CGFloat = DialogMetrics.width) {
+         icon: Icon = .note, list: ListBox? = nil, link: Link? = nil, detail: Detail? = nil, width: CGFloat = DialogMetrics.width) {
         self.title = title
         self.message = message
         self.actions = DialogActions(actions)
         self.icon = icon
         self.list = list
+        self.link = link
+        self.detail = detail
         self.width = width
         self.input = input
         self.placeholder = placeholder
@@ -70,33 +78,58 @@ final class AppDialog {
 }
 
 extension AppDialog {
+    /// What the dialog is about, at its top left.
     enum Icon: Equatable {
-        case none
-        /// The install sheet (bug-998): Pesto's icon, an arrow to it, and the extension's icon (nil draws a placeholder).
-        case extensionInstall(NSImage?)
-        /// The save-password sheet (bug-1513): a key on a tile.
-        case passwordKey
-        /// The app a page becomes (Install Page as App…).
+        /// An SF Symbol on a tile of colour, grey without one.
+        case tile(String, PestoHue?)
+        /// An app's icon: Pesto's own, or the app a page becomes (Install Page as App…).
         case app(NSImage)
+        /// Pesto's icon over the title, everything in the middle ("Quit Pesto?").
+        case centredApp
+        /// The install sheet (bug-998): the extension's icon (nil draws a placeholder), an arrow and Pesto's.
+        case extensionInstall(NSImage?)
+
+        /// Something Pesto says, with nothing to choose.
+        static let note = Icon.tile("questionmark", nil)
+        static let delete = Icon.tile("trash", .red)
+
+        /// The title and what is under it stand in the middle of the card.
+        var isCentred: Bool {
+            switch self {
+            case .centredApp, .extensionInstall: return true
+            case .tile, .app: return false
+            }
+        }
     }
 
-    /// Lines in a box under the title, in Dia's style: the install sheet's "It can:" (bug-998).
+    /// Lines in a box under the title: the install sheet's "It can:" (bug-998).
     struct ListBox {
         let heading: String
         let lines: [ExtensionInstallAsk.Permission]
     }
 
+    struct Link {
+        let title: String
+        let open: () -> Void
+    }
+
+    struct Detail {
+        let symbol: String
+        let text: String
+        let end: String
+    }
+
     /// The privacy warning before a share link is made, worded for what is shared: "Folder", or "Split View" (bug-356, bug-600).
     static func shareLink(kind: String = "Folder") -> AppDialog {
         AppDialog(title: "Share this \(kind) with another Pesto user?",
-                  message: "Anyone with the link can paste it into Pesto’s address bar to view this \(kind). The link contains a snapshot and won’t receive future updates.",
-                  actions: [DialogAction("Copy Link to \(kind)"), .cancel], suppressionTitle: "Don’t show this again")
+                  message: "Anyone with the link can view this \(kind). The link holds a snapshot and won’t receive future updates.",
+                  actions: [DialogAction("Copy Link"), .cancel], suppressionTitle: "Don’t show this again", icon: .tile("square.and.arrow.up", .blue))
     }
 
-    /// "Quit Pesto?", with a switch that turns the question off (General ▸ Warn before quitting).
-    static func quit() -> AppDialog {
-        AppDialog(title: "Quit Pesto?", actions: [DialogAction("Quit"), .cancel],
-                  suppressionTitle: "Don’t ask again")
+    /// "Quit Pesto?" (General ▸ Warn before quitting). `tabs`: how many wait for the next start.
+    static func quit(tabs: Int) -> AppDialog {
+        AppDialog(title: "Quit Pesto?", message: QuitPrompt.message(tabs: tabs), actions: [DialogAction("Quit"), DialogAction("Stay", role: .cancel)],
+                  icon: .centredApp)
     }
 
     static var parentWindow: NSWindow? { parentWindow(fitting: 0) }
@@ -111,6 +144,7 @@ extension AppDialog {
             var window = candidate
             while let parent = window.parent { window = parent }
             guard window.isVisible && window.canBecomeMain else { continue }
+            window = DialogPanel.host(for: window)
             if window.frame.width >= width { return window }
             if narrower == nil { narrower = window }
         }
@@ -157,7 +191,7 @@ extension AppDialog {
     func prepareWindow(over parent: NSWindow? = nil) -> DialogPanel {
         if let window = presentedWindow { return window }
         result = .abort
-        palette = DialogPalette(dark: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) != .aqua)
+        palette = .app
         let window = DialogPanel(over: parent, content: AppDialogView(dialog: self))
         window.title = title
         window.onDismiss = { [self] in
@@ -208,146 +242,128 @@ private struct AppDialogView: View {
     private var room: CGFloat { dialog.width - 2 * DialogMetrics.inset }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: DialogMetrics.gap) {
             DialogScrollContent(width: room, maximumHeight: max(140, (NSScreen.main?.visibleFrame.height ?? 800) - 250)) {
-                details
+                AppDialogDetails(dialog: dialog)
             }
             if dialog.input != nil {
                 DialogTextField(text: Binding(get: { dialog.input ?? "" }, set: { dialog.input = $0 }), placeholder: dialog.placeholder, width: room, kind: dialog.inputKind)
-                    .padding(.top, 18)
             }
             if let title = dialog.suppressionTitle {
-                DialogSwitchRow(title: title, isOn: $dialog.isSuppressed).padding(.top, 20)
+                DialogSwitchRow(title: title, isOn: $dialog.isSuppressed)
             }
-            // Cancel sits at the card's left edge, the rest at its right.
-            // Titles too long for one row stack, the default button first: they ran off the card's edges.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    buttons(dialog.actions.leadingOrder)
-                    Spacer(minLength: 0)
-                    buttons(dialog.actions.trailingOrder)
+            VStack(spacing: 8) {
+                ForEach(dialog.actions.rows, id: \.self) { row in
+                    // Titles too long for one row stack, the main button first: they ran off the card's edges.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { buttons(row, keepTitles: true) }
+                        VStack(spacing: 8) { buttons(dialog.actions.stackedOrder.filter(row.contains)) }
+                    }
                 }
-                VStack(alignment: .trailing, spacing: 8) { buttons(dialog.actions.displayOrder.reversed()) }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, DialogMetrics.buttonGap)
         }
-        .padding(.horizontal, DialogMetrics.inset)
-        .padding(.top, DialogMetrics.top)
-        .padding(.bottom, DialogMetrics.bottom)
+        .padding(DialogMetrics.inset)
         .frame(width: dialog.width)
         .fixedSize(horizontal: false, vertical: true)
         .modifier(DialogSurface())
         .environment(\.dialogPalette, dialog.palette)
     }
 
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if case .extensionInstall(let image) = dialog.icon {
-                ExtensionInstallIcons(extensionIcon: image)
-                    .accessibilityHidden(true)
-                    .padding(.bottom, 18)
-            } else if dialog.icon == .passwordKey {
-                PasswordKeyTile()
-                    .accessibilityHidden(true)
-                    .padding(.bottom, 16)
-            } else if case .app(let image) = dialog.icon {
-                Image(nsImage: image).resizable().interpolation(.high)
-                    .frame(width: 44, height: 44)
-                    .accessibilityHidden(true)
-                    .padding(.bottom, 16)
+    private func buttons(_ order: [Int], keepTitles: Bool = false) -> some View {
+        ForEach(order, id: \.self) { index in
+            // With nothing to choose there is nothing to point at: one grey button.
+            DialogButton(title: dialog.actions.buttons[index].title, key: dialog.actions.key(at: index), enabled: dialog.isEnabled(at: index),
+                         kind: dialog.actions.buttons.count == 1 ? .grey : dialog.actions.kind(at: index), fills: true, keepsTitle: keepTitles) { dialog.select(index) }
+        }
+    }
+}
+
+/// A dialog's heading and what it lists.
+private struct AppDialogDetails: View {
+    let dialog: AppDialog
+    @Environment(\.dialogPalette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DialogMetrics.gap) {
+            if dialog.icon.isCentred { centred } else {
+                HStack(alignment: .center, spacing: 12) {
+                    DialogHeading(title: dialog.title, message: dialog.message) { lead }
+                    if let link = dialog.link { DialogLinkButton(link: link) }
+                }
             }
-            DialogHeading(title: dialog.title, message: dialog.message)
-            if let list = dialog.list {
-                DialogListBox(heading: list.heading, lines: list.lines)
-                    .padding(.top, 16)
+            if let detail = dialog.detail {
+                DialogBox(rows: [AnyView(HStack(spacing: 10) {
+                    PestoSymbol(name: detail.symbol, size: 13).foregroundStyle(Color(palette.body)).frame(width: 18)
+                    Text(detail.text).textLine(13, 18, weight: .medium).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(detail.end).font(.system(size: 13)).foregroundStyle(Color(palette.body))
+                })])
             }
+            if let list = dialog.list { DialogPermissionList(lines: list.lines) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func buttons(_ order: [Int]) -> some View {
-        ForEach(order, id: \.self) { index in
-            let action = dialog.actions.buttons[index]
-            DialogButton(title: action.title, key: dialog.actions.key(at: index), enabled: dialog.isEnabled(at: index),
-                         style: style(action.role)) { dialog.select(index) }
+    @ViewBuilder private var lead: some View {
+        switch dialog.icon {
+        case .tile(let symbol, let hue): DialogTile(symbol: symbol, hue: hue)
+        case .app(let image): DialogAppIcon(image: image)
+        case .centredApp, .extensionInstall: EmptyView()
         }
     }
 
-    private func style(_ role: DialogAction.Role) -> DialogButton.Style {
-        switch role {
-        case .primary: return .accent
-        case .destructive: return .destructive
-        case .secondary, .cancel: return .secondary
+    private var centred: some View {
+        VStack(spacing: 14) {
+            if case .extensionInstall(let image) = dialog.icon { ExtensionInstallIcons(extensionIcon: image) } else { DialogAppIcon().frame(height: 48) }
+            VStack(spacing: 4) {
+                Text(dialog.title).textLine(16, 21, weight: .title).tracking(-0.19).foregroundStyle(Color(palette.title)).accessibilityAddTraits(.isHeader)
+                let line = dialog.message.isEmpty ? dialog.list?.heading ?? "" : dialog.message
+                if !line.isEmpty { Text(line).textLine(13, 19).foregroundStyle(Color(palette.body)) }
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity)
     }
 }
 
-/// The key on the save-password sheet (bug-1513), on a tile in the dialog's own grey.
-struct PasswordKeyTile: View {
+/// "Release notes ↗" beside the title of "Pesto … is available".
+private struct DialogLinkButton: View {
+    let link: AppDialog.Link
     @Environment(\.dialogPalette) private var palette
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .fill(Color(palette.fieldFill))
-            .frame(width: 44, height: 44)
-            .overlay(key.resizable().renderingMode(.template).scaledToFit().frame(height: 24).foregroundStyle(Color(palette.title)))
-    }
-
-    /// Through NSImage: SwiftUI's Image(systemName:) draws nothing in a view cached to a bitmap (the dialog snapshots).
-    private var key: Image {
-        Image(nsImage: NSImage(systemSymbolName: "key.fill", accessibilityDescription: nil) ?? NSImage())
+        Button(action: link.open) {
+            HStack(spacing: 4) {
+                Text(link.title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color(palette.body))
+                PestoSymbol(name: "arrow.up.right", size: 8, weight: .bold).foregroundStyle(Color(palette.body))
+            }
+        }
+        .buttonStyle(PestoButtonStyle(size: .small))
+        .fixedSize()
+        .clickTarget(link.title)
     }
 }
 
-/// The row over Arc 1.176.0's install sheet (bug-998), from its 2x capture (30 Nov 2026; a screenshot, so to about half a
-/// point): the app's icon with its art 62 pt across, an arrow pointing at it from the extension, and the extension's
-/// icon in a 62 pt square, as Chromium's 128 px icons put their art in the middle 96 px (Snake's art is 47 pt). The arrow
-/// is 25.5 × 20.5 pt with a 2.25 pt round stroke, 18.5 pt from the app's art and 17.75 pt from the extension's square.
+/// Over the install sheet (bug-998): the extension's icon and an arrow to Pesto's.
 struct ExtensionInstallIcons: View {
     let extensionIcon: NSImage?
     @Environment(\.dialogPalette) private var palette
 
     var body: some View {
-        HStack(spacing: 0) {
-            // Pesto's icon, on macOS's icon grid, has its art in the middle 824 of its 1024 px, so a 77 pt square shows Arc's
-            // 62 pt of art; the row lays out the art alone.
-            Image(nsImage: NSApp.applicationIconImage).resizable()
-                .frame(width: 77, height: 77)
-                .padding(-7.5)
-            InstallArrow()
-                .stroke(Color(palette.arrow), style: StrokeStyle(lineWidth: 2.25, lineCap: .round, lineJoin: .round))
-                .frame(width: 25.5, height: 20.5)
-                .padding(.leading, 18.5)
-                .padding(.trailing, 17.75)
-            Group {
-                if let extensionIcon {
-                    Image(nsImage: extensionIcon).resizable().interpolation(.high)
-                } else {
-                    // Chromium gives every extension an icon, its puzzle piece when it has none; a made-up prompt has none.
-                    RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(palette.listFill))
-                        .overlay(Image(systemName: "puzzlepiece.extension.fill").font(.system(size: 22)).foregroundStyle(Color(palette.arrow)))
-                        .padding(7.75)
-                }
+        HStack(spacing: 16) {
+            if let extensionIcon {
+                Image(nsImage: extensionIcon).resizable().interpolation(.high).frame(width: 56, height: 56)
+            } else {
+                // Chromium gives every extension an icon, its puzzle piece when it has none; a made-up prompt has none.
+                DialogTile(symbol: "puzzlepiece.extension", hue: .purple, size: 56)
             }
-            .frame(width: 62, height: 62)
+            PestoSymbol(name: "arrow.right", size: 17, weight: .semibold).foregroundStyle(Color(palette.faint))
+            DialogAppIcon(size: 56)
         }
-    }
-
-    /// A left arrow drawn for its stroke: the tip at the left, the head 11 pt long.
-    private struct InstallArrow: Shape {
-        func path(in rect: CGRect) -> Path {
-            let inset = 1.125, mid = rect.midY
-            var path = Path()
-            path.move(to: CGPoint(x: rect.maxX - inset, y: mid))
-            path.addLine(to: CGPoint(x: rect.minX + inset, y: mid))
-            path.move(to: CGPoint(x: rect.minX + 11.25, y: rect.minY + inset))
-            path.addLine(to: CGPoint(x: rect.minX + inset, y: mid))
-            path.addLine(to: CGPoint(x: rect.minX + 11.25, y: rect.maxY - inset))
-            return path
-        }
+        .padding(.top, 4)
+        .accessibilityHidden(true)
     }
 }
 

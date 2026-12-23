@@ -31,7 +31,7 @@ enum SettingsAppControls {
 
     private static func defaultBrowser(_ row: SettingsRow) -> (NSView, (AppSettings) -> Void) {
         let system = SystemIntegration.shared
-        let button = SettingsButton("Make Default") { Task { await system.makeDefaultBrowser() } }
+        let button = FlatButton("Make Default") { Task { await system.makeDefaultBrowser() } }
         let state = SettingsRowView.valueLabel("Pesto")
         let v = SettingsTrailing([state, button])
         follow(v) { [weak v] in
@@ -95,7 +95,7 @@ enum SettingsAppControls {
         let dns = SecureDNSSetting.shared
         let now = dns.prefs?.choice == .custom ? dns.prefs?.templates ?? "" : ""
         let dialog = AppDialog(title: "Use your own DNS provider", message: "Enter its DNS over HTTPS address.",
-                               actions: [DialogAction("Use Provider"), .cancel], input: now, placeholder: "https://dns.example/dns-query{?dns}", requiresInput: true)
+                               actions: [DialogAction("Use Provider"), .cancel], input: now, placeholder: "https://dns.example/dns-query{?dns}", requiresInput: true, icon: .tile("network", .blue))
         dialog.present(over: window) { [weak window] response in
             guard response == .alertFirstButtonReturn, let typed = dialog.input else { return }
             guard let prefs = SecureDNSPrefs(.custom, custom: typed) else {
@@ -113,7 +113,7 @@ enum SettingsAppControls {
 
     private static func softwareUpdate() -> (NSView, (AppSettings) -> Void) {
         let updater = AppUpdater.shared
-        let button = SettingsButton("Check Now") { updater.press() }
+        let button = FlatButton("Check Now") { updater.press() }
         let state = SettingsRowView.valueLabel("")
         let v = SettingsTrailing([state, button])
         follow(v) { [weak v] in
@@ -127,7 +127,7 @@ enum SettingsAppControls {
 
     private static func passkeys() -> (NSView, (AppSettings) -> Void) {
         let service = PasskeyAccessService.shared
-        let button = SettingsButton("Allow…") { service.access.action.map(service.perform) }
+        let button = FlatButton("Allow…") { service.access.action.map(service.perform) }
         let state = SettingsRowView.valueLabel("")
         let v = SettingsTrailing([state, button])
         follow(v) { [weak v] in

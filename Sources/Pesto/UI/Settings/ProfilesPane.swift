@@ -16,24 +16,19 @@ struct ProfilesPane: View {
                     row(id)
                 }
             }
-            HStack(alignment: .firstTextBaseline) {
-                Text("Each profile has its own history, logins, cookies and extensions.").font(.system(size: 11)).foregroundStyle(.secondary)
-                Spacer(minLength: 12)
+            SettingsFootnote("Each profile has its own history, logins, cookies and extensions.") {
                 Button("Create Profile…") { actions.newProfile() }
             }
-            .padding(.leading, SettingsMetrics.cardRowInset)
-            .padding(.top, 12)
         }
     }
 
     private func row(_ id: UUID?) -> some View {
         let spaces = store.spaces(usingProfile: id)
         return SettingsLinkRow { nav.open(.profile, profile: id) } label: {
-            Image(systemName: "person.crop.circle.fill").font(.system(size: 18)).foregroundStyle(.secondary).frame(width: 20)
-            Text(store.profileName(id)).font(.system(size: 13)).lineLimit(1)
+            SettingsRowName(store.profileName(id), icon: SettingsIcon("person.fill", .blue))
             Spacer(minLength: 8)
             Text(spaces.isEmpty ? "Not in use" : spaces.count <= 2 ? spaces.map(\.title).joined(separator: ", ") : "\(spaces.count) spaces")
-                .font(.system(size: 13)).foregroundStyle(.secondary).lineLimit(1)
+                .textLine(13, 18).foregroundStyle(Color.settingsFaint).lineLimit(1)
         }
         .accessibilityLabel(store.profileName(id))
     }
@@ -54,9 +49,9 @@ struct SettingsLinkRow<Label: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: SettingsMetrics.rowGap) {
                 label
-                Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                Image(systemName: symbol).font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.settingsFaint)
             }
             .padding(.horizontal, SettingsMetrics.cardRowInset)
             .frame(maxWidth: .infinity, minHeight: SettingsMetrics.cardRowHeight, alignment: .leading)
@@ -103,7 +98,7 @@ struct ProfileDetailPane: View {
                     Spacer(minLength: 8)
                 }
             }
-            SettingsHeader("Tabs and files").padding(.top, 28)
+            SettingsHeader("Tabs and files").padding(.top, SettingsMetrics.sectionGap)
             SettingsCard {
                 SettingsCardRow { SettingsRowName("Archive tabs after", icon: SettingsIcon("archivebox.fill", .blue)) } trailing: {
                     SettingsMenuPicker("Archive tabs after", options: times, selection: archive, separatorBefore: .never)
@@ -114,13 +109,13 @@ struct ProfileDetailPane: View {
                 // The app the command bar's "New …" command opens (bug-375).
                 SettingsCardRow { SettingsRowName("New documents", icon: SettingsIcon("doc.fill", .blue)) } trailing: { documentPicker(profileID) }
             }
-            SettingsHeader("Language").padding(.top, 28)
+            SettingsHeader("Language").padding(.top, SettingsMetrics.sectionGap)
             SettingsCard {
                 languageRow(profileID: profileID)
                 SettingsCardDivider()
                 spellCheckRow(profileID: profileID)
             }
-            SettingsHeader("Data").padding(.top, 28)
+            SettingsHeader("Data").padding(.top, SettingsMetrics.sectionGap)
             SettingsCard {
                 ForEach(Array(Self.dataPages.enumerated()), id: \.offset) { i, page in
                     if i > 0 { SettingsCardDivider() }
@@ -146,8 +141,8 @@ struct ProfileDetailPane: View {
                         .help("Put spaces imported from Arc back on the profiles they use in Arc, with their sign-ins and extensions.")
                 }
             }
-            .padding(.leading, SettingsMetrics.cardRowInset)
-            .padding(.top, 20)
+            .padding(.leading, 2)
+            .padding(.top, SettingsMetrics.sectionGap)
         }
         .disabled(store.profilePath(profile: profileID) == nil && profileID != nil)
     }
@@ -252,7 +247,7 @@ struct ProfileDetailPane: View {
         guard let window = AppDialog.parentWindow else { return }
         let dialog = AppDialog(title: "Rename your Profile",
                                message: "This won’t affect the names of any of the Spaces associated with this Profile.",
-                               actions: [DialogAction("Save"), .cancel], input: store.profileName(id), placeholder: "Profile name", requiresInput: true)
+                               actions: [DialogAction("Save"), .cancel], input: store.profileName(id), placeholder: "Profile name", requiresInput: true, icon: .tile("pencil", .blue))
         dialog.present(over: window) { response in
             guard response == .alertFirstButtonReturn, let name = dialog.input else { return }
             store.renameProfile(id, to: name)
@@ -263,7 +258,7 @@ struct ProfileDetailPane: View {
         guard let window = AppDialog.parentWindow else { return }
         let dialog = AppDialog(title: "Delete “\(profile.name)”?",
                                message: "Deleting this Profile will permanently remove any cookies, history, preferences, and logins that belong to it.",
-                               actions: [DialogAction("Delete Profile", role: .destructive), .cancel])
+                               actions: [DialogAction("Delete Profile", role: .destructive), .cancel], icon: .delete)
         dialog.present(over: window) { response in
             if response == .alertFirstButtonReturn { store.deleteProfile(profile.id) }
         }

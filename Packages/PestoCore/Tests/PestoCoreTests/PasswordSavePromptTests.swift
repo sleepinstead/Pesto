@@ -3,16 +3,15 @@ import Foundation
 import Testing
 
 struct PasswordSavePromptTests {
-    /// Chromium's save prompt as the engine sends it reads as Arc 1.178's sheet: "Save password for <host>?", Arc's line under
-    /// it, and its three buttons, word for word from Arc's own strings (Arc 1.178.1, 17 Dec 2026).
+    /// Chromium's save prompt as the engine sends it: "Save password for <host>?", a line under it and three buttons.
     @Test(.bug(id: "bug-1513"))
     func theEnginesPromptReadsAsArcs() throws {
         let prompt = try #require(PasswordSavePrompt(bridge: ["host": "the-internet.herokuapp.com", "username": "tomsmith"]))
         #expect(prompt.host == "the-internet.herokuapp.com")
         #expect(prompt.username == "tomsmith")
         #expect(prompt.title == "Save password for the-internet.herokuapp.com?")
-        #expect(PasswordSavePrompt.message == "That way, it\u{2019}ll be auto-filled next time")
-        #expect(PasswordSavePrompt.buttons == ["Save", "No", "Never on this site"])
+        #expect(PasswordSavePrompt.message == "That way, it\u{2019}ll be auto-filled next time.")
+        #expect(PasswordSavePrompt.buttons == ["Save", "Not Now", "Never on This Site"])
     }
 
     /// Without a host (a page of the browser's own, a file) Arc asks "Save this password?".
@@ -30,7 +29,7 @@ struct PasswordSavePromptTests {
     }
 
     /// The sheet's buttons in the order PasswordSavePrompt.buttons lists them answer as Chromium's bubble does: Save saves,
-    /// No is Chromium's Not now, Never on this site blocks the site; closed without a choice (its window went, or Chromium
+    /// Not Now asks again, Never on This Site blocks the site; closed without a choice (its window went, or Chromium
     /// took it back) is no answer at all, which Chromium counts as the bubble's ✕.
     @Test(.bug(id: "bug-1513"))
     func eachButtonAnswersAsChromiumsBubble() {
@@ -43,15 +42,13 @@ struct PasswordSavePromptTests {
         #expect([PasswordSavePrompt.Answer.save, .notNow, .never, .dismissed].map(\.rawValue) == [0, 1, 2, 3])
     }
 
-    /// The sheet's buttons as Arc lays them out: Save the default (Return), No the cancel (Esc), Never on this site at the
-    /// card's left edge.
+    /// Save the default (Return) over Never on This Site and Not Now, the cancel (Esc).
     @Test(.bug(id: "bug-1513"))
     func theButtonsSitAsArcs() {
         let actions = DialogActions(PasswordSavePrompt.actions)
         #expect(actions.buttons.map(\.title) == PasswordSavePrompt.buttons)
         #expect(actions.key(at: 0) == "↩")
-        #expect(actions.key(at: 1) == "ESC")
-        #expect(actions.leadingOrder == [1])
-        #expect(actions.trailingOrder == [2, 0])
+        #expect(actions.key(at: 1) == "esc")
+        #expect(actions.rows == [[0], [2, 1]])
     }
 }

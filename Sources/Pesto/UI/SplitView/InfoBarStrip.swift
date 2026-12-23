@@ -1,14 +1,15 @@
 import AppKit
+import PestoCore
 
 /// Chrome's bars over a page, drawn by Pesto for the Chromium engine (PageInfoBar): Chrome would draw them in its
-/// never-shown window. One 40 pt row per bar, top first, as Chrome stacks them: the message, the bar's link and
-/// buttons, and its ✕ 20 pt in from the right edge (bug-241: the debugger bar's Cancel and ✕ take clicks).
+/// never-shown window. A card per bar, top first as Chrome stacks them: the message, then the bar's link and buttons and
+/// its ✕ (bug-241: the debugger bar's Cancel and ✕ take clicks).
 final class InfoBarStrip: NSView {
     /// A press: the bar's id and "ok", "cancel", "link" or "close" (PestoBrowser.infoBar(_:action:)).
     var onAction: ((Int, String) -> Void)?
 
     private(set) var bars: [PageInfoBar] = []
-    private var rows: [NSView] = []
+    private var rows: [Row] = []
 
     override var isFlipped: Bool { true }
 
@@ -18,93 +19,73 @@ final class InfoBarStrip: NSView {
         guard bars != self.bars else { return }
         self.bars = bars
         rows.forEach { $0.removeFromSuperview() }
-        rows = bars.map(makeRow)
+        rows = bars.map { bar in Row(bar) { [weak self] in self?.onAction?(bar.id, $0) } }
         rows.forEach(addSubview)
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
-        let h = CGFloat(PageInfoBar.height)
+        let h = CGFloat(PageInfoBar.height), gap = CGFloat(PageInfoBar.gap)
         for (i, row) in rows.enumerated() {
-            row.frame = NSRect(x: 0, y: CGFloat(i) * h, width: bounds.width, height: h)
-            layoutRow(row)
+            row.frame = NSRect(x: gap, y: gap + CGFloat(i) * (h + gap), width: max(0, bounds.width - 2 * gap), height: h)
         }
     }
 
-    private func makeRow(_ bar: PageInfoBar) -> NSView {
-        let row = NSView()
-        row.wantsLayer = true
-        row.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        let line = NSView()
-        line.wantsLayer = true
-        line.layer?.backgroundColor = NSColor.separatorColor.cgColor
-        line.identifier = .init("line")
-        row.addSubview(line)
-        let label = NSTextField(labelWithString: bar.message)
-        label.font = .systemFont(ofSize: 13)
-        label.lineBreakMode = .byTruncatingTail
-        label.identifier = .init("message")
-        row.addSubview(label)
-        func button(_ title: String, _ action: String) -> NSButton {
-            let b = ActionButton(title: title) { [weak self] in self?.onAction?(bar.id, action) }
-            b.bezelStyle = .push
-            b.identifier = .init("button")
-            return b
-        }
-        if let link = bar.link {
-            let b = button(link, "link")
-            b.isBordered = false
-            b.contentTintColor = .linkColor
-            row.addSubview(b)
-        }
-        if let ok = bar.ok { row.addSubview(button(ok, "ok")) }
-        if let cancel = bar.cancel { row.addSubview(button(cancel, "cancel")) }
-        if bar.closeable {
-            let close = ActionButton(title: "") { [weak self] in self?.onAction?(bar.id, "close") }
-            close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")
-            close.isBordered = false
-            close.imagePosition = .imageOnly
-            close.contentTintColor = .secondaryLabelColor
-            close.identifier = .init("close")
-            row.addSubview(close)
-        }
-        return row
-    }
+    private final class Row: NSView {
+        private let icon = NSImageView()
+        private let message: NSTextField
+        /// In Chrome's order, the ✕ last.
+        private var buttons: [PressView] = []
 
-    /// The ✕ centred 20 pt in from the right edge, the buttons to its left in Chrome's order, the message in what
-    /// is left.
-    private func layoutRow(_ row: NSView) {
-        let b = row.bounds
-        var right = b.width
-        for v in row.subviews where v.identifier?.rawValue == "close" {
-            v.frame = NSRect(x: b.width - 20 - 12, y: (b.height - 24) / 2, width: 24, height: 24)
-            right = v.frame.minX - 8
+        init(_ bar: PageInfoBar, press: @escaping (String) -> Void) {
+            message = NSTextField(labelWithString: bar.message)
+            super.init(frame: .zero)
+            icon.image = PestoSymbol.image("info.circle", 14, .medium)
+            message.font = .systemFont(ofSize: 13)
+            message.lineBreakMode = .byTruncatingTail
+            message.toolTip = bar.message
+            if let link = bar.link { buttons.append(FlatButton(link, kind: .quiet, size: .medium) { press("link") }) }
+            if let ok = bar.ok { buttons.append(FlatButton(ok, kind: bar.kind(of: ok), size: .medium) { press("ok") }) }
+            if let cancel = bar.cancel { buttons.append(FlatButton(cancel, kind: bar.kind(of: cancel), size: .medium) { press("cancel") }) }
+            if bar.closeable { buttons.append(GlyphButton("xmark", points: 11, label: "Close") { _ in press("close") }) }
+            for v in [icon, message] + buttons as [NSView] { addSubview(v) }
         }
-        for v in row.subviews.reversed() where v.identifier?.rawValue == "button" {
-            let size = v.fittingSize
-            v.frame = NSRect(x: right - size.width, y: (b.height - size.height) / 2, width: size.width, height: size.height)
-            right = v.frame.minX - 6
-        }
-        for v in row.subviews where v.identifier?.rawValue == "message" {
-            let h = ceil(v.fittingSize.height)
-            v.frame = NSRect(x: 12, y: (b.height - h) / 2, width: max(0, right - 12 - 8), height: h)
-        }
-        for v in row.subviews where v.identifier?.rawValue == "line" {
-            v.frame = NSRect(x: 0, y: b.height - 1, width: b.width, height: 1)
-        }
-    }
 
-    /// A button that runs a closure.
-    private final class ActionButton: NSButton {
-        private var handler: () -> Void = {}
-        convenience init(title: String, handler: @escaping () -> Void) {
-            self.init(frame: .zero)
-            self.title = title
-            self.handler = handler
-            target = self
-            action = #selector(fire)
+        required init?(coder: NSCoder) { fatalError() }
+
+        override var isFlipped: Bool { true }
+
+        override func draw(_ dirtyRect: NSRect) {
+            let palette = DialogPalette.of(effectiveAppearance)
+            Draw.box(bounds, corner: DialogMetrics.corner, NSColor(palette.card))
+            Draw.edge(bounds, corner: DialogMetrics.corner, NSColor(palette.ink, alpha: palette.edgeOpacity))
         }
-        @objc private func fire() { handler() }
+
+        override func viewWillDraw() {
+            super.viewWillDraw()
+            let palette = DialogPalette.of(effectiveAppearance)
+            icon.contentTintColor = NSColor(palette.body)
+            message.textColor = NSColor(palette.title)
+        }
+
+        override func viewDidChangeEffectiveAppearance() {
+            super.viewDidChangeEffectiveAppearance()
+            needsDisplay = true
+        }
+
+        override func layout() {
+            super.layout()
+            let h = bounds.height
+            var right = bounds.width - 8
+            for b in buttons.reversed() {
+                let size = b.intrinsicContentSize
+                b.frame = NSRect(x: right - size.width, y: (h - size.height) / 2, width: size.width, height: size.height)
+                right = b.frame.minX - 8
+            }
+            icon.frame = NSRect(x: 14, y: (h - 16) / 2, width: 16, height: 16)
+            let lh = ceil(message.fittingSize.height)
+            message.frame = NSRect(x: 40, y: (h - lh) / 2, width: max(0, right - 40), height: lh)
+        }
     }
 }

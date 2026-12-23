@@ -11,14 +11,14 @@ struct FilterListGroupCard<Rows: View>: View {
     var body: some View {
         let summary = "\(selected) of \(total) selected"
         SettingsCard {
-            Button { isExpanded.toggle() } label: {
+            Button { withAnimation(.easeOut(duration: 0.16)) { isExpanded.toggle() } } label: {
                 SettingsCardRow {
                     icon
-                    Text(title).fontWeight(.medium)
+                    SettingsWords(title: title)
                 } trailing: {
-                    Text(summary).foregroundStyle(.secondary).monospacedDigit()
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
-                        .font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text("\(selected) of \(total)").textLine(13, 18).foregroundStyle(Color.settingsFaint).monospacedDigit()
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.settingsFaint)
+                        .rotationEffect(.degrees(isExpanded ? 180 : 0)).accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
             }

@@ -1,21 +1,25 @@
 import AppKit
 import SwiftUI
 
-/// Settings' switches are the macOS switch (an NSSwitch) in the system's accent colour (bug-1772, bug-1788), in Dia's mini size:
-/// the rows drawn in AppKit use SettingsSwitch and the SwiftUI blocks `.settingsSwitch()`. Both hold the setting's state.
+/// Settings' switches are the dialogs' own, 34 × 20 pt (bug-1772, bug-1788): the rows drawn in AppKit use SettingsSwitch and
+/// the SwiftUI blocks `.settingsSwitch()`. Both hold the setting's state and tell VoiceOver what they are.
 @main
 struct SettingsSwitchesTests {
     @MainActor static func main() {
         _ = NSApplication.shared
         NSApp.finishLaunching()
-        settingsSwitchesAreMacOSSwitches()
+        // Ask SwiftUI to materialize the accessibility tree for this test process.
+        _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(getpid()), "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        settingsSwitchesHoldTheirSettings()
         settingsSwitchTellsOnlyWhatThePersonDid()
         everyIconIsASymbolOfThisMac()
         picturesAreARadioGroup()
+        onlyTheButtonUnderThePointerLights()
+        aBlockGrowsWithWhatItHolds()
     }
 
     // promise: bug-1772 bug-1788
-    @MainActor static func settingsSwitchesAreMacOSSwitches() {
+    @MainActor static func settingsSwitchesHoldTheirSettings() {
         var a = true, b = false
         let view = VStack {
             SettingsToggleRow("Row", detail: "A row", isOn: Binding(get: { a }, set: { a = $0 }))
@@ -27,17 +31,21 @@ struct SettingsSwitchesTests {
         window.orderFront(nil)
         host.layoutSubtreeIfNeeded()
         window.displayIfNeeded()
-        func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
-        let switches = views(host).compactMap { $0 as? NSSwitch }
-        precondition(switches.count == 2, "macOS switches: \(switches.count)")
-        precondition(switches.map(\.state) == [.on, .off], "states: \(switches.map(\.state.rawValue))")
-        precondition(switches.allSatisfy { $0.controlSize == .mini }, "sizes: \(switches.map(\.controlSize.rawValue))")
+        func switches(_ element: AnyObject) -> [AnyObject] {
+            element.accessibilityRole?() == .checkBox ? [element] : (element.accessibilityChildren?() ?? []).flatMap { switches($0 as AnyObject) }
+        }
+        let found = switches(host)
+        precondition(found.map { $0.accessibilityLabel?() } == ["Row", "Other"], "switches: \(found.map { $0.accessibilityLabel?() ?? "" })")
+        let states = found.map { (($0 as? NSObject)?.value(forKey: "accessibilityValue") as? NSNumber)?.intValue }
+        precondition(states == [1, 0], "states: \(states)")
+        precondition(found[1].accessibilityPerformPress?() == true && b && a, "a press turns its own setting")
         window.orderOut(nil)
 
         let own = SettingsSwitch(label: "Own")
         own.isOn = true
-        precondition(own.state == .on && own.controlSize == .mini && own.accessibilityLabel() == "Own", "the AppKit rows' switch")
-        print("Settings switches: macOS switches, mini, holding their settings, passed")
+        precondition(own.accessibilityValue() as? Int == 1 && own.accessibilityLabel() == "Own" && own.accessibilitySubrole() == .switch
+                     && own.intrinsicContentSize == NSSize(width: 34, height: 20), "the AppKit rows' switch")
+        print("Settings switches: one size, holding their settings, passed")
     }
 
     /// A name SF Symbols doesn't have would leave a bare square.
@@ -55,7 +63,7 @@ struct SettingsSwitchesTests {
         let v = SettingsPictureChoice(label: "Theme", titles: ["Automatic", "Light", "Dark"], pictures: [.themeAutomatic, .themeLight, .themeDark])
         var picked: [Int] = []
         v.picked = { picked.append($0) }
-        precondition(v.intrinsicContentSize == NSSize(width: 260, height: 72), "size \(v.intrinsicContentSize)")
+        precondition(v.intrinsicContentSize == NSSize(width: 252, height: 74), "size \(v.intrinsicContentSize)")
         let cells = v.subviews
         func chosen() -> [Bool] { cells.map { ($0.accessibilityValue() as? Int) == 1 } }
         precondition(chosen() == [true, false, false] && cells.allSatisfy { $0.accessibilityRole() == .radioButton })
@@ -67,7 +75,7 @@ struct SettingsSwitchesTests {
         v.isEnabled = false
         _ = cells[0].accessibilityPerformPress()
         precondition(picked == [2], "off: \(picked)")
-        for p in SettingsPicture.allCases { precondition(SettingsPictureArt.image(p).tiffRepresentation != nil, p.rawValue) }
+        for p in SettingsPicture.allCases { for dark in [true, false] { precondition(SettingsPictureArt.image(p, dark: dark).tiffRepresentation != nil, p.rawValue) } }
         print("Settings pictures: one chosen, picked by a press, passed")
     }
 
@@ -79,8 +87,57 @@ struct SettingsSwitchesTests {
         own.isOn = true
         own.isOn = false
         precondition(told.isEmpty, "showing the setting told \(told)")
-        own.performClick(nil)
+        precondition(own.accessibilityPerformPress())
         precondition(told == [true] && own.isOn, "a click told \(told)")
         print("Settings switches: only a click changes the setting, passed")
+    }
+
+    /// The pointer lights one button at a time: each one's tracking area is its own bounds, in a view that clips nothing.
+    @MainActor static func onlyTheButtonUnderThePointerLights() {
+        let window = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 300, height: 200), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let buttons = (0..<2).map { FlatButton("Button \($0)") {} }
+        for (i, b) in buttons.enumerated() {
+            b.frame = NSRect(x: 20, y: 20 + CGFloat(i) * 60, width: 120, height: 32)
+            window.contentView!.addSubview(b)
+        }
+        window.orderBack(nil)
+        for b in buttons {
+            b.updateTrackingAreas()
+            precondition(b.trackingAreas.map(\.rect) == [b.bounds] && !b.trackingAreas[0].options.contains(.inVisibleRect), "tracks \(b.trackingAreas)")
+            b.isHidden = true
+            b.updateTrackingAreas()
+            precondition(b.trackingAreas.isEmpty, "a hidden one tracks nothing")
+        }
+        print("Buttons: only the one under the pointer lights, passed")
+    }
+
+    /// Performance grew with its first reading and lost its top: the form wasn't told, and the block drew past both its ends.
+    @MainActor static func aBlockGrowsWithWhatItHolds() {
+        final class Rows: ObservableObject { @Published var count = 1 }
+        struct Block: View {
+            @ObservedObject var rows: Rows
+            var body: some View { VStack(spacing: 0) { ForEach(0..<rows.count, id: \.self) { _ in Color.red.frame(height: 40) } } }
+        }
+        let rows = Rows(), block = SettingsBlockView(Block(rows: rows))
+        let window = NSWindow(contentRect: NSRect(x: -9000, y: -9000, width: 300, height: 600), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView!.addSubview(block)
+        let fit = { block.frame = NSRect(x: 0, y: 0, width: 300, height: block.height(width: 300)) }
+        block.resized = fit
+        fit()
+        window.orderBack(nil)
+        func settle() { RunLoop.main.run(until: Date() + 0.2) }
+        settle()
+        precondition(block.frame.height == 40, "\(block.frame)")
+        rows.count = 9
+        settle()
+        precondition(block.frame.height == 360, "grown: \(block.frame)")
+        rows.count = 2
+        settle()
+        precondition(block.frame.height == 80, "shrunk: \(block.frame)")
+        print("Settings blocks: as tall as what they hold, passed")
     }
 }

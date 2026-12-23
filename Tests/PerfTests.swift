@@ -57,6 +57,12 @@ enum PerfTests {
     }
 
     /// Runs the main run loop, as Pesto's does, for `seconds`.
+    /// At least 0.6 s, and on a busy Mac until the recorder has written `file`, 10 s at most.
+    static func spin(until file: URL) {
+        spin(0.6)
+        let end = Date() + 10
+        while !FileManager.default.fileExists(atPath: file.path), Date() < end { spin(0.05) }
+    }
     static func spin(_ seconds: Double) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
     @MainActor static func report() -> PerfReport? {
@@ -230,8 +236,8 @@ enum PerfTests {
         expect(!FileManager.default.fileExists(atPath: c.folder.path), "and nothing written")
 
         PerfRecorder.setRecording(true)
-        spin(0.6)
         let files = PerfFiles(folder: c.folder)
+        spin(until: files.marker)
         expect(FileManager.default.fileExists(atPath: files.marker.path), "turned on: a session starts")
         PerfRecorder.setRecording(false)
         expect(!FileManager.default.fileExists(atPath: files.marker.path), "turned off: its marker goes")
@@ -425,8 +431,8 @@ enum PerfTests {
     @MainActor static func pausingStopsSamplingAndWatchdogUntilResumed() {
         let c = config("paused")
         start(c)
-        spin(0.6)
         let files = PerfFiles(folder: c.folder)
+        spin(until: files.blackBox)
         if let raw = try? String(contentsOf: files.blackBox, encoding: .utf8) {
             expect(!raw.contains("\n  "), "blackbox.json is written compactly without pretty indentation")
         } else {

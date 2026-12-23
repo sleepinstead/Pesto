@@ -1,6 +1,7 @@
 import Foundation
 
-/// The colours a space can have: Dia's eight, as its Create Profile dialog shows them (2x screenshot, 22 Dec 2026).
+/// The colours a space can have: Dia's eight, as its Create Profile dialog shows them (2x screenshot, 22 Dec 2026),
+/// but for a lighter graphite that shows on Pesto's dialog.
 /// Each is one flat colour over the whole window frame: graphite is Dia's own near-black or near-white, the others
 /// tint it. A theme from before (a gradient, an Arc import) stays as it is until a colour is picked.
 public enum SpaceColor: String, CaseIterable, Codable, Sendable {
@@ -11,7 +12,7 @@ public enum SpaceColor: String, CaseIterable, Codable, Sendable {
     /// The swatch's fill.
     public var hex: String {
         switch self {
-        case .graphite: return "#45474B"
+        case .graphite: return "#5F636A"
         case .green: return "#008E59"
         case .blue: return "#0081C3"
         case .purple: return "#635DAA"
@@ -64,8 +65,7 @@ public enum SpaceColor: String, CaseIterable, Codable, Sendable {
 public struct SpaceDraft: Equatable, Sendable {
     public var name = ""
     public var color: SpaceColor
-    /// On: the space uses the profile of the one it was made from. Off: a new profile of its own, signed out everywhere.
-    public var sharesData = true
+    public var icon = SpaceIcon.symbol("square.stack.3d.up.fill")
 
     public init(color: SpaceColor) { self.color = color }
 

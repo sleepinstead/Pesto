@@ -204,7 +204,7 @@ enum AppLinkPrompt {
         let ask = AppLinks.ask(app: name, initiator: origin, rememberable: rememberable, pageHost: URL(string: browser.currentURL)?.host)
         PestoLog.note("page \(page) asks to open \(name) for \(scheme)" + (ask.alwaysAllow == nil ? "" : ", always allow offered for \(origin ?? "?")"))
         let alert = AppDialog(title: ask.title, message: ask.message, actions: [DialogAction("Open \(name)"), .cancel],
-                              suppressionTitle: ask.alwaysAllow)
+                              suppressionTitle: ask.alwaysAllow, icon: .tile("arrow.up.forward.app", .blue))
         alert.present(over: window) { [weak browser] response in
             guard let browser else { return }
             guard response == .alertFirstButtonReturn else {

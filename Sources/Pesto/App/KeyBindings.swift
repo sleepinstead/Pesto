@@ -35,10 +35,6 @@ extension Shortcut {
     }
 }
 
-enum MenuSection: String, Codable {
-    case app, file, edit, view, tabs, spaces, archive, window, help, none
-}
-
 /// An app command. Arc keeps the same shape: identifier + name + default
 /// shortcut + the phrases type-travel matches ("typeTravelTriggers").
 struct KeyAction: Identifiable, Hashable {

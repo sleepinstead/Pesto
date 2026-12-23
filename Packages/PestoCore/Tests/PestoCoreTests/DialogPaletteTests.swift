@@ -5,18 +5,16 @@ struct DialogPaletteTests {
     private func hex(_ c: RGB) -> String {
         String(format: "#%02X%02X%02X", Int((c.r * 255).rounded()), Int((c.g * 255).rounded()), Int((c.b * 255).rounded()))
     }
-    private func luminance(_ c: RGB) -> Double { 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b }
+    private func luminance(_ c: RGB) -> Double { ColorContrast.luminance((c.r, c.g, c.b)) }
+    /// WCAG's contrast: 4.5 is the least for text of this size.
+    private func contrast(_ a: RGB, _ b: RGB) -> Double {
+        ColorContrast.contrast((a.r, a.g, a.b), (b.r, b.g, b.b))
+    }
 
-    /// Dia's Create Profile dialog, 2x screenshot, 22 Dec 2026.
-    @Test func inDarkModeTheCardIsDias() {
-        let dark = DialogPalette.dark
-        #expect(hex(dark.card) == "#1C1C1C")
-        #expect(hex(dark.cardEdge) == "#464646")
-        #expect(hex(dark.secondaryFill) == "#2F2F2F")
-        #expect(hex(dark.fieldFill) == "#333333")
-        #expect(hex(dark.accentDisabled) == "#E2E2E2")
-        #expect(hex(dark.accentLabelDisabled) == "#6A6A6A")
-        #expect(dark == DialogPalette(dark: true) && dark.isDark)
+    @Test func theCardIsGraphiteInTheDarkAndWhiteInTheLight() {
+        #expect(hex(DialogPalette.dark.card) == "#1F2022")
+        #expect(hex(DialogPalette.light.card) == "#FFFFFF")
+        #expect(DialogPalette.dark == DialogPalette(dark: true) && DialogPalette.dark.isDark && !DialogPalette.light.isDark)
     }
 
     /// Light mode's card is light with dark text; the sheet used to stay dark there.
@@ -24,28 +22,32 @@ struct DialogPaletteTests {
     func inLightModeTheCardIsLight() {
         let light = DialogPalette.light
         #expect(luminance(light.card) > 0.9)
-        #expect(luminance(light.title) < 0.15 && luminance(light.label) < 0.15 && luminance(light.body) < 0.4)
-        #expect(luminance(light.secondaryFill) > 0.8)
+        #expect(luminance(light.title) < 0.05 && luminance(light.body) < 0.2)
+        #expect(luminance(light.button(.grey).rest.color) > 0.7)
     }
 
-    /// In both appearances the default button is the one that stands out, and every title reads on its fill.
-    @Test func buttonsReadOnTheirFills() {
-        for p in [DialogPalette.dark, .light] {
-            #expect(abs(luminance(p.accentFill) - luminance(p.card)) > 0.6)
-            #expect(abs(luminance(p.accentFill) - luminance(p.accentLabel)) > 0.6)
-            #expect(abs(luminance(p.secondaryFill) - luminance(p.label)) > 0.6)
-            #expect(abs(luminance(p.fieldFill) - luminance(p.fieldText)) > 0.6)
+    @Test(arguments: [DialogPalette.dark, .light])
+    func wordsReadOnTheCardAndInAField(_ p: DialogPalette) {
+        for ground in [p.card, p.fieldFill, p.settingsList] {
+            for words in [p.title, p.body, p.faint, p.link, p.error] { #expect(contrast(words, ground) >= 4.5, "\(hex(words)) on \(hex(ground))") }
         }
-        #expect(DialogPalette.dark.destructiveFill == DialogPalette.light.destructiveFill)
     }
 
-    /// The install sheet's arrow and its "It can:" box are mixes of the ink over the card (bug-998).
-    @Test(.bug(id: "bug-998"))
-    func theInstallSheetsArrowAndBoxAreMixesOfTheInk() {
-        for p in [DialogPalette.dark, .light] {
-            #expect(p.arrow == p.card.mixed(with: p.title, 0.28))
-            #expect(p.listFill == p.card.mixed(with: p.title, 0.05))
+    @Test(arguments: [DialogPalette.dark, .light])
+    func aButtonsTitleReadsInEachState(_ p: DialogPalette) {
+        for kind in PestoHue.allCases.map(ButtonKind.hue) + [.grey, .greyRed] {
+            let c = p.button(kind)
+            for fill in [c.rest, c.hover, c.press] { #expect(contrast(c.label, fill.color) >= 4.5, "\(kind) on \(hex(fill.color))") }
         }
-        #expect(hex(DialogPalette.dark.listFill) == "#272727")
+    }
+
+    @Test func aButtonIsFlatAndAnswersThePointer() {
+        let blue = DialogPalette.dark.button(.hue(.blue))
+        #expect(blue.fill(hovered: false, pressed: false) == .init(PestoHue.blue.rest))
+        #expect(blue.fill(hovered: true, pressed: false) == .init(PestoHue.blue.hover))
+        #expect(blue.fill(hovered: true, pressed: true) == .init(PestoHue.blue.press))
+        #expect(DialogPalette.dark.button(.quiet).rest.opacity == 0)
+        let off = DialogPalette.dark.offButton
+        #expect(off.rest == off.hover && off.rest == off.press)
     }
 }

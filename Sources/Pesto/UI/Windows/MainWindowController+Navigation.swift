@@ -9,9 +9,8 @@ extension MainWindowController {
     /// Pesto's toast with the row's action, staying until its ✕ so it isn't missed.
     func showUpdateToast(_ notice: UpdateNotice) {
         guard let window else { return }
-        let page = shell.webContainer.convert(shell.webContainer.bounds, to: nil)
-        toast.show(notice.toast, action: ShinyToast.Action(title: notice.button) { AppUpdater.shared.pressNotice() },
-                   page: page, in: window, theme: focusedSpace.theme, onClose: {})
+        toast.show(.init(notice.toast, .pesto), action: PestoToast.Action(notice.button, kind: .hue(.green)) { AppUpdater.shared.pressNotice() },
+                   page: toastPage, in: window, onClose: {})
     }
 
     /// A Peek's page loads in the tab the Peek came from (⌘-click on Expand, bug-380): the tab

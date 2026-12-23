@@ -4751,12 +4751,12 @@ enum BrowserManagerLifecycleTests {
         manager.browser(caller, requestsPermissionForOrigin: "https://meet.example", kinds: 2) { answers.append("mic \($0)") }
         expect(AppDialog.presented.isEmpty && answers.isEmpty, "a page behind the tab in front asks nothing while it is behind")
         manager.show(behind, focus: false)
-        expect(AppDialog.presented.map(\.title) == ["https://meet.example wants to use your microphone"],
+        expect(AppDialog.presented.map(\.title) == ["meet.example wants to use your microphone"],
                "its tab coming to the front puts its sheet up")
         manager.browser(caller, requestsPermissionForOrigin: "https://meet.example", kinds: 8) { answers.append("notifications \($0)") }
         expect(AppDialog.presented.count == 1, "a second request waits for the sheet before it")
         AppDialog.presented[0].answer(.alertFirstButtonReturn)
-        expect(answers == ["mic true"] && AppDialog.presented.map(\.title).last == "https://meet.example wants to show notifications",
+        expect(answers == ["mic true"] && AppDialog.presented.map(\.title).last == "meet.example wants to show notifications",
                "Allow answers the first request, and the next one asks")
         AppDialog.presented[1].answer(.alertSecondButtonReturn)
         expect(answers == ["mic true", "notifications false"], "Block answers the second")
@@ -4788,7 +4788,7 @@ enum BrowserManagerLifecycleTests {
         otherManager.show(mover, focus: false)
         await drainMainQueue()
         expect(otherManager.runtime(for: mover)?.browser === moving
-               && AppDialog.presented.map(\.title).last == "https://call.example wants to use your camera and microphone",
+               && AppDialog.presented.map(\.title).last == "call.example wants to use your camera and microphone",
                "a page moved to another window asks there")
         AppDialog.presented.last!.answer(.alertFirstButtonReturn)
         expect(answers.last == "call true", "and its answer reaches the page")
@@ -4796,7 +4796,7 @@ enum BrowserManagerLifecycleTests {
         // Chromium withdrew the request (the page navigated): its sheet goes and nothing answers.
         manager.browser(page(manager, front), requestsPermissionForOrigin: "https://example.test", kinds: 4) { answers.append("location \($0)") }
         let sheet = AppDialog.presented.last!
-        expect(sheet.title == "https://example.test wants to use your location" && sheet.isUp, "the tab in front asks at once")
+        expect(sheet.title == "example.test wants to use your location" && sheet.isUp, "the tab in front asks at once")
         manager.browserWithdrewPermissionRequest(page(manager, front))
         expect(!sheet.isUp && answers.last == "call true", "a withdrawn request's sheet goes, unanswered")
         manager.browser(caller, requestsPermissionForOrigin: "https://meet.example", kinds: 2) { answers.append("mic again \($0)") }
@@ -4836,7 +4836,7 @@ enum BrowserManagerLifecycleTests {
         var answers: [Bool] = []
         manager.browser(page(manager, asking), requestsPermissionForOrigin: "https://router.example", kinds: 1 << 7) { answers.append($0) }
         let first = AppDialog.presented.last
-        expect(first?.title == "https://router.example wants to access other devices on your local network"
+        expect(first?.title == "router.example wants to access other devices on your local network"
                && first?.anchor === webArea && first?.isUp == true,
                "the request asks in a card on its tab's page")
         manager.show(other, focus: false)

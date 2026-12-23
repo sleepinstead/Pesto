@@ -23,7 +23,7 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
     /// the window's delegate is weak: without this, nothing heard the way out of full screen end, and the window stayed
     /// behind, black and empty, where the tab's card was (bug-1538).
     private var leaving: VideoSpaceWindow?
-    let toast = ShinyToast()
+    let toast = PestoToast()
     private let content = VideoSpaceContent()
     /// The browser window's space's colours, for the toast.
     private let theme: SpaceTheme
@@ -114,8 +114,8 @@ final class VideoSpaceWindow: NSObject, NSWindowDelegate {
         updateTitleBarFill(windowFullScreen: true)
         focusPage()
         // Arc's "To exit full screen, press ⎋.", as when a page takes the browser window full screen.
-        if let text = ExclusiveAccessNotice.pageFullscreenToast(.enter)?.text {
-            toast.show(text, page: content.bounds, in: window, theme: theme)
+        if let notice = ExclusiveAccessNotice.pageFullscreenToast(.enter) {
+            toast.show(notice.message, page: content.bounds, in: window)
         }
     }
 

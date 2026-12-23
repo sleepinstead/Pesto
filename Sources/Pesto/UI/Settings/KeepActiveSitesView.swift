@@ -28,113 +28,47 @@ struct KeepActiveSitesView: View {
     @Environment(SidebarStore.self) private var store
     var list: WritableKeyPath<AppSettings, [KeepActiveSite]> = \.keepActiveSites
     var copy = Copy.keepActive
-    @Environment(\.dismiss) private var dismiss
+    let close: () -> Void
     @FocusState private var focusedSite: UUID?
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(copy.title).font(.system(size: 13, weight: .bold))
-                    Text(copy.subtitle)
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
+        let sites = store.settings[keyPath: list]
+        SettingsSheetFrame(copy.title, about: copy.subtitle, close: close) {
+            addMenu
+        } content: {
+            VStack(spacing: 0) {
+                SettingsSheetList(isEmpty: sites.isEmpty, empty: copy.empty, newest: sites.last?.id) {
+                    ForEach(sites) { site in
+                        VStack(spacing: 0) {
+                            if site.id != sites.first?.id { SettingsCardDivider() }
+                            siteRow(site.id)
+                        }
+                        .id(site.id)
+                    }
                 }
-                Spacer(minLength: 8)
-                addMenu
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .light)).frame(width: 32, height: 32).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help("Close")
-                .keyboardShortcut(.cancelAction)
-                .padding(.leading, 24)
+                SettingsSheetNote(copy.footnote)
             }
-            .frame(height: 76)
-            .padding(.top, 8)
-            Divider()
-            sites
-            Divider()
-            Text(copy.footnote)
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 14)
         }
-        .padding(.horizontal, 24)
-        .frame(width: 508, height: 440)
         .onAppear { DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) } }
         .onDisappear { store.settings[keyPath: list] = KeepActiveSite.tidied(store.settings[keyPath: list]) }
     }
 
     /// Chrome's two ways in: an address typed into a new row, or a site a tab has open now.
     private var addMenu: some View {
-        Menu {
-            Button("Type an Address") { addSite("") }
-            let open = openSites
-            if !open.isEmpty {
-                Section("Currently Open Sites") {
-                    ForEach(open, id: \.self) { host in
-                        Button(host) { addSite(host) }
-                    }
-                }
-            }
-        } label: {
-            Text("Add Site")
-        }
-        .menuStyle(.button)
-        .fixedSize()
-        .controlSize(.large)
-    }
-
-    private var sites: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.vertical) {
-                VStack(spacing: 12) {
-                    ForEach(store.settings[keyPath: list]) { site in
-                        siteRow(site.id).id(site.id)
-                    }
-                }
-                .padding(.vertical, 20)
-                .padding(.leading, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .overlay {
-                if store.settings[keyPath: list].isEmpty {
-                    Text(copy.empty)
-                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 300)
-                }
-            }
-            .onChange(of: store.settings[keyPath: list].last?.id) { _, id in
-                guard let id else { return }
-                withAnimation { proxy.scrollTo(id, anchor: .bottom) }
-            }
-        }
-        .frame(maxHeight: .infinity)
+        let open = openSites
+        let items = [SettingsPopup.Item(title: "Type an Address", isOn: false)]
+            + open.enumerated().map { i, host in .init(title: host, starts: i == 0, heading: i == 0 ? "Currently Open Sites" : nil, isOn: false) }
+        return SettingsMenuPicker(label: "Add Site", items: items, selection: 0, value: "Add Site") { addSite($0 == 0 ? "" : open[$0 - 1]) }.fixedSize()
     }
 
     private func siteRow(_ id: UUID) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "globe").font(.system(size: 12)).foregroundStyle(.secondary)
-            TextField("Address", text: binding(id, \.host), prompt: Text("example.com"))
-                .textFieldStyle(.roundedBorder)
+        SettingsCardRow {
+            SettingsField(placeholder: "example.com", text: binding(id, \.host))
                 .focused($focusedSite, equals: id)
-                .frame(width: 200)
-            Picker("Scope", selection: binding(id, \.includesSubdomains)) {
-                Text("and its subdomains").tag(true)
-                Text("this address only").tag(false)
-            }
-            .labelsHidden()
-            .frame(width: 160)
-            Button { removeSite(id) } label: {
-                Image(systemName: "minus.circle.fill").font(.system(size: 13))
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.background, .secondary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove")
+                .accessibilityLabel("Address")
+        } trailing: {
+            SettingsMenuPicker("Scope", options: [("and its subdomains", true), ("this address only", false)], selection: binding(id, \.includesSubdomains))
+            SettingsIconButton("minus.circle", "Remove") { removeSite(id) }
         }
     }
 

@@ -10,7 +10,7 @@ import Foundation
 /// - the page takes the pointer (requestPointerLock), browser window or Little Arc: "Your cursor is hidden.
 ///   Press 'esc' to show cursor.";
 /// - full screen under the page's keyboard lock: the same full-screen toast (not Chrome's "press and hold").
-///   A press of Esc is the page's, and Arc says "[⎋] again to exit fullscreen"; the next press while that shows
+///   A press of Esc is the page's, and Arc says "[⎋] again to exit full screen"; the next press while that shows
 ///   leaves full screen (KeyboardLockEscape).
 public enum ExclusiveAccessNotice: Int, Equatable, Sendable {
     case none = 0
@@ -63,7 +63,7 @@ public struct ExclusiveAccessNotices: Equatable, Sendable {
 }
 
 /// Esc in a page's full screen while the page holds the keyboard (navigator.keyboard.lock: a cloud desktop, a
-/// game). Arc: a press is the page's, and its toast offers "[⎋] again to exit fullscreen"; a press while that
+/// game). Arc: a press is the page's, and its toast offers "[⎋] again to exit full screen"; a press while that
 /// toast shows leaves full screen. Times are event times in seconds.
 public struct KeyboardLockEscape: Equatable, Sendable {
     public enum Outcome: Equatable, Sendable {
@@ -73,9 +73,9 @@ public struct KeyboardLockEscape: Equatable, Sendable {
         case exitFullscreen
     }
 
-    /// The key cap and the words after it, for ShinyToast.
+    /// The key cap and the words after it, for the toast.
     public static let againKeys = "⎋"
-    public static let againText = "again to exit fullscreen"
+    public static let againText = "again to exit full screen"
 
     private var offeredAt: TimeInterval?
 

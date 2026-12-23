@@ -16,14 +16,14 @@ extension AppDelegate {
             guard let self, let browser, let url, !url.isEmpty else { return }
             self.watchVerificationFields(in: browser, initial: false)
             guard self.verificationBrowser === browser, browser.currentURL == url else { return }
-            let action = ShinyToast.Action(title: "AutoFill…") { [weak self, weak browser] in
+            let action = PestoToast.Action("AutoFill", kind: .hue(.blue)) { [weak self, weak browser] in
                 guard let self, let browser, self.verificationBrowser === browser, browser.currentURL == url else { return }
                 self.autoFillVerificationCode()
             }
             if let little = self.keyLittleWindow {
-                if !little.toast.isShown { little.showToast("Verification code", action: action) }
+                if !little.toast.isShown { little.showToast(.verificationCode, action: action) }
             } else if let main = self.main, !main.toast.isShown {
-                main.showToast("Verification code", action: action)
+                main.showToast(.verificationCode, action: action)
             }
         }
     }
@@ -43,7 +43,7 @@ extension AppDelegate {
             let dialog = AppDialog(title: "Fill verification code for \(host)?",
                                    message: "Choose a suggested code or enter it here. Only use a code sent for this site.",
                                    actions: [DialogAction("Fill"), .cancel], input: "", placeholder: "Verification code",
-                                   requiresInput: true, inputKind: .oneTimeCode)
+                                   requiresInput: true, inputKind: .oneTimeCode, icon: .tile("ellipsis.message", .blue))
             dialog.present(over: window) { [weak self, weak browser] response in
                 let code = dialog.input ?? ""
                 dialog.input = ""

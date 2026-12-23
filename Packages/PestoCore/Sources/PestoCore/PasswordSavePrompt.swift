@@ -16,9 +16,9 @@ public struct PasswordSavePrompt: Equatable, Sendable {
     public enum Answer: Int, Sendable {
         /// Save: Chromium saves the password.
         case save = 0
-        /// No: Chromium's "Not now"; it asks again on the site's next sign-in.
+        /// Not Now: it asks again on the site's next sign-in.
         case notNow = 1
-        /// Never on this site: Chromium stops asking for the site.
+        /// Never on This Site: Chromium stops asking for the site.
         case never = 2
         /// Closed without a choice, as the bubble's ✕ or its losing focus.
         case dismissed = 3
@@ -44,12 +44,12 @@ public struct PasswordSavePrompt: Equatable, Sendable {
     }
 
     /// Arc's line under the title.
-    public static let message = "That way, it\u{2019}ll be auto-filled next time"
+    public static let message = "That way, it\u{2019}ll be auto-filled next time."
 
     /// The buttons' titles, in `actions`' order.
-    public static let buttons = ["Save", "No", "Never on this site"]
+    public static let buttons = ["Save", "Not Now", "Never on This Site"]
 
-    /// Save the default (Return), No the cancel (Esc), Never on this site at the card's left edge, as Arc lays them out.
+    /// Save the default (Return) and Not Now the cancel (Esc).
     public static let actions = [DialogAction(buttons[0]), DialogAction(buttons[1], role: .cancel),
                                  DialogAction(buttons[2], role: .secondary)]
 

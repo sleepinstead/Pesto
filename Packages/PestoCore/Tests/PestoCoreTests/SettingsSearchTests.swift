@@ -88,8 +88,34 @@ import Testing
     }
 
     @Test func aResultSaysWhereItIs() {
-        #expect(SettingsEntry(page: .folders, section: "", title: "Open folders on cards", detail: "").trail == "Sidebar ▸ Folders")
+        #expect(SettingsEntry(page: .folders, section: "", title: "Open folders on cards", detail: "").trail == "Sidebar, Folders")
         #expect(SettingsEntry(page: .folders, section: "", title: "Folders", detail: "", listed: true).trail == "Sidebar")
-        #expect(entry(.privacy, "Passkeys", section: "Data").trail == "Privacy ▸ Data")
+        #expect(entry(.privacy, "Passkeys", section: "Data").trail == "Privacy, Data")
+    }
+
+    /// Under the list of sections, not on a page: search finds it and picking it opens Chromium's page.
+    @Test func chromiumSettingsOpensATab() throws {
+        let found = try #require(SettingsSearch.results(for: "chromium").first)
+        #expect(found == SettingsCatalog.chromium && found.command == .chromiumSettings)
+        #expect(found.trail == "Opens in a tab" && found.tile.symbol == "globe")
+        #expect(SettingsSearch.results(for: "fonts").contains(SettingsCatalog.chromium))
+    }
+
+    /// A shortcut is found by its name and by its keys, after the settings.
+    @Test func shortcutsByNameAndKeys() {
+        let all = [SettingsSearch.Shortcut(id: "archive", name: "View Archive", menu: "History", keys: [KeyChord(key: "y", modifiers: KeyChord.Modifiers.command.rawValue)]),
+                   SettingsSearch.Shortcut(id: "pin", name: "Pin Tab", keys: [KeyChord(key: "d", modifiers: KeyChord.Modifiers.command.rawValue)])]
+        #expect(SettingsSearch.results(for: "command y", shortcuts: all).map(\.shortcut).last == "archive")
+        let archive = SettingsSearch.results(for: "archive", shortcuts: all)
+        #expect(archive.first?.shortcut == nil && archive.last?.shortcut == "archive" && archive.last?.page == .shortcuts && archive.last?.trail == "Shortcuts, History")
+        #expect(SettingsSearch.results(for: " ", shortcuts: all).isEmpty)
+    }
+
+    /// A result has its row's own tile, a page the one of the row that opens it.
+    @Test func resultsHaveTheirRowsTile() {
+        #expect(SettingsCatalog.tile(of: .folders) == SettingsCatalog.row("Folders", on: .sidebar)?.tile)
+        #expect(SettingsCatalog.tile(of: .general) == .init("gearshape", .gray))
+        let row = SettingsCatalog.row("Theme", on: .general)
+        #expect(SettingsCatalog.entries.first { $0.title == "Theme" }?.tile == row?.tile && row?.tile != nil)
     }
 }

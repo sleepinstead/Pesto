@@ -261,21 +261,21 @@ final class StatusBubbleView: NSView {
     }
 }
 
-/// Find in page, top trailing over the page, as Arc's (FindBarLayout, bug-1812): glyph, field, then "2/7" with ↑ ↓ while
-/// the page has matches or red "NOT FOUND" while it has none, and the ✕. No border; a shadow under the card.
+/// Find in page, top trailing over the page, (FindBarLayout, bug-1812): glyph, field, then "2 of 7" with the arrows while the
+/// page has matches or "Not found" while it has none, and the ✕.
 final class FindBarView: NSView, NSTextFieldDelegate {
     private let overlay: OverlayState
     private let onFind: (String, Bool) -> Void   // query, forward
     private let onClose: () -> Void
-    private let card = FindBarCard(radius: 10)
+    private let card = SettingsLayerView(fill: SettingsPalette.window, corner: FindBarLayout.corner, edge: SettingsPalette.edge)
     private let shade = CardShadowLayer()
     private let glyph = NSImageView()
     private let field = NSTextField()
-    private let count = NSTextField.sidebarLabel(size: 12)
-    private let notFound = NSTextField.sidebarLabel(size: 10)
+    /// "3 of 12", or "Not found".
+    private let found = NSTextField.sidebarLabel(size: 12)
     private var trailing = FindBarLayout.Trailing.nothing
     /// ↑, ↓, ✕.
-    private var buttons: [FindBarButton] = []
+    private var buttons: [GlyphButton] = []
     private var lastFocusToken = 0
     private var wasVisible = false
 
@@ -296,24 +296,17 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         field.drawsBackground = false
         field.focusRingType = .none
         field.font = .systemFont(ofSize: 13)
-        field.placeholderString = FindBarLayout.placeholder
+        field.textColor = SettingsPalette.title
+        field.placeholderAttributedString = NSAttributedString(string: FindBarLayout.placeholder, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: SettingsPalette.faint])
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.delegate = self
         addSubview(field)
-        // Arc's "1/27": bright, semibold, 12 pt; its "NOT FOUND": red capitals, 10 pt, spaced a little.
-        count.font = .systemFont(ofSize: 12, weight: .semibold)
-        count.textColor = .labelColor
-        addSubview(count)
-        notFound.attributedStringValue = NSAttributedString(string: FindBarLayout.notFound, attributes: [
-            .font: NSFont.systemFont(ofSize: 10, weight: .medium), .kern: 0.6, .foregroundColor: Self.notFoundColor])
-        addSubview(notFound)
-        // Arc's ✕ is a 10 pt cross with a semibold stroke (Arc 1.176.1); its ↑ ↓ arrows are drawn (FindBarLayout.Arrow, bug-1812).
-        for (symbol, label, weight, run) in [("arrow.up", "Previous", NSFont.Weight.medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, false) } }),
-                                             ("arrow.down", "Next", .medium, { [weak self] in self.map { $0.onFind($0.overlay.findQuery, true) } }),
-                                             ("xmark", "Close", .semibold, { [weak self] in self?.onClose() })] as [(String, String, NSFont.Weight, () -> Void)] {
-            let b = FindBarButton(symbol: symbol, label: label, weight: weight, onPress: run)
-            if symbol != "xmark" { b.image = Self.arrowImage(up: symbol == "arrow.up") }
+        addSubview(found)
+        for (symbol, label, tip, run) in [("chevron.up", "Previous", "Previous ⇧⌘G", { [weak self] in self.map { $0.onFind($0.overlay.findQuery, false) } }),
+                                          ("chevron.down", "Next", "Next ⌘G", { [weak self] in self.map { $0.onFind($0.overlay.findQuery, true) } }),
+                                          ("xmark", "Close", "Close esc", { [weak self] in self?.onClose() })] as [(String, String, String, () -> Void)] {
+            let b = GlyphButton(symbol, points: 11.5, label: label, tip: tip) { _ in run() }
             buttons.append(b)
             addSubview(b)
         }
@@ -331,9 +324,12 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         for v in subviews { v.isHidden = !visible }
         if field.stringValue != query { field.stringValue = query }
         trailing = FindBarLayout.trailing(query: query, matches: matches, active: active)
-        if case .matches(let text) = trailing { count.stringValue = text } else { count.stringValue = "" }
-        count.isHidden = !visible || count.stringValue.isEmpty
-        notFound.isHidden = !visible || trailing != .notFound
+        switch trailing {
+        case .nothing: found.stringValue = ""
+        case .matches(let text): (found.stringValue, found.textColor) = (text, SettingsPalette.faint)
+        case .notFound: (found.stringValue, found.textColor) = (FindBarLayout.notFound, SettingsPalette.error)
+        }
+        found.isHidden = !visible || found.stringValue.isEmpty
         for b in buttons.dropLast() { b.isHidden = !visible || !trailing.showsArrows }
         if visible, !isHidden, (!wasVisible && !inBrowserWindow) || token != lastFocusToken { window?.makeFirstResponder(field) }
         wasVisible = visible
@@ -362,25 +358,6 @@ final class FindBarView: NSView, NSTextFieldDelegate {
         // rectangle behind the bar (bug-1812).
         shade.shows = !(window is FindBarPanel)
         if overlay.findVisible, !isHidden, !inBrowserWindow { window?.makeFirstResponder(field) }
-    }
-
-    /// Arc's ↑ or ↓ (FindBarLayout.Arrow), a template the button tints.
-    static func arrowImage(up: Bool) -> NSImage {
-        let image = NSImage(size: FindBarLayout.Arrow.box, flipped: false) { _ in
-            let path = NSBezierPath()
-            for s in FindBarLayout.Arrow.strokes(up: up) {
-                path.move(to: s.from)
-                path.line(to: s.to)
-            }
-            path.lineWidth = FindBarLayout.Arrow.line
-            path.lineCapStyle = .round
-            path.lineJoinStyle = .round
-            NSColor.black.setStroke()
-            path.stroke()
-            return true
-        }
-        image.isTemplate = true
-        return image
     }
 
     func controlTextDidChange(_ obj: Notification) {
@@ -413,101 +390,25 @@ final class FindBarView: NSView, NSTextFieldDelegate {
     override func layout() {
         super.layout()
         card.frame = bounds
-        shade.fit(bounds, cornerRadius: 10)
+        shade.fit(bounds, cornerRadius: FindBarLayout.corner)
         if window is FindBarPanel { window?.invalidateShadow() }
         let h = bounds.height
-        // padding 10, glyph, 6, field (flexible), then "1/27" ↑ ↓ or "NOT FOUND", then the ✕ in Arc's 26 pt squares
-        // (FindBarLayout).
+        // The glyph, the field (flexible), what it found, then the buttons (FindBarLayout).
         let squares = FindBarLayout.buttonFrames(in: bounds.size, arrows: trailing.showsArrows)
         buttons[2].frame = squares.close
         if let down = squares.down, let up = squares.up { buttons[1].frame = down; buttons[0].frame = up }
-        var x = (squares.up ?? squares.close).minX
-        let textEnd = FindBarLayout.textTrailingEdge(in: bounds.size, arrows: trailing.showsArrows)
-        for label in [count, notFound] where !label.isHidden {
-            let w = ceil(label.attributedStringValue.size().width), lh = ceil(label.intrinsicContentSize.height)
-            label.frame = NSRect(x: textEnd - w - SidebarText.inset, y: ((h - lh) / 2).rounded(), width: w + 2 * SidebarText.inset, height: lh)
+        var x = (squares.up ?? squares.close).minX - 4
+        if !found.isHidden {
+            let textEnd = FindBarLayout.textTrailingEdge(in: bounds.size, arrows: trailing.showsArrows)
+            let w = ceil(found.attributedStringValue.size().width), lh = ceil(found.intrinsicContentSize.height)
+            found.frame = NSRect(x: textEnd - w - SidebarText.inset, y: ((h - lh) / 2).rounded(), width: w + 2 * SidebarText.inset, height: lh)
             x = textEnd - w - 8
         }
         let gw = glyph.image?.size.width ?? 14
-        glyph.frame = NSRect(x: 10, y: 0, width: gw, height: h)
-        let fx = 10 + gw + 6
+        glyph.frame = NSRect(x: FindBarLayout.leading, y: 0, width: gw, height: h)
+        let fx = FindBarLayout.leading + gw + FindBarLayout.glyphGap
         let fh = ceil(field.intrinsicContentSize.height)
         field.frame = NSRect(x: fx - SidebarText.inset, y: (h - fh) / 2, width: max(0, x - fx + 2 * SidebarText.inset), height: fh)
-    }
-}
-
-extension FindBarView {
-    static var notFoundColor: NSColor {
-        NSColor(name: nil) { appearance in
-            guard appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua else { return .systemRed }
-            let c = FindBarLayout.notFoundRed
-            return NSColor(srgbRed: c.r, green: c.g, blue: c.b, alpha: 1)
-        }
-    }
-}
-
-/// The find bar's ▲, ▼ and ✕ as Arc draws its ✕ (FindBarButtons): a 26 pt square around the glyph that takes the
-/// click, and while the pointer is in it a faint rounded fill behind the glyph. The cursor stays the arrow, and the
-/// fill comes and goes at once, as Arc's.
-final class FindBarButton: NSButton {
-    private let onPress: () -> Void
-    private var hoverArea: NSTrackingArea?
-    private var hovered = false {
-        didSet { if hovered != oldValue { updateFill() } }
-    }
-
-    init(symbol: String, label: String, weight: NSFont.Weight = .regular, onPress: @escaping () -> Void) {
-        self.onPress = onPress
-        super.init(frame: .zero)
-        isBordered = false
-        imagePosition = .imageOnly
-        imageScaling = .scaleNone
-        image = SidebarSymbols.image(symbol, size: 13, weight: weight)
-        contentTintColor = .labelColor
-        setButtonType(.momentaryChange)
-        target = self
-        action = #selector(fire)
-        setAccessibilityLabel(label)
-        wantsLayer = true
-        layer?.cornerRadius = FindBarButtons.cornerRadius
-        layer?.cornerCurve = .continuous
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    @objc private func fire() { onPress() }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let hoverArea { removeTrackingArea(hoverArea) }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        hoverArea = area
-        // The bar moved or came back under a pointer that stood still: no entered or exited event says so.
-        if let window {
-            hovered = !isHiddenOrHasHiddenAncestor && bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
-        }
-    }
-
-    override func mouseEntered(with event: NSEvent) { hovered = true }
-    override func mouseExited(with event: NSEvent) { hovered = false }
-    override func viewDidHide() {
-        super.viewDidHide()
-        hovered = false
-    }
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateFill()
-    }
-    // The bar's panel may not be key: the first click still presses.
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    private func updateFill() {
-        let fill = FindBarButtons.hoverFill(dark: effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.backgroundColor = hovered ? NSColor(white: fill.white, alpha: fill.alpha).cgColor : nil
-        CATransaction.commit()
     }
 }
 
