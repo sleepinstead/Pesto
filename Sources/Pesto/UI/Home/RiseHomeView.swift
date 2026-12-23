@@ -627,15 +627,17 @@ final class RiseHomeView: HomeDesignView {
 
     /// The extras after the cards, top to bottom (the greeting first).
     private func extrasIn(at start: CFTimeInterval?) {
-        let shown = extraViews.filter { !$0.isHidden }.sorted { $0.frame.minY < $1.frame.minY }
+        let shown = extraViews.filter { !$0.isHidden && shows($0) }.sorted { $0.frame.minY < $1.frame.minY }
         let after = RiseLayout.sitesDelay + Double(tiles.count) * HomeMotion.stagger + 0.05
         for (i, v) in shown.enumerated() {
             let d = after + Double(i) * 0.05
             HomeAnim.fade(v, to: 1, HomeMotion.smooth, delay: d, from: 0, at: start)
             HomeAnim.move(v, HomeMotion.smooth, delay: d, from: HomeAnim.offset(v, dy: 8), at: start)
         }
-        for v in extraViews where v.isHidden { v.layer?.opacity = 1 }
+        for v in extraViews where v.isHidden && shows(v) { v.layer?.opacity = 1 }
     }
+
+    private func shows(_ extra: NSView) -> Bool { RiseLayout.shows(underBox: extra === noteTile, searching: sitesBack) }
 
     override func paletteChanged() { restyle() }
 
@@ -1149,7 +1151,7 @@ extension RiseHomeView {
         // The bar takes the foot while it asks; the tip comes back after.
         tipLabel.isHidden = extras.tip == nil || !defaultBar.isHidden
         restyleExtras()
-        for v in extraViews where !(sitesBack && v === noteTile) && v.layer?.opacity == 0 && v.layer?.animationKeys()?.isEmpty != false { v.layer?.opacity = 1 }
+        for v in extraViews where shows(v) && v.layer?.opacity == 0 && v.layer?.animationKeys()?.isEmpty != false { v.layer?.opacity = 1 }
         needsLayout = true
     }
 
@@ -1180,7 +1182,7 @@ extension RiseHomeView {
         let tipH: CGFloat = tipLabel.isHidden ? 0 : 24
         let tipW = min(tipLabel.fittingWidth, max(0, w - inset * 2))
         tipLabel.frame = NSRect(x: floor((w - tipW) / 2), y: h - 18 - 16 - tipH / 2, width: tipW, height: tipH)
-        // An incognito or Blank Window keeps no notes.
+        // An incognito window keeps no notes.
         let note = extras.isPrivate ? nil : RiseLayout.noteTile(cardWidth: w, cardHeight: h, sites: sitesAt.count)
         noteTile.isHidden = note == nil
         if let note { noteTile.frame = note }

@@ -129,7 +129,10 @@ final class JSONStore<T: Codable>: @unchecked Sendable {
             let aside = url.appendingPathExtension("corrupt")
             try? FileManager.default.removeItem(at: aside)
             try? FileManager.default.moveItem(at: url, to: aside)
-            let backup = (try? Data(contentsOf: url.appendingPathExtension("bak"))).flatMap { try? decoder.decode(T.self, from: $0) }
+            let backupFile = url.appendingPathExtension("bak")
+            let backup = (try? Data(contentsOf: backupFile)).flatMap { try? decoder.decode(T.self, from: $0) }
+            // In its place on disk too: a crash before the next save would start the next launch from nothing (bug-2267).
+            if backup != nil { try? FileManager.default.copyItem(at: backupFile, to: url) }
             PestoLog.fault("\(url.lastPathComponent) unreadable, set aside as .corrupt, \(backup == nil ? "no backup" : "its backup used"): \(error)")
             return backup ?? fallback()
         }

@@ -267,7 +267,7 @@ final class FindBarView: NSView, NSTextFieldDelegate {
     private let overlay: OverlayState
     private let onFind: (String, Bool) -> Void   // query, forward
     private let onClose: () -> Void
-    private let card = SettingsLayerView(fill: SettingsPalette.window, corner: FindBarLayout.corner, edge: SettingsPalette.edge)
+    private let card = GlassGround(corner: FindBarLayout.corner)
     private let shade = CardShadowLayer()
     private let glyph = NSImageView()
     private let field = NSTextField()

@@ -711,9 +711,6 @@ public struct AppSettings: Codable, Equatable {
     /// until January 2026. Off, the Peek stays, as in Arc now (bug-1976).
     public var peekClosesOnBack: Bool = false
     public var hasSeenImportPrompt: Bool = true
-    /// The first launch's intro (FirstLaunchIntro, bug-1877) has played on this Mac: it plays once, even when
-    /// that launch quit before onboarding was done.
-    public var introPlayed: Bool = false
     /// Arc's per-site Developer Mode (⌃D): the toolbar shows the full URL in
     /// monospace with the developer icons, and the nav buttons move to the sidebar.
     public var developerHosts: Set<String> = []
@@ -1457,7 +1454,6 @@ extension AppSettings {
         autoHidePeekToolbar = try c.decodeIfPresent(Bool.self, forKey: .autoHidePeekToolbar) ?? false
         peekClosesOnBack = try c.decodeIfPresent(Bool.self, forKey: .peekClosesOnBack) ?? false
         hasSeenImportPrompt = try c.decodeIfPresent(Bool.self, forKey: .hasSeenImportPrompt) ?? true
-        introPlayed = try c.decodeIfPresent(Bool.self, forKey: .introPlayed) ?? false
         developerHosts = try c.decodeIfPresent(Set<String>.self, forKey: .developerHosts) ?? []
         disabledDefaultDeveloperHosts = try c.decodeIfPresent(Set<String>.self, forKey: .disabledDefaultDeveloperHosts) ?? []
         ignoreCacheHosts = try c.decodeIfPresent(Set<String>.self, forKey: .ignoreCacheHosts) ?? []

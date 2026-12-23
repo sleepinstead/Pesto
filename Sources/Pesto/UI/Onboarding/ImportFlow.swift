@@ -1,47 +1,19 @@
 import AppKit
 import Observation
-import SwiftUI
+import UniformTypeIdentifiers
 
-// The onboarding and import flow, after Dia 1.54's Onboarding module. First launch runs Dia's order: cover page, default browser, privacy,
-// import (browser → Safari export / unlock passwords → spaces → extensions →
-// progress → passwords result), pinned tabs, personalization, outro. Import
-// from the menu runs only the import part.
+// The import window and the first launch, which are one window: what it reads, brings over and changes. What it says and
+// which page follows which is PestoCore's (ImportFlow.swift); ImportRootView draws it.
 
-enum ImportStep: Int, Comparable {
-    case cover, defaultBrowser, privacy
-    case source, safariExport, passwordsFile, unlock, spaces, extensions, progress, credentialsResult
-    case pinnedTabs, personalization, outro
-    static func < (a: ImportStep, b: ImportStep) -> Bool { a.rawValue < b.rawValue }
-}
-
-/// One tile on the progress step (Dia's CategoryItemView).
-struct ImportCategory: Identifiable {
-    enum State { case waiting, working, done, failed }
-    let id: String
-    let title: String
-    let symbol: String
-    var detail: String
-    var state: State = .waiting
-    /// The tile's count of what came over; its skipped items open from the tile.
-    var report: ImportReport?
-}
-
-extension ImportPlan {
-    var isEmpty: Bool { spaces.isEmpty && favorites.isEmpty && archive.isEmpty }
-}
-
-/// What the app does once the flow ends: focus the first imported space and,
-/// when extensions or passwords and cookies came in, relaunch so Chromium
-/// loads them.
+/// What the app does once the window is done.
 struct ImportOutcome {
+    /// The first space that came over.
     var focusSpaceID: UUID?
-    var extensionsImported = 0
-    var credentialsStaged = false
-    var skipped = false
-    var needsRelaunch: Bool { extensionsImported > 0 || credentialsStaged }
+    /// Extensions and passwords come in as Chromium starts.
+    var restart = false
 }
 
-/// A site offered on the pinned tabs step (Dia's PinnedTabButton).
+/// A site offered on "Pin your favorites".
 struct PinCandidate: Identifiable, Hashable {
     var id: String { host }
     let host: String
@@ -52,321 +24,298 @@ struct PinCandidate: Identifiable, Hashable {
 @MainActor
 @Observable
 final class ImportFlowModel {
-    /// Browsers with something to bring over; only these can be picked.
-    let sources = ImportSource.allCases.filter(\.isAvailable)
+    /// A row's list, opened with Choose.
+    enum List { case spaces, profiles, extensions }
 
-    var step: ImportStep
+    let mode: ImportMode
+    /// Browsers with something to bring over, and the two that need a file.
+    let sources: [ImportSource]
+    private(set) var page: ImportPage
+    private(set) var list: List?
 
-    /// Direction of the last step change, for the slide transition.
-    var forward = true
-
+    // The picked browser.
     private(set) var source: ImportSource?
-
     private(set) var plan: ImportPlan?
-
     private(set) var loadError: String?
-
-    /// Reads the picked browser's plan; a later pick drops an earlier one's.
-    private let planLoader = ImportPlanLoader()
-
     /// macOS won't let Pesto read the picked browser's folder until Pesto has Full Disk Access.
     private(set) var needsFullDiskAccess = false
-
-    var selectedSpaces: Set<Int> = []
-
-    var includeFavorites = true
-
-    var includeArchive = true
-
-    var includeSettings = true
-
-    /// The space the preview shows: the last one hovered or toggled.
-    var previewSpace: Int?
-
+    /// Dia 1.55 encrypts its sidebar with the Keychain secret of its passwords: what is in it is known once that is read.
+    private(set) var sidebarLocked = false
+    private(set) var profiles: [ChromiumProfile] = []
     private(set) var extensions: [ImportableExtension] = []
 
-    var selectedExtensions: Set<String> = []
+    // What is chosen of it.
+    private(set) var pickedSpaces: Set<Int> = []
+    private(set) var pickedProfiles: Set<String> = []
+    private(set) var pickedExtensions: Set<String> = []
+    private(set) var off: Set<ImportPart> = []
 
-    private(set) var categories: [ImportCategory] = []
+    // Safari's export, a bookmarks file, or Firefox's and Zen's passwords.
+    private(set) var fileName: String?
+    private(set) var fileError: String?
+    private(set) var readingFile = false
+    private var fileLogins: [ImportedLogin] = []
+    private var fileTopSites: [TopSite] = []
 
-    private(set) var failures: [String] = []
+    /// The import under way or over.
+    private(set) var run: ImportRun?
 
-    private(set) var finished = false
+    // Set up.
+    let offersDefaultBrowser: Bool
+    var makeDefault = true
+    var launchAtLogin: Bool
+    private(set) var applyingSetup = false
+    private(set) var setupError: String?
 
-    private(set) var importedExtensionCount = 0
-
-    private var importedSpaceID: UUID?
-
-    /// The Pesto profiles the import put the source's profiles on (Arc, bug-131).
-    private var importedProfiles = ImportProfileMap()
-
-    // Default browser step: Dia's NewDefaultBrowserViewModel options.
-    var setAsDefault = true
-
-    var launchAtLogin = false
-
-    private(set) var applyingSystemOptions = false
-
-    private(set) var systemError: String?
-
-    let system = SystemIntegration.shared
-
-    // Unlock step (Dia's ImportProfilePickerView): profiles whose passwords and cookies come over.
-    private(set) var credentialProfiles: [ChromiumProfile] = []
-
-    var selectedProfiles: Set<String> = []
-
-    private(set) var unlocking = false
-
-    /// Read and decrypted, staged for the next launch once the import runs.
-    private(set) var credentials = ImportedCredentials()
-
-    private(set) var credentialError: String?
-
-    /// Dia's sidebar could not be unlocked or read; the unlock step says so and offers a retry.
-    private(set) var unlockError: String?
-
-    private(set) var credentialsAttempted = false
-
-    private(set) var credentialsStaged = false
-
-    // Safari export / Firefox passwords file.
-    private(set) var exportFileName: String?
-
-    private(set) var exportError: String?
-
-    private(set) var readingExport = false
-
-    private var exportTopSites: [TopSite] = []
-
-    // Pinned tabs step.
+    // Pins.
     private(set) var pinCandidates: [PinCandidate] = []
-
     private(set) var pinIcons: [String: NSImage] = [:]
+    private(set) var pickedPins: Set<String> = []
 
-    var selectedPins: Set<String> = []
+    // Look.
+    private(set) var color: SpaceColor?
 
-    private var pinsLoaded = false
+    @ObservationIgnored private let planLoader = ImportPlanLoader()
+    @ObservationIgnored private let store: SidebarStore
+    @ObservationIgnored private let favicons: FaviconCache
+    @ObservationIgnored private let system = SystemIntegration.shared
+    @ObservationIgnored private let onClose: () -> Void
+    @ObservationIgnored private let onFinish: (ImportOutcome) -> Void
 
-    // Personalization step.
-    private(set) var chosenTheme: Int?
+    /// Counts imports and their cancels, so what an earlier one still waits for is dropped.
+    @ObservationIgnored private var turn = 0
+    @ObservationIgnored private var firstSpace: UUID?
+    /// The sidebar's part came over: what of it, and the Pesto profiles the browser's profiles are on (bug-131).
+    @ObservationIgnored private var applied: SidebarStore.ImportResult?
+    @ObservationIgnored private var importedExtensions = 0
+    @ObservationIgnored private var staged = false
+    @ObservationIgnored private var pinsLoaded = false
 
-    private var faviconCache: [String: NSImage] = [:]
-
-    private let store: SidebarStore
-
-    private let favicons: FaviconCache
-
-    /// First launch: the flow is the onboarding, so it cannot be closed, only skipped or finished.
-    let firstRun: Bool
-
-    /// The first launch's intro over the cover (bug-1877), while it plays.
-    private(set) var intro: FirstLaunchIntroPlayer?
-
-    let onClose: () -> Void
-
-    private let onFinish: (ImportOutcome) -> Void
-
-    init(store: SidebarStore, favicons: FaviconCache, firstRun: Bool, onClose: @escaping () -> Void,
-         onFinish: @escaping (ImportOutcome) -> Void) {
+    init(store: SidebarStore, favicons: FaviconCache, mode: ImportMode, onClose: @escaping () -> Void, onFinish: @escaping (ImportOutcome) -> Void) {
         self.store = store
         self.favicons = favicons
-        self.firstRun = firstRun
+        self.mode = mode
         self.onClose = onClose
         self.onFinish = onFinish
-        step = firstRun ? .cover : .source
-        setAsDefault = !system.isDefaultBrowser
+        let byID = Dictionary(uniqueKeysWithValues: ImportSource.allCases.filter(\.isAvailable).map { ($0.id, $0) })
+        sources = ImportSourceList.ordered(Array(byID.keys)).compactMap { byID[$0] }
+        page = .first(mode)
+        system.refresh()
+        offersDefaultBrowser = !system.isDefaultBrowser
         launchAtLogin = system.launchesAtLogin
-        if firstRun { startIntro() }
-    }
-
-    /// Once per Mac, before the cover; never with Reduce Motion on.
-    private func startIntro() {
-        let start = FirstLaunchIntro.start(firstRun: firstRun, played: store.settings.introPlayed,
-                                           reduceMotion: ReduceMotion.isOn)
-        switch start {
-        case .plays: PestoLog.note("first launch intro: plays")
-        case .notFirstLaunch: return
-        case .alreadyPlayed: PestoLog.note("first launch intro: not shown, played before")
-        case .reduceMotion: PestoLog.note("first launch intro: not shown, Reduce motion is on")
-        }
-        guard start == .plays else { return }
-        store.settings.introPlayed = true
-        intro = FirstLaunchIntroPlayer { [weak self] _ in self?.intro = nil }
+        if page == .pick { selectFirst() }
     }
 }
 
 extension ImportFlowModel {
-    /// What the browser step shows: every browser Pesto imports from in ImportSourceList's order, the ones this Mac
-    /// has something to bring over from first and the rest after them, dimmed (bug-1917).
-    var listedSources: [ImportSource] {
-        let byID = Dictionary(uniqueKeysWithValues: ImportSource.allCases.map { ($0.id, $0) })
-        return ImportSourceList.ordered(ImportSource.allCases.map(\.id), importable: Set(sources.map(\.id))).compactMap { byID[$0] }
+    // MARK: From page to page
+
+    func next() {
+        guard let to = page.next(mode, offersPins: offersPins) else { return finish(restart: needsRestart) }
+        if page == .running, let firstSpace { store.focusSpace(firstSpace) }
+        show(to)
     }
 
-    /// Nothing to offer once Pesto already opens links.
-    static var offersDefaultBrowserStep: Bool {
-        let s = SystemIntegration.shared
-        s.refreshDefaultBrowser()
-        return !s.isDefaultBrowser
-    }
-
-    func finish() {
-        onFinish(ImportOutcome(focusSpaceID: importedSpaceID, extensionsImported: importedExtensionCount,
-                               credentialsStaged: credentialsStaged))
-    }
-
-    func go(_ s: ImportStep) {
-        forward = s > step
-        withAnimation(.easeInOut(duration: 0.28)) { step = s }
-    }
-
-    // MARK: Onboarding steps
-
-    func continueFromCover() { go(Self.offersDefaultBrowserStep ? .defaultBrowser : .privacy) }
-
-    /// Applies the ticked options in Dia's order (the default browser prompt first, then the login item), then moves on.
-    /// Dia's "Add to Dock" row isn't here: it rewrote the Dock's preferences and restarted the Dock, which on macOS 26
-    /// could leave the Mac with no Dock, wallpaper or ⌘Tab (bug-1962). Pesto is in the Dock while it runs, and the Dock's
-    /// own Options ▸ Keep in Dock keeps it there.
-    func continueFromDefaultBrowser(applying: Bool = true) {
-        guard !applyingSystemOptions else { return }
-        Task { @MainActor in
-            // After a refusal has been shown, Continue moves on instead of asking again.
-            if applying && systemError == nil {
-                applyingSystemOptions = true
-                systemError = nil
-                if setAsDefault && !system.isDefaultBrowser { await system.makeDefaultBrowser() }
-                if launchAtLogin != system.launchesAtLogin, let err = system.setLaunchAtLogin(launchAtLogin) { systemError = err }
-                applyingSystemOptions = false
-                // A refusal is worth reading before the step goes away.
-                if systemError != nil { return }
-            }
-            go(.privacy)
+    private func show(_ to: ImportPage) {
+        page = to
+        list = nil
+        switch to {
+        case .pick: if source == nil { selectFirst() }
+        case .pins: loadPins()
+        case .look: color = store.focusedSpace.theme == .firstSpace ? .graphite : SpaceColor(theme: store.focusedSpace.theme)
+        default: break
         }
     }
 
-    var adAwayEnabled: Bool {
+    private func finish(restart: Bool) { onFinish(ImportOutcome(focusSpaceID: firstSpace, restart: restart)) }
+
+    var isRunning: Bool { page == .running && run?.isRunning == true }
+    var closesNow: Bool { page.closes(mode, running: isRunning) }
+
+    /// The page's left button, and Esc.
+    func leave() {
+        switch page {
+        case .pick where list != nil: list = nil
+        case .pick where mode.isWelcome, .pins: next()
+        case .running: if let action = run?.leave?.action { perform(action) } else { close() }
+        default: close()
+        }
+    }
+
+    private func close() { if closesNow { onClose() } }
+
+    /// The page's main button, and Return.
+    func proceed() {
+        switch page {
+        case .welcome: next()
+        case .setup: applySetup()
+        case .pick:
+            if list != nil { list = nil } else if needsFullDiskAccess { openFullDiskAccessSettings() } else { start() }
+        case .running: if let action = run?.main?.action { perform(action) }
+        case .pins: if !pickedPins.isEmpty { pin() }
+        case .look: next()
+        }
+    }
+
+    func perform(_ action: ImportRun.Action) {
+        switch action {
+        case .cancel: cancel()
+        case .later: finish(restart: false)
+        case .restart: finish(restart: true)
+        case .done: mode.isWelcome ? next() : finish(restart: false)
+        case .retry:
+            run?.retry()
+            bring()
+        case .skip:
+            run?.skipFailed()
+            if run?.main?.action == .done { perform(.done) }
+        }
+    }
+
+    // MARK: Set up
+
+    var blocksAds: Bool {
         get { store.settings.adAwayEnabled }
         set { store.settings.adAwayEnabled = newValue }
     }
-
-    var anudeepEnabled: Bool {
+    var blocksTrackers: Bool {
         get { store.settings.anudeepEnabled }
         set { store.settings.anudeepEnabled = newValue }
     }
 
-    func continueFromPrivacy() {
-        go(.source)
+    /// macOS asks about the default browser itself. A login item it refuses is worth reading before the page goes: Continue
+    /// moves on then instead of asking again. Pesto never changes the Dock (bug-1962).
+    private func applySetup() {
+        guard !applyingSetup else { return }
+        guard setupError == nil else { return next() }
+        applyingSetup = true
+        Task { @MainActor in
+            if makeDefault, offersDefaultBrowser, !system.isDefaultBrowser { await system.makeDefaultBrowser() }
+            if launchAtLogin != system.launchesAtLogin { setupError = system.setLaunchAtLogin(launchAtLogin) }
+            applyingSetup = false
+            if setupError == nil, page == .setup { next() }
+        }
     }
 
-    /// Skipping the import on first launch still shows the rest of the onboarding.
-    func skipImport() {
-        if firstRun { goToOnboardingTail() } else { onClose() }
-    }
+    // MARK: The browser
 
-    private func goToOnboardingTail() {
-        go(offersPinnedTabs ? .pinnedTabs : .personalization)
-    }
-
-    /// Ends the import part: the rest of the onboarding, or close.
-    func afterImport() {
-        if firstRun { goToOnboardingTail() } else { finish() }
-    }
-
-    // MARK: Source
+    /// One that is read from its own folder where there is one: Safari and a bookmarks file need steps first.
+    private func selectFirst() { if let first = sources.first(where: { !$0.needsExportedFile }) ?? sources.first { load(first) } }
 
     func select(_ s: ImportSource) {
-        // Only a browser with something to bring over; the others are listed dimmed (ImportSourceList).
-        guard s != source, sources.contains(s) else { return }
-        load(s)
+        list = nil
+        if s != source { load(s) }
     }
-
-    /// Back from System Settings: read the browser again once Full Disk Access is on.
-    func recheckFullDiskAccess() {
-        guard needsFullDiskAccess, let source, !source.needsFullDiskAccess else { return }
-        load(source)
-    }
-
-    static let fullDiskAccessSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!
-
-    func openFullDiskAccessSettings() { NSWorkspace.shared.open(Self.fullDiskAccessSettings) }
 
     private func load(_ s: ImportSource) {
         source = s
-        loadError = nil
-        needsFullDiskAccess = s.needsFullDiskAccess
-        credentials = ImportedCredentials()
-        credentialError = nil
-        unlockError = nil
-        credentialsAttempted = false
-        exportFileName = nil
-        exportError = nil
-        exportTopSites = []
         plan = nil
-        if s.needsExportedFile || needsFullDiskAccess {
-            planLoader.cancel()
-        } else {
-            planLoader.load({ try s.plan() }) { result in
-                switch result {
-                case .success(let p): self.setPlan(p)
-                case .failure(let error): self.loadError = error.localizedDescription
-                }
+        loadError = nil
+        off = []
+        clearFile()
+        fileTopSites = []
+        profiles = []
+        extensions = []
+        planLoader.cancel()
+        needsFullDiskAccess = s.needsFullDiskAccess
+        sidebarLocked = !needsFullDiskAccess && s.kind == .dia && DiaImporter.hasEncryptedSidebar
+        guard !needsFullDiskAccess, !s.needsExportedFile else { return }
+        profiles = s.credentialProfiles
+        extensions = s.extensions().filter { !ExtensionStore.isInstalled(id: $0.id) }
+        pickedProfiles = Set(profiles.map(\.id))
+        pickedExtensions = Set(extensions.filter(\.isEnabled).map(\.id))
+        guard !sidebarLocked else { return setPlan(ImportPlan(source: s.name)) }
+        planLoader.load({ try s.plan() }) { result in
+            switch result {
+            case .success(let plan): self.setPlan(plan)
+            case .failure(let error): self.loadError = error.localizedDescription
             }
         }
-        credentialProfiles = s.credentialProfiles
-        selectedProfiles = Set(credentialProfiles.map(\.id))
-        extensions = s.extensions()
-        selectedExtensions = Set(extensions.filter { $0.isEnabled && !ExtensionStore.isInstalled(id: $0.id) }.map(\.id))
     }
 
     private func setPlan(_ p: ImportPlan) {
         plan = p
-        selectedSpaces = Set(p.spaces.indices)
-        previewSpace = p.spaces.isEmpty ? nil : 0
-        includeFavorites = !p.favorites.isEmpty
-        includeArchive = !p.archive.isEmpty
-        includeSettings = !p.settings.isEmpty
+        pickedSpaces = Set(p.spaces.indices)
     }
 
-    var canContinueFromSource: Bool { source != nil && (plan != nil || source?.needsExportedFile == true) }
+    var isLoading: Bool { source?.needsExportedFile == false && !needsFullDiskAccess && plan == nil && loadError == nil }
 
-    func continueFromSource() {
-        guard canContinueFromSource, let source else { return }
-        switch source.kind {
-        case .safari, .bookmarksFile: go(.safariExport)
-        case .firefox, .zen: go(.passwordsFile)
-        case .arc, .dia, .yab, .ardia, .phi, .crest, .chromium: credentialProfiles.isEmpty ? goToSpaces() : go(.unlock)
+    /// Back from System Settings: the browser is read again once Full Disk Access is on.
+    func recheckFullDiskAccess() {
+        guard page == .pick, needsFullDiskAccess, let source, !source.needsFullDiskAccess else { return }
+        load(source)
+    }
+
+    func openFullDiskAccessSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles")!)
+    }
+
+    // MARK: What of it
+
+    var offer: ImportOffer? {
+        guard let source, let plan, !source.needsExportedFile else { return nil }
+        var o = ImportOffer(browser: source.name)
+        o.off = off
+        if sidebarLocked {
+            o.lockedSidebar = !off.contains(.spaces)
+        } else {
+            let report = plan.selecting(spaces: pickedSpaces, favorites: true).report(includeArchive: true)
+            o.spaces = .init(picked: pickedSpaces.count, all: plan.spaces.count)
+            o.favorites = report[.favorites].copied
+            o.archive = plan.archive.count
+            o.hasSettings = !plan.settings.isEmpty
+        }
+        if [.firefox, .zen].contains(source.kind) {
+            o.passwords = .file(count: fileName == nil ? nil : fileLogins.count, name: fileName ?? "")
+        } else if !profiles.isEmpty {
+            o.passwords = .keychain(.init(picked: pickedProfiles.count, all: profiles.count))
+        }
+        o.extensions = .init(picked: pickedExtensions.count, all: extensions.count)
+        return o
+    }
+
+    /// What an import brings now.
+    var parts: [ImportPart] {
+        guard source?.needsExportedFile == true else { return offer?.chosen ?? [] }
+        return (fileBookmarks > 0 ? [.bookmarks] : []) + (fileLogins.isEmpty ? [] : [.passwords])
+    }
+    private var fileBookmarks: Int { plan?.spaces.reduce(0) { $0 + $1.itemCount } ?? 0 }
+    var fileWords: String { ImportOffer.fileWords(bookmarks: fileBookmarks, passwords: fileLogins.count) }
+
+    func open(_ part: ImportPart) { list = part == .spaces ? .spaces : part == .extensions ? .extensions : .profiles }
+
+    func turn(_ part: ImportPart, on: Bool) {
+        if part == .passwords { pickedProfiles = on ? Set(profiles.map(\.id)) : [] } else if on { off.remove(part) } else { off.insert(part) }
+    }
+
+    func toggle(space i: Int) { pickedSpaces.formSymmetricDifference([i]) }
+    func toggle(profile id: String) { pickedProfiles.formSymmetricDifference([id]) }
+    func toggle(extension id: String) { pickedExtensions.formSymmetricDifference([id]) }
+
+    var allOfListPicked: Bool {
+        switch list {
+        case .spaces: return pickedSpaces.count == plan?.spaces.count
+        case .profiles: return pickedProfiles.count == profiles.count
+        case .extensions: return pickedExtensions.count == extensions.count
+        case nil: return false
+        }
+    }
+    func pickList(all: Bool) {
+        switch list {
+        case .spaces: pickedSpaces = all ? Set((plan?.spaces ?? []).indices) : []
+        case .profiles: pickedProfiles = all ? Set(profiles.map(\.id)) : []
+        case .extensions: pickedExtensions = all ? Set(extensions.map(\.id)) : []
+        case nil: break
         }
     }
 
-    /// The space picker, or straight on when the browser had nothing for the sidebar.
-    func goToSpaces() {
-        if plan?.isEmpty ?? true { continueFromSpaces() } else { go(.spaces) }
-    }
-
-    func toggleSpace(_ i: Int) {
-        if selectedSpaces.contains(i) { selectedSpaces.remove(i) } else { selectedSpaces.insert(i) }
-        previewSpace = i
-    }
-
-    func toggleExtension(_ id: String) {
-        if selectedExtensions.contains(id) { selectedExtensions.remove(id) } else { selectedExtensions.insert(id) }
-    }
-
-    var hasAnythingSelected: Bool {
-        !selectedSpaces.isEmpty || (includeFavorites && !(plan?.favorites.isEmpty ?? true)) || includeArchive || includeSettings
-    }
-
-    func continueFromSpaces() { if extensions.isEmpty { startImport(withExtensions: false) } else { go(.extensions) } }
-
-    /// The profiles an extension will load in, by name, while the picked spaces bring Arc profiles
-    /// along; nil when it loads in every profile (bug-131).
+    /// The profiles an extension will load in, by name, while the picked spaces bring Arc profiles along; nil when it loads
+    /// in every profile (bug-131).
     func profileNames(of e: ImportableExtension) -> [String]? {
         guard let plan else { return nil }
         var map = ImportProfileMap()
         var names = ["Default": store.profileName(nil)]
-        for sp in plan.selecting(spaces: selectedSpaces, favorites: false).spaces {
+        for sp in plan.selecting(spaces: pickedSpaces, favorites: false).spaces {
             if let p = sp.profile { map.folders[p.folder] = p.folder; names[p.folder] = p.name } else { map.folders["Default"] = "Default" }
         }
         // Pesto profiles the import doesn't reuse keep counting as profiles the extension may miss.
@@ -375,415 +324,333 @@ extension ImportFlowModel {
         return targets.sorted { $0 == "Default" || ($1 != "Default" && (names[$0] ?? $0) < (names[$1] ?? $1)) }.map { names[$0] ?? $0 }
     }
 
-    // MARK: Passwords and cookies
+    // MARK: A file
 
-    func toggleProfile(_ id: String) {
-        if selectedProfiles.contains(id) { selectedProfiles.remove(id) } else { selectedProfiles.insert(id) }
-    }
-
-    /// Dia 1.55 encrypts its sidebar with the same Keychain secret as passwords and cookies.
-    var unlockReadsSidebar: Bool { source?.kind == .dia && DiaImporter.hasEncryptedSidebar }
-
-    /// Reads the Keychain secret (macOS asks for the login password) and
-    /// decrypts the picked profiles' passwords and cookies, then moves on.
-    func unlock() { unlock(profiles: credentialProfiles.filter { selectedProfiles.contains($0.id) }) }
-
-    private func unlock(profiles: [ChromiumProfile]) {
-        guard let source, let service = source.keychainService, let account = source.keychainAccount, !unlocking else { return }
-        let readsSidebar = unlockReadsSidebar
-        guard !profiles.isEmpty || readsSidebar else { goToSpaces(); return }
-        unlocking = true
-        credentialError = nil
-        unlockError = nil
-        Task { @MainActor in
-            let (result, sidebar) = await Task.detached(priority: .userInitiated) { () -> (Result<ImportedCredentials, Error>, Result<ImportPlan, Error>?) in
-                guard let secret = ChromiumCrypto.keychainSecret(service: service, account: account) else {
-                    PestoLog.note("import: no Keychain secret for \(service)")
-                    let denied = CredentialImportError.keychainDenied(source.name)
-                    return (.failure(denied), readsSidebar ? .failure(denied) : nil)
-                }
-                PestoLog.note("import: unlocked \(service)\(readsSidebar ? ", reading the sidebar" : "")")
-                let credentials = profiles.isEmpty ? .success(ImportedCredentials()) : Result {
-                    try ChromiumImporter.credentials(browser: source.name, profiles: profiles, secret: secret, cookies: true, passwords: true)
-                }
-                return (credentials, readsSidebar ? Result { try DiaImporter.plan(secret: secret) } : nil)
-            }.value
-            unlocking = false
-            switch sidebar {
-            case .success(let plan)?: setPlan(plan)
-            case .failure(let error)?:
-                // Dia's older files no longer match its sidebar: stay here rather than import them.
-                unlockError = error is CredentialImportError
-                    ? "macOS didn't unlock Dia's data. Dia encrypts your spaces and tabs, so Pesto needs your computer password to bring them over."
-                    : "Pesto couldn't read your Dia spaces and tabs. This version of Dia may store them differently."
-                return
-            case nil: break
-            }
-            guard !profiles.isEmpty else { goToSpaces(); return }
-            credentialsAttempted = true
-            switch result {
-            case .success(let c): credentials = c
-            case .failure(let e): credentials = ImportedCredentials(); credentialError = e.localizedDescription
-            }
-            goToSpaces()
+    var fileTypes: [UTType] {
+        switch source?.kind {
+        case .safari: return [.zip, .folder]
+        case .bookmarksFile: return [.html]
+        default: return [.commaSeparatedText]
         }
     }
 
-    func skipCredentials() {
-        credentials = ImportedCredentials()
-        credentialsAttempted = false
-        if unlockReadsSidebar { unlock(profiles: []) } else { goToSpaces() }
-    }
-
-    /// Safari's exported .zip or folder (bookmarks, history, passwords) or
-    /// Firefox's (or Zen's) exported passwords CSV.
-    func readExport(_ url: URL) {
-        guard let source, !readingExport else { return }
-        readingExport = true
-        exportError = nil
+    /// Safari's exported .zip or folder (bookmarks, history, passwords), a bookmarks .html (bug-928), or Firefox's or Zen's
+    /// exported passwords.
+    func readFile(_ url: URL) {
+        guard let source, !readingFile else { return }
+        readingFile = true
+        fileError = nil
         let kind = source.kind
         Task { @MainActor in
             let result = await Task.detached(priority: .userInitiated) { () -> Result<SafariExport, Error> in
                 Result {
                     if kind == .safari { return try SafariImporter.read(url) }
                     if kind == .bookmarksFile { return try BookmarksFileImporter.read(url) }
-                    guard url.pathExtension.lowercased() == "csv", let text = try? String(contentsOf: url, encoding: .utf8) else {
-                        throw SafariExportError.invalid
-                    }
+                    guard url.pathExtension.lowercased() == "csv", let text = try? String(contentsOf: url, encoding: .utf8) else { throw SafariExportError.invalid }
                     let logins = PasswordCSV.logins(in: text)
                     if logins.isEmpty { throw SafariExportError.invalid }
                     return SafariExport(plan: ImportPlan(source: source.name), logins: logins, topSites: [])
                 }
             }.value
-            readingExport = false
+            readingFile = false
+            // Another browser was picked meanwhile.
+            guard source == self.source else { return }
             switch result {
             case .success(let export):
-                exportFileName = url.lastPathComponent
+                fileName = url.lastPathComponent
                 if kind.takesExportedFile { setPlan(export.plan) }
-                exportTopSites = export.topSites
-                credentials = ImportedCredentials(logins: export.logins)
-                credentialsAttempted = !export.logins.isEmpty
-            case .failure(let e):
-                exportFileName = nil
-                exportError = e.localizedDescription
+                fileTopSites = export.topSites
+                fileLogins = export.logins
+            case .failure(let error):
+                clearFile()
+                fileError = error.localizedDescription
             }
         }
     }
 
-    func clearExport() {
-        exportFileName = nil
-        exportError = nil
-        credentials = ImportedCredentials()
-        credentialsAttempted = false
+    func clearFile() {
+        fileName = nil
+        fileError = nil
+        fileLogins = []
         if source?.kind.takesExportedFile == true { plan = nil }
-    }
-
-    func continueFromExport() { goToSpaces() }
-
-    func skipExport() {
-        clearExport()
-        if source?.kind.takesExportedFile == true { afterImport() } else { goToSpaces() }
-    }
-
-    /// Back to the step that produced the passwords, for "Try Again".
-    func retryCredentials() {
-        guard let source else { return }
-        credentialsStaged = false
-        switch source.kind {
-        case .safari, .bookmarksFile: go(.safariExport)
-        case .firefox, .zen: go(.passwordsFile)
-        default: go(.unlock)
-        }
-    }
-
-    var credentialsSucceeded: Bool { credentialError == nil && credentialsStaged }
-
-    func continueFromProgress() {
-        if credentialsAttempted { go(.credentialsResult) } else { afterImport() }
-    }
-
-    // MARK: Preview data
-
-    var previewTheme: SpaceTheme? {
-        // Personalization previews the picked swatch, or the space's current theme.
-        if step == .personalization { return chosenTheme.map { SpaceTheme.presets[$0] } ?? store.focusedSpace.theme }
-        guard let plan, let i = previewSpace, i < plan.spaces.count else { return nil }
-        return plan.spaces[i].theme
-    }
-
-    func favicon(for item: ImportedItem) -> NSImage? {
-        guard let url = item.url else { return nil }
-        let key = item.faviconPath ?? url
-        if let img = faviconCache[key] { return img }
-        let img = item.faviconPath.flatMap { NSImage(contentsOfFile: $0) } ?? favicons.image(for: url)
-        if let img { faviconCache[key] = img }
-        return img
     }
 
     // MARK: Importing
 
-    func startImport(withExtensions: Bool) {
-        let plan = self.plan ?? ImportPlan(source: source?.name ?? "")
-        let chosen = withExtensions ? extensions.filter { selectedExtensions.contains($0.id) } : []
-        let selection = plan.selecting(spaces: selectedSpaces, favorites: includeFavorites)
-        // A tile with only skips still shows, so a file that could not be read is seen.
-        let expected = selection.report(includeArchive: includeArchive)
-        var cats: [ImportCategory] = []
-        if !selection.spaces.isEmpty {
-            cats.append(ImportCategory(id: "spaces", title: "Spaces", symbol: "square.stack.fill",
-                                       detail: count(selection.spaces.count, "space")))
-        }
-        if expected[.tabs].isShown {
-            cats.append(ImportCategory(id: "tabs", title: "Tabs & Folders", symbol: "pin.fill", detail: count(expected[.tabs].copied, "tab")))
-        }
-        if expected[.favorites].isShown {
-            cats.append(ImportCategory(id: "favorites", title: "Favorites", symbol: "star.fill", detail: count(expected[.favorites].copied, "favorite")))
-        }
-        if expected[.archive].isShown {
-            cats.append(ImportCategory(id: "archive", title: "Archive", symbol: "archivebox.fill", detail: count(expected[.archive].copied, "tab")))
-        }
-        if !credentials.logins.isEmpty {
-            cats.append(ImportCategory(id: "passwords", title: "Passwords", symbol: "key.fill", detail: count(credentials.logins.count, "password")))
-        }
-        if !credentials.cookies.isEmpty {
-            cats.append(ImportCategory(id: "cookies", title: "Sign-ins", symbol: "person.badge.key.fill", detail: count(credentials.cookies.count, "cookie")))
-        }
-        if !chosen.isEmpty {
-            cats.append(ImportCategory(id: "extensions", title: "Extensions", symbol: "puzzlepiece.extension.fill", detail: count(chosen.count, "extension")))
-        }
-        if includeSettings && !plan.settings.isEmpty {
-            cats.append(ImportCategory(id: "settings", title: "Settings", symbol: "gearshape.fill", detail: "Auto-archive"))
-        }
-        categories = cats
-        failures = []
-        finished = false
-        go(.progress)
-        // From now on Pesto may read this browser's folder for what follows from the import: its
-        // native messaging manifests (1Password, Bitwarden…) link at once, and at every launch (bug-757).
-        if let source { NativeMessagingHosts.recordImport(from: source, into: AppPaths.chromiumCache) }
+    private var needsRestart: Bool { importedExtensions > 0 || staged }
+    private static let sidebar: [ImportPart] = [.spaces, .bookmarks, .favorites, .archive, .settings]
 
-        // A fresh install starts with one empty space; once real spaces arrive it only gets in the way.
-        let emptyBefore = firstRun && !selection.spaces.isEmpty
-            ? store.orderedSpaces.filter { store.tabs(under: $0.pinnedContainerID).isEmpty && store.tabs(under: $0.todayContainerID).isEmpty }
-            : []
-        let result = store.apply(selection, includeArchive: includeArchive, includeSettings: includeSettings,
-                                 replacing: emptyBefore.map(\.id))
-        importedSpaceID = result.spaceIDs.first
-        importedProfiles = result.profiles
-        // What was typed in the browser's profiles comes with their spaces, so ⌘T completes as it did there (bug-809).
-        if let source, source.kind.keepsTypedHistory {
-            store.importTypedHistory(userData: source.dataDir, sources: result.historySources, kind: source.kind)
-        }
-        favicons.reset()
-        let creds = credentials, profiles = result.profiles
+    func start() {
+        guard page == .pick, let source, !parts.isEmpty else { return }
+        run = ImportRun(browser: source.name, mode: mode, parts: parts)
+        applied = nil
+        page = .running
+        // From now on Pesto may read this browser's folder for what follows from the import: its native messaging manifests
+        // (1Password, Bitwarden…) link at once, and at every launch (bug-757).
+        NativeMessagingHosts.recordImport(from: source, into: AppPaths.chromiumCache)
+        bring()
+    }
+
+    private func bring() {
+        turn += 1
+        let mine = turn
         Task { @MainActor in
-            // Dia paces the tiles (ImportProgressController.progressUIIntervals) so
-            // each category visibly lands; the sidebar work above is already done.
-            for i in categories.indices {
-                categories[i].state = .working
-                switch categories[i].id {
-                case "extensions":
-                    await importExtensions(chosen, tile: i)
-                case "passwords", "cookies":
-                    // Both land in one staged file; the first tile writes it.
-                    if !credentialsStaged && credentialError == nil {
-                        let ok = await Task.detached(priority: .userInitiated) { CredentialImport.stage(creds, profiles: profiles) }.value
-                        credentialsStaged = ok
-                        if !ok { credentialError = "Pesto could not save the imported passwords and cookies." }
-                    }
-                    try? await Task.sleep(nanoseconds: 420_000_000)
-                    categories[i].state = credentialsStaged ? .done : .failed
-                default:
-                    if categories[i].id == "spaces" { categories[i].detail = count(result.spaces, "space") }
-                    if let kind = ["tabs": ImportKind.tabs, "favorites": .favorites, "archive": .archive][categories[i].id] {
-                        categories[i].detail = result.report[kind].summary
-                        categories[i].report = result.report[kind]
-                    }
-                    try? await Task.sleep(nanoseconds: 420_000_000)
-                    categories[i].state = .done
-                }
-            }
-            // After the extensions are in: a reload drops pins of extensions Pesto doesn't have.
-            seedPinnedExtensions(profiles)
-            finished = true
+            await bringWaiting(mine)
+            guard mine == turn else { return }
+            seedPinnedExtensions()
+            run?.needsRestart = needsRestart
+            run?.finish()
         }
     }
 
-    /// Each profile the import used shows the toolbar pins its source profile had; Default first,
-    /// so its list is in place before the file exists.
-    private func seedPinnedExtensions(_ map: ImportProfileMap) {
-        guard let source, map.bindsProfiles else { return }
+    /// Nothing is in yet: back to the list, as if it had not begun. Else what is in stays.
+    private func cancel() {
+        turn += 1
+        if applied != nil { for part in Self.sidebar { sidebarDone(part) } }
+        if importedExtensions > 0, run?[.extensions] != nil { set(.extensions, .done, count: importedExtensions) }
+        run?.needsRestart = needsRestart
+        if run?.stop() != true {
+            run = nil
+            page = .pick
+        }
+    }
+
+    private func set(_ part: ImportPart, _ state: ImportStep.State, count: Int? = nil) {
+        run?[part]?.state = state
+        if let count { run?[part]?.count = count }
+    }
+    private func waits(_ part: ImportPart) -> Bool { run?[part]?.state == .waiting }
+
+    /// Every step that waits, in its order. `mine` is no longer the turn once it was cancelled.
+    private func bringWaiting(_ mine: Int) async {
+        var credentials: ImportedCredentials? = source?.keychainService == nil ? ImportedCredentials(logins: fileLogins) : nil
+        if sidebarLocked, waits(.spaces) {
+            set(.spaces, .unlocking)
+            let read = await unlock(profiles: waits(.passwords), sidebar: true)
+            guard mine == turn else { return }
+            switch read.sidebar {
+            case .success(let plan)?:
+                sidebarLocked = false
+                setPlan(plan)
+                run?.add((offer?.chosen ?? []).filter(Self.sidebar.contains))
+                set(.spaces, .waiting)
+            // Dia's older files no longer match its sidebar: they are not brought instead.
+            case .failure(let error)?: set(.spaces, .failed(Self.words(for: error)))
+            case nil: break
+            }
+            if waits(.passwords) {
+                switch read.credentials {
+                case .success(let c): credentials = c
+                case .failure(let error): set(.passwords, .failed(Self.words(for: error)))
+                }
+            }
+        }
+
+        // The sidebar is filled at once; its rows land one after the other, so each is seen.
+        let sidebar = Self.sidebar.filter(waits)
+        if !sidebar.isEmpty { apply(sidebar) }
+        for part in sidebar {
+            set(part, .working)
+            try? await Task.sleep(nanoseconds: 420_000_000)
+            guard mine == turn else { return }
+            sidebarDone(part)
+        }
+
+        if waits(.passwords) {
+            if credentials == nil {
+                set(.passwords, .unlocking)
+                let read = await unlock(profiles: true, sidebar: false)
+                guard mine == turn else { return }
+                switch read.credentials {
+                case .success(let c): credentials = c
+                case .failure(let error): set(.passwords, .failed(Self.words(for: error)))
+                }
+            }
+            if let credentials { await stage(credentials, mine) }
+            guard mine == turn else { return }
+        }
+        if waits(.extensions) { await bringExtensions(mine) }
+    }
+
+    private func apply(_ parts: [ImportPart]) {
+        guard let source, let plan else { return }
+        var selection = plan.selecting(spaces: parts.contains(.spaces) || parts.contains(.bookmarks) ? pickedSpaces : [], favorites: parts.contains(.favorites))
+        if !parts.contains(.favorites) {
+            for i in selection.spaces.indices {
+                selection.spaces[i].favorites = []
+                selection.spaces[i].skipped.removeAll { $0.kind == .favorites }
+            }
+        }
+        let empty = mode.replacesEmptySpaces && !selection.spaces.isEmpty
+            ? store.orderedSpaces.filter { store.tabs(under: $0.pinnedContainerID).isEmpty && store.tabs(under: $0.todayContainerID).isEmpty } : []
+        let result = store.apply(selection, includeArchive: parts.contains(.archive), includeSettings: parts.contains(.settings), replacing: empty.map(\.id))
+        applied = result
+        firstSpace = result.spaceIDs.first ?? firstSpace
+        // What was typed in the browser's profiles comes with their spaces, so ⌘T completes as it did there (bug-809).
+        if source.kind.keepsTypedHistory { store.importTypedHistory(userData: source.dataDir, sources: result.historySources, kind: source.kind) }
+        favicons.reset()
+    }
+
+    private func sidebarDone(_ part: ImportPart) {
+        guard let applied, run?[part] != nil, run?[part]?.state != .done else { return }
+        let kind: ImportKind? = [.spaces: .tabs, .bookmarks: .tabs, .favorites: .favorites, .archive: .archive][part]
+        run?[part]?.report = kind.map { applied.report[$0] }
+        run?[part]?.count = part == .spaces ? applied.spaces : kind.map { applied.report[$0].copied }
+        run?[part]?.state = .done
+    }
+
+    // MARK: Passwords
+
+    private static func words(for error: Error) -> String {
+        if case CredentialImportError.keychainDenied = error { return "Not unlocked" }
+        return "Couldn’t be read"
+    }
+
+    /// Reads the Keychain secret (macOS asks for the login password) and with it the picked profiles' passwords and cookies,
+    /// and Dia's sidebar.
+    private func unlock(profiles wanted: Bool, sidebar: Bool) async -> (credentials: Result<ImportedCredentials, Error>, sidebar: Result<ImportPlan, Error>?) {
+        guard let source, let service = source.keychainService, let account = source.keychainAccount else { return (.success(ImportedCredentials()), nil) }
+        let picked = wanted ? profiles.filter { pickedProfiles.contains($0.id) } : []
+        return await Task.detached(priority: .userInitiated) {
+            guard let secret = ChromiumCrypto.keychainSecret(service: service, account: account) else {
+                PestoLog.note("import: no Keychain secret for \(service)")
+                let denied = CredentialImportError.keychainDenied(source.name)
+                return (.failure(denied), sidebar ? .failure(denied) : nil)
+            }
+            PestoLog.note("import: unlocked \(service)\(sidebar ? ", reading the sidebar" : "")")
+            let credentials = picked.isEmpty ? .success(ImportedCredentials()) : Result {
+                try ChromiumImporter.credentials(browser: source.name, profiles: picked, secret: secret, cookies: true, passwords: true)
+            }
+            return (credentials, sidebar ? Result { try DiaImporter.plan(secret: secret) } : nil)
+        }.value
+    }
+
+    /// Kept for the next launch, when they go into Chromium's own files before it starts.
+    private func stage(_ credentials: ImportedCredentials, _ mine: Int) async {
+        set(.passwords, .working)
+        let map = applied?.profiles ?? ImportProfileMap()
+        if !credentials.isEmpty {
+            let ok = await Task.detached(priority: .userInitiated) { CredentialImport.stage(credentials, profiles: map) }.value
+            if ok { staged = true }
+            guard mine == turn else {
+                run?.needsRestart = needsRestart
+                return
+            }
+            guard ok else { return set(.passwords, .failed("Couldn’t be saved")) }
+        }
+        set(.passwords, .done, count: credentials.logins.count)
+    }
+
+    // MARK: Extensions
+
+    private func bringExtensions(_ mine: Int) async {
+        let chosen = extensions.filter { pickedExtensions.contains($0.id) }
+        set(.extensions, .working)
+        var failed: [String] = []
+        for ext in chosen {
+            let targets = applied?.profiles.extensionProfiles(sources: ext.sourceProfiles, allFolders: Set(["Default"] + store.profiles.map(\.directoryName)))
+            if let targets { PestoLog.note("import: extension \(ext.id) for \(targets.sorted().joined(separator: ", "))") }
+            let ok = await Task.detached(priority: .userInitiated) { (try? ExtensionStore.importExtension(ext, profiles: targets)) != nil }.value
+            if ok {
+                importedExtensions += 1
+                store.settings.chromeEngine = true
+            } else {
+                failed.append(ext.name)
+            }
+            guard mine == turn else {
+                run?.needsRestart = needsRestart
+                return
+            }
+        }
+        run?.missingExtensions = failed
+        set(.extensions, failed.isEmpty ? .done : .failed("\(chosen.count - failed.count) of \(chosen.count)"), count: chosen.count - failed.count)
+    }
+
+    /// Each profile the import used shows the toolbar pins its source profile had; Default first, so its list is in place
+    /// before the file exists. After the extensions are in: a reload drops pins of extensions Pesto doesn't have.
+    private func seedPinnedExtensions() {
+        guard let source, let map = applied?.profiles, map.bindsProfiles else { return }
         for (folder, target) in map.folders.sorted(by: { $0.value == "Default" && $1.value != "Default" }) {
             guard let ids = ExtensionImporter.pinnedIDs(inProfile: source.dataDir.appendingPathComponent(folder, isDirectory: true)) else { continue }
             ExtensionStore.shared.seedPinned(ids, inProfile: target)
         }
     }
 
-    /// The Pesto profiles an extension loads in: those the import put its source profiles on.
-    private func targetProfiles(of ext: ImportableExtension) -> Set<String>? {
-        importedProfiles.extensionProfiles(sources: ext.sourceProfiles, allFolders: Set(["Default"] + store.profiles.map(\.directoryName)))
-    }
+    // MARK: Pins
 
-    private func importExtensions(_ chosen: [ImportableExtension], tile i: Int) async {
-        var failed: [String] = []
-        for ext in chosen {
-            let profiles = targetProfiles(of: ext)
-            if let profiles { PestoLog.note("import: extension \(ext.id) for \(profiles.sorted().joined(separator: ", "))") }
-            let ok = await Task.detached(priority: .userInitiated) { () -> Bool in
-                (try? ExtensionStore.importExtension(ext, profiles: profiles)) != nil
-            }.value
-            if ok { importedExtensionCount += 1 } else { failed.append(ext.name) }
-        }
-        if importedExtensionCount > 0 { store.settings.chromeEngine = true }
-        categories[i].detail = count(importedExtensionCount, "extension")
-        categories[i].state = failed.isEmpty ? .done : .failed
-        if !failed.isEmpty { failures.append("Extensions import failed for \(failed.joined(separator: ", "))") }
-    }
+    /// Unless the favorites have a full row already.
+    private var offersPins: Bool { store.tabs(under: store.focusedSpace.favoritesContainerID).count < 4 }
 
-    private func count(_ n: Int, _ noun: String) -> String { "\(n) \(noun)\(n == 1 ? "" : "s")" }
-
-    /// Restarting is needed for extensions and for staged passwords and cookies.
-    var needsRelaunch: Bool { importedExtensionCount > 0 || credentialsStaged }
-
-    // MARK: Pinned tabs (Dia's PinnedTabsView)
-
-    /// Shown unless the favorites grid already has a full row.
-    var offersPinnedTabs: Bool { store.tabs(under: store.focusedSpace.favoritesContainerID).count < 4 }
-
-    /// Dia's pre-pinnable apps (PinnedTabs/Icons/* in its Onboarding bundle).
-    static let presetPins: [PinCandidate] = [
+    private static let pinCount = 8
+    private static let presetPins: [PinCandidate] = [
         PinCandidate(host: "mail.google.com", name: "Gmail", url: "https://mail.google.com/"),
         PinCandidate(host: "calendar.google.com", name: "Calendar", url: "https://calendar.google.com/"),
-        PinCandidate(host: "app.slack.com", name: "Slack", url: "https://app.slack.com/"),
-        PinCandidate(host: "notion.so", name: "Notion", url: "https://www.notion.so/"),
-        PinCandidate(host: "github.com", name: "GitHub", url: "https://github.com/"),
-        PinCandidate(host: "figma.com", name: "Figma", url: "https://www.figma.com/"),
         PinCandidate(host: "youtube.com", name: "YouTube", url: "https://www.youtube.com/"),
+        PinCandidate(host: "github.com", name: "GitHub", url: "https://github.com/"),
+        PinCandidate(host: "notion.so", name: "Notion", url: "https://www.notion.so/"),
         PinCandidate(host: "open.spotify.com", name: "Spotify", url: "https://open.spotify.com/"),
-        PinCandidate(host: "drive.google.com", name: "Drive", url: "https://drive.google.com/"),
-        PinCandidate(host: "docs.google.com", name: "Docs", url: "https://docs.google.com/"),
-        PinCandidate(host: "linear.app", name: "Linear", url: "https://linear.app/"),
-        PinCandidate(host: "canva.com", name: "Canva", url: "https://www.canva.com/"),
+        PinCandidate(host: "figma.com", name: "Figma", url: "https://www.figma.com/"),
+        PinCandidate(host: "app.slack.com", name: "Slack", url: "https://app.slack.com/"),
     ]
 
-    /// Most visited sites from the browser imported from (Dia's rankedTopSitesTask),
-    /// then the presets, twelve in all; the first four visited sites start ticked. Without an
-    /// import, only the presets: no other browser's history is read unasked (bug-757).
-    func loadPinCandidates() {
+    /// The most visited sites of the browser something came over from, then well-known ones. Without an import only those:
+    /// no other browser's history is read unasked (bug-757).
+    private func loadPins() {
         guard !pinsLoaded else { return }
         pinsLoaded = true
-        let source = self.source?.kind.takesExportedFile == true || needsFullDiskAccess ? nil : self.source
-        let fromExport = exportTopSites
+        let source = run == nil || self.source?.needsExportedFile == true ? nil : self.source, exported = run == nil ? [] : fileTopSites
         let existing = Set(store.tabs(under: store.focusedSpace.favoritesContainerID).compactMap { $0.tab.flatMap { FaviconKey.key(for: $0.url) } })
         pinCandidates = Self.presetPins
+        guard source != nil || !exported.isEmpty else { return }
         Task { @MainActor in
             let (sites, icons) = await Task.detached(priority: .userInitiated) { () -> ([TopSite], [String: NSImage]) in
-                let sites = fromExport.isEmpty ? (source?.topSites(limit: 16) ?? []) : fromExport
-                let hosts = sites.map(\.host) + Self.presetPins.map(\.host)
-                return (sites, source?.favicons(hosts: hosts) ?? [:])
+                let sites = exported.isEmpty ? (source?.topSites(limit: 16) ?? []) : exported
+                return (sites, source?.favicons(hosts: sites.map(\.host) + Self.presetPins.map(\.host)) ?? [:])
             }.value
-            var seen = Set<String>()
-            var out: [PinCandidate] = []
+            guard page == .pins, pickedPins.isEmpty else { return }
+            var seen = Set<String>(), out: [PinCandidate] = []
             for s in sites where out.count < 6 && seen.insert(s.host).inserted && !existing.contains(s.host) {
-                let preset = Self.presetPins.first { $0.host == s.host }
-                out.append(preset ?? PinCandidate(host: s.host, name: Self.displayName(s), url: s.url))
+                out.append(Self.presetPins.first { $0.host == s.host } ?? PinCandidate(host: s.host, name: Self.displayName(s), url: s.url))
             }
             let visited = out.prefix(4).map(\.host)
-            for p in Self.presetPins where out.count < 12 && seen.insert(p.host).inserted { out.append(p) }
+            for p in Self.presetPins where out.count < Self.pinCount && seen.insert(p.host).inserted { out.append(p) }
             pinIcons = icons
             pinCandidates = out
-            selectedPins = Set(visited)
+            pickedPins = Set(visited)
         }
     }
 
     private static func displayName(_ s: TopSite) -> String {
         let title = s.title.split(whereSeparator: { "|–—-·:".contains($0) }).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-        if !title.isEmpty && title.count <= 18 { return title }
+        if !title.isEmpty && title.count <= 14 { return title }
         let base = s.host.split(separator: ".").dropLast().last.map(String.init) ?? s.host
         return base.prefix(1).uppercased() + base.dropFirst()
     }
 
-    func togglePin(_ host: String) {
-        if selectedPins.contains(host) { selectedPins.remove(host) } else { selectedPins.insert(host) }
+    func pinIcon(_ p: PinCandidate) -> NSImage? { pinIcons[p.host] ?? favicons.image(for: p.url) }
+    func toggle(pin host: String) { pickedPins.formSymmetricDifference([host]) }
+
+    private func pin() {
+        var plan = ImportPlan(source: "Onboarding")
+        let picked = pinCandidates.filter { pickedPins.contains($0.host) }
+        plan.favorites = picked.map { ImportedItem(customTitle: $0.name, pageTitle: $0.name, url: $0.url) }
+        store.apply(plan, includeArchive: false, includeSettings: false)
+        for p in picked { if let icon = pinIcons[p.host], let key = FaviconKey.key(for: p.url) { favicons.store(icon, forKey: key) } }
+        next()
     }
 
-    /// Adds the picked sites to the favorites grid and moves on.
-    func continueFromPinnedTabs() {
-        let picked = pinCandidates.filter { selectedPins.contains($0.host) }
-        if !picked.isEmpty {
-            var plan = ImportPlan(source: "Onboarding")
-            plan.favorites = picked.map { ImportedItem(customTitle: $0.name, pageTitle: $0.name, url: $0.url) }
-            store.apply(plan, includeArchive: false, includeSettings: false)
-            for p in picked { if let icon = pinIcons[p.host], let key = FaviconKey.key(for: p.url) { favicons.store(icon, forKey: key) } }
-        }
-        go(.personalization)
-    }
+    // MARK: Look
 
-    // MARK: Personalization (Dia's PersonalizationView)
-
-    func chooseTheme(_ i: Int) {
-        chosenTheme = i
+    func choose(_ new: SpaceColor) {
+        color = new
         var space = store.focusedSpace
-        space.theme = SpaceTheme.presets[i]
+        space.theme = new.theme
         store.updateSpace(space)
     }
 
-    var classicLayout: Bool {
-        get { store.settings.showToolbar }
-        set { store.settings.showToolbar = newValue }
+    var addressBar: AddressBarPlacement {
+        get { store.settings.addressBarPlacement }
+        set { store.settings.addressBarPlacement = newValue }
     }
-
-    func continueFromPersonalization() { go(.outro) }
-}
-
-/// Dia shows the import as its own 928×544 window with no title bar.
-@MainActor
-final class ImportWindowController: NSWindowController, NSWindowDelegate {
-    static let size = NSSize(width: 928, height: 544)
-    private let model: ImportFlowModel
-    private let onClosed: () -> Void
-
-    init(store: SidebarStore, favicons: FaviconCache, firstRun: Bool,
-         onFinish: @escaping (ImportOutcome) -> Void, onClosed: @escaping () -> Void) {
-        self.onClosed = onClosed
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size),
-                              styleMask: firstRun ? [.titled, .fullSizeContentView] : [.titled, .closable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.title = firstRun ? "Welcome to Pesto" : "Import"
-        window.isMovableByWindowBackground = true
-        window.isReleasedWhenClosed = false
-        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(b)?.isHidden = true }
-        var closeWindow: () -> Void = {}
-        model = ImportFlowModel(store: store, favicons: favicons, firstRun: firstRun,
-                                onClose: { closeWindow() },
-                                onFinish: { outcome in closeWindow(); onFinish(outcome) })
-        super.init(window: window)
-        closeWindow = { [weak window] in window?.close() }
-        window.delegate = self
-        let host = NSHostingView(rootView: ImportFlowView(model: model))
-        host.sizingOptions = []
-        window.contentView = host
-        // A titled window adds the title bar to the content rect; Dia's is 544 pt overall.
-        window.setFrame(NSRect(origin: .zero, size: Self.size), display: false)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    func show(over parent: NSWindow?) {
-        guard let window else { return }
-        if let p = parent {
-            let f = p.frame
-            window.setFrameOrigin(NSPoint(x: f.midX - Self.size.width / 2, y: f.midY - Self.size.height / 2))
-        } else {
-            window.centerOnTestScreen()
-        }
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        // The intro's clock starts once its window is up, so a slow first launch doesn't eat its start.
-        model.intro?.begin()
-    }
-
-    func windowWillClose(_ notification: Notification) { onClosed() }
+    var endTitle: String { mode.endTitle(needsRestart: needsRestart) }
 }

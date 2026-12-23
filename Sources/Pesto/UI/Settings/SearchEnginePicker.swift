@@ -50,7 +50,7 @@ struct SearchEnginePicker: View {
     /// An extension sets the profile's engine, so the pick needs it off, as Chrome's settings page offers (bug-1987).
     private func askToTurnOff(_ blocker: ExtensionStore.Entry, for engine: ChromiumSearchEngine) {
         // On Settings' window even while Pesto isn't the active app, as when the menu was used through accessibility.
-        guard let window = NSApp.windows.first(where: { ($0 as? SettingsWindow)?.isUp == true })
+        guard let window = NSApp.windows.first(where: { ($0 as? BrowserCardWindow)?.isUp == true })
                 ?? NSApp.keyWindow else { return }
         let shared = ExtensionStore.canShareData && ExtensionStore.shared.shares.isShared(blocker.extensionID)
         AppDialog(title: "“\(blocker.name)” sets your search engine",

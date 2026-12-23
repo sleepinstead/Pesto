@@ -274,7 +274,7 @@ extension SidebarStore {
         spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
         for it in doc.items { items[it.id] = it }
         prefs = prefsStore.load(or: { WindowPrefs() })
-        var loaded = settingsStore.load(or: { AppSettings() })
+        var loaded = settingsStore.load(or: { FirstLaunch.settings() })
         loaded.migrateToolbarDefault(arcShowsToolbar: ArcImporter.showsToolbar)
         settings = loaded
         // Settings ▸ General ▸ "Reset pinned tabs when Pesto opens" (PinnedLaunchReset): back on their pinned pages before

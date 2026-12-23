@@ -7,7 +7,7 @@ TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pesto-toast.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
 source scripts/harness-pestocore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${PESTO_TEST_SWIFTC_FLAGS:-} \
-  "${PESTOCORE[@]}" Sources/Pesto/UI/Colors.swift Sources/Pesto/UI/Windows/ButtonFace.swift Sources/Pesto/UI/Windows/PestoToast.swift \
+  "${PESTOCORE[@]}" Sources/Pesto/UI/Colors.swift Sources/Pesto/UI/RoundedMask.swift Sources/Pesto/UI/ReduceTransparency.swift Sources/Pesto/UI/Windows/GlassGround.swift Sources/Pesto/UI/Windows/ButtonFace.swift Sources/Pesto/UI/Windows/PestoToast.swift \
   Tests/Support/TestGesture.swift Sources/Pesto/UI/Windows/InWindowPanel.swift Tests/PestoToastTests.swift -o "$TEST_DIR/toast-tests"
 "$TEST_DIR/toast-tests"
 [ -z "${PESTO_TEST_KEEP:-}" ] || cp "$TEST_DIR/toast-tests" "$PESTO_TEST_KEEP/"

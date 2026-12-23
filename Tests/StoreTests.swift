@@ -3331,6 +3331,7 @@ enum StoreTests {
             saved.saveNow(["last"])
             try? Data(damage.utf8).write(to: AppPaths.file("damaged.json"))
             expect(saved.load(or: { [] }) == ["before"], "a damaged file gives way to the version saved before it")
+            expect(saved.load(or: { [] }) == ["before"], "also at the next launch, when nothing was saved in between (bug-2267)")
             saved.saveNow(["after"])
             try? Data(damage.utf8).write(to: AppPaths.file("damaged.json"))
             expect(saved.load(or: { [] }) == ["before"], "and the damaged one never became the backup")

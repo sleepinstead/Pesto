@@ -362,7 +362,6 @@ public extension AppSettings {
         var s = self
         s.downloadLocations = [:]
         s.hasSeenImportPrompt = false
-        s.introPlayed = false
         s.chromeEngine = AppSettings().chromeEngine
         s.perfRecording = AppSettings.perfRecordingDefault
         s.perfHidesSiteNames = false
@@ -382,7 +381,6 @@ public extension AppSettings {
         var s = remote
         s.downloadLocations = downloadLocations
         s.hasSeenImportPrompt = hasSeenImportPrompt
-        s.introPlayed = introPlayed
         s.chromeEngine = chromeEngine
         s.perfRecording = perfRecording
         s.perfHidesSiteNames = perfHidesSiteNames

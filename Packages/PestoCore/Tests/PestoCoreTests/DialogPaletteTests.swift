@@ -23,21 +23,33 @@ struct DialogPaletteTests {
         let light = DialogPalette.light
         #expect(luminance(light.card) > 0.9)
         #expect(luminance(light.title) < 0.05 && luminance(light.body) < 0.2)
-        #expect(luminance(light.button(.grey).rest.color) > 0.7)
+        #expect(luminance(light.button(.grey).rest.over(light.card)) > 0.7)
     }
+
+    /// The card alone, and what its glass comes to at worst, measured on macOS 15: on a white page in the dark and on a
+    /// black one in the light.
+    private func grounds(_ p: DialogPalette) -> [RGB] { [p.card, RGB(hex: p.isDark ? 0x323234 : 0xEEEEEE)] }
 
     @Test(arguments: [DialogPalette.dark, .light])
     func wordsReadOnTheCardAndInAField(_ p: DialogPalette) {
-        for ground in [p.card, p.fieldFill, p.settingsList] {
-            for words in [p.title, p.body, p.faint, p.link, p.error] { #expect(contrast(words, ground) >= 4.5, "\(hex(words)) on \(hex(ground))") }
+        for card in grounds(p) {
+            for ground in [card, p.box.over(card), p.settingsList.over(card)] {
+                for words in [p.title, p.body, p.faint, p.link, p.error] { #expect(contrast(words, ground) >= 4.5, "\(hex(words)) on \(hex(ground))") }
+            }
         }
+    }
+
+    @Test func aCardIsALittleSeeThrough() {
+        for p in [DialogPalette.dark, .light] { #expect((0.7...0.85).contains(p.glass.opacity)) }
     }
 
     @Test(arguments: [DialogPalette.dark, .light])
     func aButtonsTitleReadsInEachState(_ p: DialogPalette) {
         for kind in PestoHue.allCases.map(ButtonKind.hue) + [.grey, .greyRed] {
             let c = p.button(kind)
-            for fill in [c.rest, c.hover, c.press] { #expect(contrast(c.label, fill.color) >= 4.5, "\(kind) on \(hex(fill.color))") }
+            for card in grounds(p) {
+                for fill in [c.rest, c.hover, c.press].map({ $0.over(card) }) { #expect(contrast(c.label, fill) >= 4.5, "\(kind) on \(hex(fill))") }
+            }
         }
     }
 

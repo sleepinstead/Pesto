@@ -787,7 +787,9 @@ enum PictureInPictureOverlayTests {
         target.setFrameOrigin(NSPoint(x: v.maxX - margin - target.frame.width,
                                        y: v.maxY - margin - target.frame.height))
         pinchUsingLogicalDeltas([-0.34], at: middle(of: overlay), in: overlay)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.12))
+        // It swings about 30 pt away from the corner and back: after a fixed wait a busy Mac had already brought it back.
+        let end = Date().addingTimeInterval(2)
+        while v.maxX - target.frame.maxX < margin + 15, Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
         let duringReturn = target.frame
         expect(v.maxX - duringReturn.maxX > margin + 6, "the return is in progress")
         pinchUsingLogicalDeltas([0.14], at: middle(of: overlay), in: overlay)

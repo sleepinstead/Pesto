@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Settings' card: the sections down the left, the page's name with ‹ › over it, and the page.
 @MainActor
-final class SettingsRootView: SettingsLayerView {
+final class SettingsRootView: SettingsLayerView, BrowserCard {
     private let context: SettingsContext
     private let sidebar: SettingsSidebarView
     private let header: SettingsHeaderView
@@ -12,6 +12,7 @@ final class SettingsRootView: SettingsLayerView {
     private let area = SettingsLayerView()
     private let results: SettingsResultsView
     private var pages: [SettingsPage: SettingsFormView] = [:]
+    private let ground = GlassGround(corner: SettingsMetrics.corner)
     private var current: NSView?
     private var shownStop: SettingsHistory.Stop?
     private var litCount = 0
@@ -27,10 +28,10 @@ final class SettingsRootView: SettingsLayerView {
         sidebar = SettingsSidebarView(context: context)
         header = SettingsHeaderView(context: context, close: close)
         results = SettingsResultsView(context: context)
-        super.init(fill: SettingsPalette.window, corner: SettingsMetrics.corner, edge: SettingsPalette.edge)
+        super.init(corner: SettingsMetrics.corner)
         layer?.masksToBounds = true
         area.layer?.masksToBounds = true
-        [area, header, sidebar, search].forEach(addSubview)
+        [ground, area, header, sidebar, search].forEach(addSubview)
         search.typed = { [weak self] in self?.nav.query = $0 }
         search.command = { [weak self] in self?.searchKey($0) ?? false }
         followPages()
@@ -47,6 +48,7 @@ final class SettingsRootView: SettingsLayerView {
     override func layout() {
         super.layout()
         let side: CGFloat = compact ? 54 : 210, top = SettingsMetrics.headerHeight
+        ground.frame = bounds
         sidebar.isCompact = compact
         sidebar.frame = NSRect(x: 0, y: 0, width: side, height: bounds.height)
         header.frame = NSRect(x: side, y: 0, width: bounds.width - side, height: top)
@@ -339,7 +341,7 @@ final class SettingsHeaderView: SettingsLayerView {
         back = GlyphButton("chevron.left", label: "Back", tip: "Back (⌘[)") { _ in nav.back() }
         forward = GlyphButton("chevron.right", label: "Forward", tip: "Forward (⌘])") { _ in nav.forward() }
         close = GlyphButton("xmark", points: 12, label: "Close", tip: "Close (esc)") { _ in leave() }
-        super.init(fill: SettingsPalette.window)
+        super.init()
         [title, back, forward, close].forEach(addSubview)
     }
     required init?(coder: NSCoder) { fatalError() }

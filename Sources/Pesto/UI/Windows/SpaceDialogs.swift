@@ -65,7 +65,7 @@ private struct SpaceIconTile: View {
                 .overlay(alignment: .bottomTrailing) {
                     PestoSymbol(name: "pencil", size: 8, weight: .bold).foregroundStyle(Color(palette.title))
                         .frame(width: 14, height: 14)
-                        .background(Circle().fill(Color(palette.button(.grey).hover)))
+                        .background(Circle().fill(Color(palette.button(.grey).hover.over(palette.card))))
                         .padding(2)
                         .background(Circle().fill(Color(palette.card)))
                         .offset(x: 5, y: 5)

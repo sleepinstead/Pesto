@@ -32,7 +32,8 @@ final class EssentialShortcutsWindow {
         p.level = .floating
         p.isReleasedWhenClosed = false
         p.hidesOnDeactivate = false
-        p.backgroundColor = NSColor(DialogPalette.app.card)
+        p.isOpaque = false
+        p.backgroundColor = .clear
         p.standardWindowButton(.zoomButton)?.isEnabled = false
         let host = NSHostingView(rootView: EssentialShortcutsView(bindings: bindings, viewAll: { [weak p] in
             p?.close()
@@ -53,7 +54,9 @@ final class EssentialShortcutsWindow {
 private struct EssentialShortcutsView: View {
     let bindings: KeyBindingRegistry
     let viewAll: () -> Void
-    private let palette = DialogPalette.app
+    @Environment(\.colorScheme) private var scheme
+    /// Read as it draws: the panel stays from one opening to the next, and kept the colours of its first (bug-2263).
+    private var palette: DialogPalette { scheme == .light ? .light : .dark }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -87,6 +90,7 @@ private struct EssentialShortcutsView: View {
         }
         .padding(.horizontal, 30)
         .frame(width: 475, height: 462, alignment: .topLeading)
+        .background(GlassSurface(corner: 0, dark: palette.isDark).ignoresSafeArea())
         .environment(\.dialogPalette, palette)
     }
 }

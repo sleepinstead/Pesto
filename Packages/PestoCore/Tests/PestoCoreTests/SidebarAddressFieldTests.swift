@@ -134,4 +134,13 @@ import Testing
         #expect(SidebarAddressField.fade(textWidth: 75, room: 75) == nil)
         #expect(SidebarAddressField.fade(textWidth: 80, room: 10) == 0...8)
     }
+
+    // It read its file's id, "89750FF0-6B14-…".
+    @Test(.bug(id: "bug-2268"))
+    func aNoteHasNoAddressToShow() {
+        #expect(!NativeAddress.hasAddress(tabURL: Note().url))
+        #expect(!NativeAddress.hasAddress(tabURL: nil))
+        #expect(NativeAddress.hasAddress(tabURL: "https://example.com/"))
+        #expect(NativeAddress.hasAddress(tabURL: ""))
+    }
 }

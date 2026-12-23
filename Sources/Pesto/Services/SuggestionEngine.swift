@@ -1094,7 +1094,7 @@ final class SuggestionEngine {
     /// "Search only the current space’s tabs" (bug-307). A tab open in another space
     /// then doesn't hide its history row either.
     private func commandBarTabs() -> [SidebarItem] {
-        TabSearchScope.commandBarTabs(store.profileTabs(window: nil), space: { self.store.spaceID(ofItem: $0.id) },
+        TabSearchScope.commandBarTabs(store.profileTabs(window: nil), isBlank: \.isEmptyTab, space: { self.store.spaceID(ofItem: $0.id) },
                                       windowSpace: store.focusedSpaceID, currentSpaceOnly: store.settings.commandBarCurrentSpaceOnly)
     }
 

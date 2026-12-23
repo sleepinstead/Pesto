@@ -24,7 +24,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var commandHost: CommandBarView!
     let tabSwitcher = TabSwitcher()
     let tabSwitcherPanel = TabSwitcherPanel()
-    private var importWindow: ImportWindowController?
+    private(set) var importWindow: ImportController?
     var scrollMonitor: Any?
     var childClickMonitor: Any?
     var middleClickMonitor: Any?
@@ -1581,21 +1581,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     // MARK: Sheets
 
-    /// Dia-style import window (UI/Onboarding): browser, spaces, extensions, progress.
-    /// `firstRun` makes it the onboarding: shown instead of this window, not closable.
-    func showImport(firstRun: Bool = false) {
-        if let existing = importWindow { existing.window?.makeKeyAndOrderFront(nil); return }
-        let controller = ImportWindowController(store: store, favicons: app.favicons, firstRun: firstRun,
-                                                onFinish: { [weak self] outcome in self?.app.importFinished(outcome, firstRun: firstRun) },
-                                                onClosed: { [weak self] in self?.importWindow = nil })
+    /// The import, or the welcome (UI/Onboarding): a card over this window, or on the first launch a window in its place.
+    func showImport(_ mode: ImportMode) {
+        if let importWindow { return importWindow.raise() }
+        if mode != .firstLaunch { dismissTransientUI() }
+        let controller = ImportController(store: store, favicons: app.favicons, mode: mode,
+                                          onFinish: { [weak self] outcome in self?.app.importFinished(outcome, mode: mode) },
+                                          onClosed: { [weak self] in self?.importWindow = nil })
         importWindow = controller
-        controller.show(over: firstRun ? nil : window)
+        controller.show(over: window)
     }
 
-    /// Brings the import window forward if one is open (Dock clicks during onboarding).
+    /// Brings the first launch's window forward, there in place of the browser window (a Dock click).
     func raiseImport() -> Bool {
-        guard let w = importWindow?.window else { return false }
-        w.makeKeyAndOrderFront(nil)
+        guard let importWindow, importWindow.cardWindow == nil else { return false }
+        importWindow.raise()
         return true
     }
 
@@ -1603,7 +1603,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     func dismissTransientUI() {
         if let window { ExtensionPageWindow.dismiss(owner: window) }
         if let sheet = window?.attachedSheet { window?.endSheet(sheet) }
-        importWindow?.close()
+        _ = importWindow?.giveWay()
         commandBar.close()
         if overlay.findVisible { hideFindBar() }
     }

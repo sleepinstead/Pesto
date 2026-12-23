@@ -253,11 +253,6 @@ private final class TabHoverCardPanel: HoverCardPanel {
         let h = TabHoverCard.cardHeight(titleLines: titleLines, showsSite: site != nil, lineHeight: lineHeight)
         setCardSize(NSSize(width: w, height: h))
         if let layer = card.layer {
-            layer.cornerRadius = TabHoverCardMetrics.corner
-            layer.cornerCurve = .continuous
-            layer.backgroundColor = Self.color(tones.fill).cgColor
-            layer.borderWidth = TabHoverCardMetrics.ring
-            layer.borderColor = Self.color(tones.ring).cgColor
             layer.shadowColor = NSColor.black.cgColor
             layer.shadowOpacity = Float(tones.shadow)
             layer.shadowRadius = 10
@@ -265,6 +260,10 @@ private final class TabHoverCardPanel: HoverCardPanel {
             layer.shadowPath = CGPath(roundedRect: card.bounds, cornerWidth: TabHoverCardMetrics.corner,
                                       cornerHeight: TabHoverCardMetrics.corner, transform: nil)
         }
+        let ground = GlassGround(corner: TabHoverCardMetrics.corner)
+        ground.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        ground.frame = card.bounds
+        card.addSubview(ground)
         title.frame = NSRect(x: textX, y: h - TabHoverCardMetrics.titleTop - lines, width: textFrameWidth, height: lines)
         card.addSubview(title)
         if let label = siteLabel {

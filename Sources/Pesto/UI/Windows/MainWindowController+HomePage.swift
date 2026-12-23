@@ -272,7 +272,7 @@ extension MainWindowController {
         } else if preview.contains("ask") {
             d.defaultBar = .ask
         } else if homeIsPrivate {
-            // An incognito or Blank Window asks nothing of the kind.
+            // An incognito window asks nothing of the kind.
             d.defaultBar = .none
         } else {
             let system = SystemIntegration.shared

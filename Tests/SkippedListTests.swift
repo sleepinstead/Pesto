@@ -19,7 +19,7 @@ enum SkippedListTests {
         let skips = (0..<count).map {
             ImportSkip(title: "Old \($0)", url: "https://example.com/old/\($0)", reason: .olderArchive(limit: 1500), kind: .archive)
         }
-        let host = NSHostingView(rootView: SkippedList(report: ImportReport(.archive, copied: 1500, skipped: skips), c: ImportColors(dark: false)))
+        let host = NSHostingView(rootView: SkippedList(report: ImportReport(.archive, copied: 1500, skipped: skips)))
         // Borderless and never ordered in, as a popover's content is laid out before it shows.
         let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 340, height: 600), styleMask: [.borderless],
                               backing: .buffered, defer: false)

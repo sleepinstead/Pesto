@@ -1,17 +1,17 @@
 /// Where the address bar sits (bug-305): Arc's View ▸ Show Toolbar, named for what it moves.
-/// Onboarding's "Make it yours" step and Settings ▸ Tabs ▸ Address Bar offer the same two
-/// choices in the same words, so the setting can be found again after onboarding.
+/// The first launch's "Make it yours" page and Settings ▸ Tabs ▸ Address Bar offer the same two
+/// choices in the same words, so the setting can be found again later.
 public enum AddressBarPlacement: String, CaseIterable, Sendable {
     /// Arc's default: the URL is the first row of the sidebar.
     case sidebar
     /// Arc's toolbar above the page (URL, copy link, DevTools).
     case toolbar
 
-    /// The name under onboarding's layout picture.
+    /// The name under the first launch's picture of it.
     public var title: String {
         switch self {
-        case .sidebar: "Sidebar"
-        case .toolbar: "Toolbar"
+        case .sidebar: "In the sidebar"
+        case .toolbar: "Above the page"
         }
     }
 

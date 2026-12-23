@@ -485,7 +485,6 @@ private final class FirstMouseHostingView: NSHostingView<AnyView> {
 private enum CardStyle {
     static var tones: FavoritePreviewTones { FavoritePreviewTones(dark: SystemAppearance.shared.isDark) }
     static func color(_ i: FavoritePreviewTones.Ink) -> Color { Color(.sRGB, red: i.rgb.r, green: i.rgb.g, blue: i.rgb.b, opacity: i.alpha) }
-    static var fill: Color { color(tones.fill) }
     static var edge: Color { color(tones.edge) }
     static var line: Color { color(tones.line) }
     static var text: Color { color(tones.text) }
@@ -494,7 +493,7 @@ private enum CardStyle {
     static var muted: Color { color(tones.muted) }
 
     static func card<V: View>(_ v: V) -> some View {
-        v.background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(fill))
+        v.background(GlassSurface(corner: 10, dark: SystemAppearance.shared.isDark))
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(edge, lineWidth: 1))
     }

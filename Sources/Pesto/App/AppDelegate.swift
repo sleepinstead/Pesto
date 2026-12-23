@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     lazy var handoff = HandoffPublisher { [weak self] in self?.handoffPage() }
     private var pendingURLs: [String] = []
     /// Settings, over the browser window it was asked for in.
-    var settingsWindow: SettingsWindow? { settingsController?.panel }
+    var settingsWindow: BrowserCardWindow? { settingsController?.panel }
     var settingsController: SettingsWindowController?
     private var isRelaunching = false
     private lazy var extensionsMenu = ExtensionsMenu(app: self)
@@ -256,11 +256,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         followKeyWindow()
         observeFlippingRows()
         observeUpdateNotice()
-        // First launch: the default browser step and the import are the onboarding and
-        // the browser window appears once they are done (Dia does the same).
+        // First launch: the welcome comes first, and the browser window appears once it is done (Dia does the same).
         if needsOnboarding {
             isOnboarding = true
-            main.showImport(firstRun: true)
+            main.showImport(.firstLaunch)
         } else if windowsHeldBack {
             // Hidden, as the launcher starts Pesto (NSWorkspace's hides) and as `open -j` would: a window that a page
             // orders in on the way (its Chrome window attached to the browser window) stays off screen too.
@@ -493,28 +492,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         showWindowsHeldBack("unhidden")
     }
 
-    /// A fresh install runs Dia's onboarding (cover, default browser, privacy,
-    /// import, pinned tabs, personalization, outro).
-    /// This launch shows the onboarding, until it ends: the sidebar's sharing card waits.
+    /// This launch shows the welcome (ImportFlow), until it ends: the sidebar's sharing card waits.
     private(set) var isOnboarding = false
 
     var needsOnboarding: Bool {
-        !store.settings.hasSeenImportPrompt && store.allTabs().count <= 2
+        FirstLaunch.showsWelcome(store.settings, tabs: store.allTabs().count)
     }
 
-    /// End of the import flow. Onboarding counts as done only here, so quitting halfway
+    /// End of the import or the welcome. The first launch counts as done only here, so quitting halfway
     /// shows it again on the next launch.
-    func importFinished(_ outcome: ImportOutcome, firstRun: Bool) {
-        if firstRun {
+    func importFinished(_ outcome: ImportOutcome, mode: ImportMode) {
+        if mode == .firstLaunch {
             isOnboarding = false
             store.settings.hasSeenImportPrompt = true
         }
         if let id = outcome.focusSpaceID { store.focusSpace(id) }
+        let links = pendingURLs
+        pendingURLs = []
         // Chromium reads --load-extension only at start-up, and imported passwords
         // and cookies go into its databases before it starts (CredentialImport).
-        if outcome.needsRelaunch { relaunch(); return }
+        if outcome.restart {
+            // Little Windows don't come back after a restart: the links that waited are tabs.
+            for url in links { store.createTab(url: url, select: true, fresh: true) }
+            relaunch()
+            return
+        }
         main.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
+        for url in links { openExternalURL(url) }
     }
 
     /// Saves, quits and starts again once this process is gone (Chromium's profile is
@@ -1231,6 +1236,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func openExternalURL(_ url: String) {
+        if FirstLaunch.holds(link: url, welcoming: isOnboarding) {
+            pendingURLs.append(url)
+            _ = main.raiseImport()
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         // A link from another app soon after starting on a new tab: its tab is what the window
         // shows, so the bar that was waiting for a new tab goes.
         if store.settings.startOnNewTab, let m = main, m.commandBar.isOpen, m.selectedTab == nil { m.commandBar.close() }
@@ -1972,8 +1983,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // arrow key, as AppKit hands it over (function key, numeric pad), e.g. ⌥⌘→ for Next Space (bug-1082).
             let arrows: [String: (chars: String, code: UInt16)] = ["left": (Shortcut.left, 123), "right": (Shortcut.right, 124),
                                                                    "down": ("\u{F701}", 125), "up": ("\u{F700}", 126)]
-            // To Settings, or what is asked on it, while it is up.
-            let settings = settingsWindow?.isUp == true ? settingsWindow : nil
+            // To Settings or the import, or what is asked on it, while it is up.
+            let settings = settingsWindow?.isUp == true ? settingsWindow : main.importWindow?.window
             guard let typed = q("chars"), let window = settings?.attachedSheet ?? settings ?? main.window else { break }
             let arrow = arrows[typed]
             let chars = arrow?.chars ?? typed
@@ -2224,7 +2235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let fromBar = window === self.main?.openCommandPanel
             // Settings, likewise, gets ⌘W from here only: over a window with no tab the hidden Close Tab matched
             // nothing and Settings stayed open (bug-2021). Its other keys stay its own (⌘F, its fields' ⌘A…).
-            let fromSettings = window === self.settingsWindow
+            let fromSettings = window === self.settingsWindow || window === self.main?.importWindow?.cardWindow
             // Clicking Clear can leave the keyboard in the floating sidebar's separate panel.
             // Route undo to its owning browser, not to whichever browser was last key.
             if let panel = window as? FloatingSidebarPanel {
@@ -2725,6 +2736,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
             return
         }
+        // The first launch is gone through before anything else: there is no browser window yet.
+        if isOnboarding, !["copyAppInfo", "revealData", "exportDiagnostics"].contains(id) { _ = main.raiseImport(); return }
+        // The import goes for what is under it as Settings does, but stays while things are coming over.
+        if let card = main.importWindow, card.covers(main.window) {
+            let closing = ["closeTab", "closeWindow"].contains(id)
+            if closing || SettingsOverlay.closes(for: id), !card.giveWay() || closing { return }
+        }
         // Any other command that acts on what is under Settings puts it away first (SettingsOverlay).
         if settingsWindow?.isUp == true {
             if let command = SettingsOverlay.command(for: id), settingsInFront { settingsController?.perform(command); return }
@@ -2990,7 +3008,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "quickActions":
             showSettingsWindow()
             settingsController?.showQuickActions()
-        case "importData": main.showImport()
+        case "importData": showImport(.importing)
+        case "showWelcome": showImport(.welcomeAgain)
         case "rebuildArcProfiles": ArcProfileRebuilder.run(store: store) { [weak self] in self?.relaunch() }
         case "setDefaultBrowser": Task { await SystemIntegration.shared.makeDefaultBrowser() }
         case "languageSettings":
@@ -3096,6 +3115,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         window.showWindow(nil)
     }
 
+    /// The import or the welcome over the browser window in front, in Settings' place.
+    func showImport(_ mode: ImportMode) {
+        leaveMenuBarForWindow()
+        if main.window?.isVisible != true || main.window?.isMiniaturized == true { useNormalWindow().showWindow(nil) }
+        settingsWindow?.close()
+        main.showImport(mode)
+    }
+
     /// Over the browser window in front, a normal one brought up when none is on screen.
     func showSettingsWindow() {
         makeSettingsWindow()
@@ -3103,6 +3130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if main.window?.isVisible != true || main.window?.isMiniaturized == true { useNormalWindow().showWindow(nil) }
         guard let window = main.window else { return }
         if settingsWindow?.isUp != true { main.dismissTransientUI() }
+        guard main.importWindow?.covers(window) != true else { return }
         settingsController?.open(over: window)
     }
 
@@ -3115,7 +3143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private func makeSettingsWindow() {
         if settingsController == nil {
             let actions = SettingsActions(
-                importData: { [weak self] in self?.main.showImport() },
+                importData: { [weak self] in self?.showImport(.importing) },
                 rebuildArcProfiles: { [weak self] in
                     guard let self else { return }
                     ArcProfileRebuilder.run(store: self.store) { [weak self] in self?.relaunch() }
@@ -3332,6 +3360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let help = NSMenu(title: "Help")
         help.addItem(withTitle: EngineVersion.label(chromium: PestoEngineRuntime.chromiumVersion()), action: nil, keyEquivalent: "")
         help.addItem(.separator())
+        help.addItem(item("showWelcome"))
         help.addItem(item("essentialShortcuts"))
         for entry in HelpMenuLinks.all {
             // Release Notes is a command, so the ⌘T bar finds it too (bug-1025).

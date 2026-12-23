@@ -51,11 +51,19 @@ struct TabSearchScopeTests {
         let home = UUID(), work = UUID()
         let tabs: [(name: String, space: UUID?)] = [("home-a", home), ("work-a", work), ("loose", nil), ("home-b", home)]
         func listed(currentSpaceOnly: Bool, window: UUID) -> [String] {
-            TabSearchScope.commandBarTabs(tabs, space: \.space, windowSpace: window, currentSpaceOnly: currentSpaceOnly).map(\.name)
+            TabSearchScope.commandBarTabs(tabs, isBlank: { _ in false }, space: \.space, windowSpace: window, currentSpaceOnly: currentSpaceOnly).map(\.name)
         }
         #expect(listed(currentSpaceOnly: false, window: home) == ["home-a", "work-a", "loose", "home-b"])
         #expect(listed(currentSpaceOnly: true, window: home) == ["home-a", "home-b"])
         #expect(listed(currentSpaceOnly: true, window: work) == ["work-a"])
+    }
+
+    /// A blank tab is never offered (bug-2264): it led a new split's list, and Return put the blank page in the pane.
+    @Test(.bug(id: "bug-2264"), arguments: [true, false])
+    func aBlankTabIsNotOffered(currentSpaceOnly: Bool) {
+        let home = UUID()
+        let tabs: [(name: String, blank: Bool)] = [("New Tab", true), ("Kitchen", false)]
+        #expect(TabSearchScope.commandBarTabs(tabs, isBlank: \.blank, space: { _ in home }, windowSpace: home, currentSpaceOnly: currentSpaceOnly).map(\.name) == ["Kitchen"])
     }
 
     /// The setting survives a save both ways (bug-307); its default is Arc's, this space only (bug-716).

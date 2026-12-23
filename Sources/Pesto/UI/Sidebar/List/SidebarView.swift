@@ -550,7 +550,7 @@ final class SidebarTopBarView: NSView {
             let line = popups > 0 ? BlockedPopups.buttonTitle(count: popups)
                 : nil
             pill.pinsProfile = profile
-            pill.show(text: text, url: url, hasTab: tab != nil, colors: colors, active: active,
+            pill.show(text: text, url: url, hasTab: NativeAddress.hasAddress(tabURL: tab.map { _ in url }), colors: colors, active: active,
                       pinned: pinned,
                       translate: line,
                       reader: (tab.map { ui.navState(for: $0.id).reader } ?? .none).shown(store.settings.showReaderButton),

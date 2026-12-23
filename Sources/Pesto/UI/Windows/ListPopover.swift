@@ -379,7 +379,7 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
 
     private func updateEdge() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        outline.fillColor = (dark ? NSColor(srgbRed: 0.135, green: 0.13, blue: 0.135, alpha: 0.92) : NSColor(white: 1, alpha: 0.80)).cgColor
+        outline.fillColor = ListPanelInk.surface(dark: dark).cgColor
         outline.strokeColor = (dark ? NSColor.white.withAlphaComponent(0.16) : NSColor.black.withAlphaComponent(0.12)).cgColor
         capsule.backgroundColor = (dark ? NSColor(white: 0.17, alpha: 1) : NSColor(white: 0.97, alpha: 1)).cgColor
         capsule.borderColor = (dark ? NSColor(white: 0.55, alpha: 1) : NSColor(white: 0.66, alpha: 1)).cgColor
@@ -445,7 +445,7 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
 /// The colours of the pop-up lists and the command bar.
 enum ListPanelInk {
     /// Over the blur: Dia's list is darker than the system's menus.
-    static func surface(dark: Bool) -> NSColor { dark ? NSColor(srgbRed: 0.11, green: 0.115, blue: 0.12, alpha: 0.72) : NSColor(white: 1, alpha: 0.80) }
+    static func surface(dark: Bool) -> NSColor { NSColor(DialogPalette(dark: dark).glass) }
     static func edge(dark: Bool) -> NSColor { dark ? NSColor.white.withAlphaComponent(ListPanelLayout.edge) : NSColor.black.withAlphaComponent(0.10) }
     /// A symbol before a row.
     static let symbol = ink(dark: 0.55, light: 0.55)

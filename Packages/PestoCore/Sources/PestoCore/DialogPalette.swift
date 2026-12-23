@@ -1,18 +1,19 @@
 import Foundation
 
 /// The colours of Pesto's dialogs, buttons, toasts and Settings, dark and light: one graphite card (#1F2022, white in
-/// Light), flat buttons and four strong hues. Lines and washes are the `ink` at an opacity, so they read on the card, on
-/// a field and on a button alike.
+/// Light), a little see-through, flat buttons and four strong hues. Lines, boxes and grey buttons are the `ink` at an
+/// opacity, so they read on the card whatever shows through it.
 public struct DialogPalette: Equatable, Sendable {
     public var isDark: Bool
     public var card: RGB
+    /// Laid over the blur of what is behind a card; `card` alone with Reduce transparency.
+    public var glass: ButtonColors.Fill
     public var title: RGB
     public var body: RGB
     /// Help under a row, a toast's chevron, a chosen category.
     public var faint: RGB
-    /// A text field and a box of rows: fill, a field's edge, its placeholder.
-    public var fieldFill: RGB
-    public var fieldEdge: RGB
+    /// A text field's edge and its placeholder.
+    public var fieldEdge: ButtonColors.Fill
     public var placeholder: RGB
     /// A link, a tick and the ring round a focused button.
     public var link: RGB
@@ -22,14 +23,13 @@ public struct DialogPalette: Equatable, Sendable {
     /// Words that say what is wrong, and the title of a button that deletes without being the main one.
     public var error: RGB
     /// What can't be pressed now.
-    public var offFill: RGB
     public var offLabel: RGB
     /// A switch that is off.
-    public var switchOff: RGB
+    public var switchOff: ButtonColors.Fill
     /// The letters in a key on a grey button, and in a key among words.
     public var keyLabel: RGB
-    /// The list of pages at Settings' left.
-    public var settingsList: RGB
+    /// The list of pages at Settings' left, laid over the card.
+    public var settingsList: ButtonColors.Fill
 
     /// White on dark, black on light, laid over what is under it at the opacities below.
     public var ink: RGB
@@ -49,21 +49,20 @@ public struct DialogPalette: Equatable, Sendable {
 
     public init(dark: Bool) {
         isDark = dark
+        ink = dark ? .white : .black
         card = RGB(hex: dark ? 0x1F2022 : 0xFFFFFF)
+        glass = dark ? .init(RGB(hex: 0x1C1D1F), 0.72) : .init(.white, 0.80)
         title = RGB(hex: dark ? 0xF5F6F7 : 0x1A1B1E)
         body = RGB(hex: dark ? 0xB6B8BD : 0x5D6067)
-        faint = RGB(hex: dark ? 0x92959B : 0x6B6E75)
-        fieldFill = RGB(hex: dark ? 0x2A2B2E : 0xF1F2F4)
-        fieldEdge = RGB(hex: dark ? 0x3E4045 : 0xDADCE0)
+        faint = RGB(hex: dark ? 0xA7AAB0 : 0x5F6269)
+        fieldEdge = .init(ink, 0.14)
         placeholder = RGB(hex: dark ? 0x7D8087 : 0x84878E)
         link = RGB(hex: dark ? 0x82AAFF : 0x1650E0)
         error = RGB(hex: dark ? 0xFF8A98 : 0xBE1230)
-        offFill = RGB(hex: dark ? 0x2A2B2E : 0xEEEFF2)
         offLabel = RGB(hex: dark ? 0x7D8087 : 0x84878E)
-        switchOff = RGB(hex: dark ? 0x4A4C52 : 0xC3C6CC)
+        switchOff = .init(ink, dark ? 0.20 : 0.23)
         keyLabel = RGB(hex: dark ? 0xD5D7DB : 0x4A4D53)
-        settingsList = RGB(hex: dark ? 0x18191B : 0xF3F4F6)
-        ink = dark ? .white : .black
+        settingsList = .init(.black, dark ? 0.22 : 0.045)
         edgeOpacity = dark ? 0.165 : 0.10
         lineOpacity = dark ? 0.09 : 0.08
         hoverOpacity = dark ? 0.07 : 0.045
@@ -74,21 +73,24 @@ public struct DialogPalette: Equatable, Sendable {
     /// A button of `kind`: at rest, under the pointer and pressed.
     public func button(_ kind: ButtonKind) -> ButtonColors {
         let clear = ButtonColors.Fill(ink, 0)
+        func wash(_ dark: Double, _ light: Double) -> ButtonColors.Fill { .init(ink, isDark ? dark : light) }
         switch kind {
         case .hue(let hue):
             return ButtonColors(rest: .init(hue.rest), hover: .init(hue.hover), press: .init(hue.press), label: .white, keyLabel: .white, keyCap: .init(.black, 0.20))
         case .grey, .greyRed:
-            return ButtonColors(rest: .init(RGB(hex: isDark ? 0x36383D : 0xE8EAED)), hover: .init(RGB(hex: isDark ? 0x43464C : 0xDCDFE4)),
-                                press: .init(RGB(hex: isDark ? 0x2C2E32 : 0xCED2D8)), label: kind == .grey ? title : RGB(hex: isDark ? 0xFF98A4 : 0xB10F2B), keyLabel: keyLabel,
+            return ButtonColors(rest: wash(0.11, 0.085), hover: wash(0.15, 0.12), press: wash(0.06, 0.16), label: kind == .grey ? title : RGB(hex: isDark ? 0xFFB3BC : 0x9E0C26), keyLabel: keyLabel,
                                 keyCap: .init(ink, keyOpacity))
         case .quiet:
             return ButtonColors(rest: clear, hover: .init(ink, hoverOpacity), press: .init(ink, keyOpacity), label: title, keyLabel: keyLabel, keyCap: .init(ink, keyOpacity))
         }
     }
 
+    /// A text field and a box of rows, laid over the card.
+    public var box: ButtonColors.Fill { .init(ink, isDark ? 0.05 : 0.055) }
+
     /// Any button that can't be pressed.
     public var offButton: ButtonColors {
-        let off = ButtonColors.Fill(offFill)
+        let off = box
         return ButtonColors(rest: off, hover: off, press: off, label: offLabel, keyLabel: offLabel, keyCap: .init(ink, hoverOpacity))
     }
 }
@@ -135,6 +137,11 @@ public struct ButtonColors: Equatable, Sendable {
         public init(_ color: RGB, _ opacity: Double = 1) {
             self.color = color
             self.opacity = opacity
+        }
+        /// What it comes to on a solid `ground`.
+        public func over(_ ground: RGB) -> RGB {
+            func mix(_ a: Double, _ b: Double) -> Double { a * opacity + b * (1 - opacity) }
+            return RGB(mix(color.r, ground.r), mix(color.g, ground.g), mix(color.b, ground.b))
         }
     }
     public let rest, hover, press: Fill

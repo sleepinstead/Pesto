@@ -12,6 +12,8 @@ enum DialogTests {
         // The sheets take the app's appearance (bug-990): the checks below were measured on Arc's dark one, so they run
         // in Dark mode whatever the Mac (or CI's runner) is set to; checkLightSheet switches to Light itself.
         NSApp.appearance = NSAppearance(named: .darkAqua)
+        // The card alone, as Reduce transparency draws it: a picture of a view has nothing behind it to show through.
+        ReduceTransparency.shared.force(true)
         if let directory = ProcessInfo.processInfo.environment["PESTO_DIALOG_SNAPSHOTS"] { try snapshots(in: directory) }
         checkDeletion()
         checkButtons()
@@ -223,7 +225,7 @@ enum DialogTests {
         let window = AppDialog(title: "Quit Pesto?", actions: [DialogAction("Quit"), .cancel], icon: .delete).prepareWindow()
         window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
         let image = bitmap(of: window.contentView!)
-        let blue = PestoHue.blue.rest, grey = DialogPalette.dark.button(.grey).rest.color
+        let blue = PestoHue.blue.rest, grey = DialogPalette.dark.button(.grey).rest.over(DialogPalette.dark.card)
         guard let quit = box(of: blue, in: image), let cancel = box(of: grey, in: image) else { fatalError("Quit's and Cancel's buttons are missing") }
         expect(abs(quit.height - 36) <= 1 && abs(cancel.height - 36) <= 1 && abs(quit.width - cancel.width) <= 1 && abs(quit.midY - cancel.midY) <= 0.5, "both buttons are 36 pt tall, as wide as each other and on one line, not \(quit) and \(cancel)")
         expect(abs(cancel.minX - DialogMetrics.inset) <= 1 && abs(quit.maxX - (DialogMetrics.width - DialogMetrics.inset)) <= 1,
@@ -323,7 +325,7 @@ enum DialogTests {
             let enough = image.pixelsWide * image.pixelsHigh / 100
             expect(count(palette.card, in: image) > enough * 50, "\(name.rawValue): the card is \(palette.card)")
             expect(count(PestoHue.blue.rest, in: image) > enough, "\(name.rawValue): the main button is blue")
-            expect(count(palette.button(.grey).rest.color, in: image) > enough, "\(name.rawValue): Cancel is grey")
+            expect(count(palette.button(.grey).rest.over(palette.card), in: image) > enough, "\(name.rawValue): Cancel is grey")
             // The heading is hosted in a scroll view of its own, which drew it in the dark card's white on the white one.
             expect(count(palette.title, in: image, within: 24) > 100, "\(name.rawValue): the title is \(palette.title)")
             expect(count(palette.body, in: image, within: 24) > 60, "\(name.rawValue): the message is \(palette.body)")
@@ -480,7 +482,7 @@ enum DialogTests {
         func install(_ lines: [ExtensionInstallAsk.Permission]) -> AppDialog {
             ExtensionInstallPrompts.sheet(for: ExtensionInstallAsk(name: "Claude", permissions: lines), icon: nil)
         }
-        let boxed = pixels(install(lines), DialogPalette.dark.fieldFill), plain = pixels(install([]), DialogPalette.dark.fieldFill)
+        let boxed = pixels(install(lines), DialogPalette.dark.box.over(DialogPalette.dark.card)), plain = pixels(install([]), DialogPalette.dark.box.over(DialogPalette.dark.card))
         expect(boxed > plain + 10_000, "three permissions draw the box: \(boxed) pixels of its fill against \(plain)")
         expect(pixels(install([]), PestoHue.green.rest) > 1000, "Add Extension is green")
     }
@@ -603,7 +605,7 @@ enum DialogTests {
 
     @MainActor
     private static func accentButtonCenter(in bitmap: NSBitmapImageRep, view: NSView) -> NSPoint {
-        guard let button = box(of: DialogPalette.dark.button(.grey).rest.color, in: bitmap) else { fatalError("The acknowledgement has no button") }
+        guard let button = box(of: DialogPalette.dark.button(.grey).rest.over(DialogPalette.dark.card), in: bitmap) else { fatalError("The acknowledgement has no button") }
         return NSPoint(x: button.midX, y: view.isFlipped ? button.midY : view.bounds.height - button.midY)
     }
 

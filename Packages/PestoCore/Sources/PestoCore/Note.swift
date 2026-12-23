@@ -88,6 +88,10 @@ public struct Note: Codable, Equatable, Identifiable, Sendable {
 public enum NativeAddress {
     public static func isNative(_ url: String) -> Bool { symbol(for: url) != nil }
 
+    /// Whether the selected tab has an address to read (`tabURL` nil: no tab). A note's or an easel's is only its file's id:
+    /// the sidebar's address field reads its placeholder, and a click opens a new tab's bar (bug-2268).
+    public static func hasAddress(tabURL: String?) -> Bool { tabURL.map { !isNative($0) } ?? false }
+
     /// The SF Symbol where a site's tab shows its favicon.
     public static func symbol(for url: String) -> String? {
         if Note.id(fromURL: url) != nil { return "note.text" }

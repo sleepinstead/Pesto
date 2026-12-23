@@ -386,7 +386,8 @@ extension KeyBindingRegistry {
                       triggers: ["manage quick actions", "aliases", "url aliases"], symbol: "bolt.fill"),
             // Arc's app menu shows ⌘♡ beside it, a glyph no key types (see buildMenus).
             KeyAction(id: "setDefaultBrowser", name: "Set as Default Browser", section: .app, shortcuts: [], triggers: ["default browser"]),
-            KeyAction(id: "importData", name: "Import from Arc or Dia…", section: .app, shortcuts: [], triggers: ["import", "arc", "dia"]),
+            KeyAction(id: "importData", name: "Import from Another Browser…", section: .app, shortcuts: [],
+                      triggers: ["import", "arc", "dia", "chrome", "safari", "firefox", "bookmarks"]),
             KeyAction(id: "checkForUpdates", name: "Check for Updates…", section: .app, shortcuts: [],
                       triggers: ["update", "updates", "upgrade", "new version"], symbol: "arrow.down.circle"),
             KeyAction(id: "rebuildArcProfiles", name: "Rebuild Profiles from Arc…", section: .app, shortcuts: [], triggers: ["profiles", "arc profiles"]),
@@ -396,6 +397,9 @@ extension KeyBindingRegistry {
             // Arc's Translate bubble item "Language Settings": Chromium's page, in the space's profile (bug-209).
             KeyAction(id: "languageSettings", name: "Language Settings", section: .app, shortcuts: [],
                       triggers: ["language", "languages", "preferred language", "accept language"], symbol: "globe"),
+            // The first launch's pages again.
+            KeyAction(id: "showWelcome", name: "Show Welcome", section: .help, shortcuts: [],
+                      triggers: ["welcome", "set up pesto", "first launch", "get started"], symbol: "sparkles"),
             // Arc: Help ▸ Essential Keyboard Shortcuts.
             KeyAction(id: "essentialShortcuts", name: "Essential Keyboard Shortcuts", section: .help, shortcuts: [],
                       triggers: ["shortcuts", "keyboard shortcuts", "hotkeys"], symbol: "keyboard"),

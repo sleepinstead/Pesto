@@ -82,16 +82,14 @@ final class LittleDownloadCardPanel {
         p.isReleasedWhenClosed = false
         p.becomesKeyOnlyIfNeeded = true
         p.animationBehavior = .none
-        // Arc's card is dark on every page, #1C1C1C on the video's black page, with Arc's corners and a faint rim.
+        // Dark on every page, as Arc's.
         let card = NSView(frame: NSRect(origin: .zero, size: size))
         card.appearance = NSAppearance(named: .darkAqua)
         card.wantsLayer = true
-        card.layer?.backgroundColor = NSColor(srgbRed: 0.11, green: 0.11, blue: 0.11, alpha: 0.97).cgColor
-        card.layer?.borderColor = NSColor.white.withAlphaComponent(0.08).cgColor
-        card.layer?.borderWidth = 1
-        card.layer?.cornerRadius = LittleDownloadCard.corner
-        card.layer?.cornerCurve = .continuous
-        card.layer?.masksToBounds = true
+        let ground = GlassGround(corner: LittleDownloadCard.corner)
+        ground.frame = card.bounds
+        ground.autoresizingMask = [.width, .height]
+        card.addSubview(ground)
         card.autoresizingMask = [.width, .height]
         let row = DownloadsTrayRowView(badgeSide: LittleDownloadCard.badge, cancelOnHover: true)
         var colors = SidebarColors()

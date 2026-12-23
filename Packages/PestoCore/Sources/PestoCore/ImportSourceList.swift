@@ -1,8 +1,8 @@
 import Foundation
 
-/// What the import window's browser step lists, and which apps its Dock art shows.
+/// What the import lists down its left side.
 public enum ImportSourceList {
-    /// The browser step's order (7 Dec 2026): Arc, Dia, Zen and Safari, then the biggest browsers, then the
+    /// The list's order (7 Dec 2026): Arc, Dia, Zen and Safari, then the biggest browsers, then the
     /// small ones, and the bookmarks file always last.
     public static let order = ["arc", "dia", "zen", "safari", "chrome", "edge", "firefox", "brave", "opera", "operagx",
                                "vivaldi", "chromium", "helium", "yab", "ardia", "phi", "crest"]
@@ -20,19 +20,5 @@ public enum ImportSourceList {
             browsers = browsers.filter(importable.contains) + browsers.filter { !importable.contains($0) }
         }
         return browsers + (ids.contains(bookmarksFile) ? [bookmarksFile] : [])
-    }
-
-    /// The two apps beside Pesto's tile in the default browser step's Dock art. The left one is
-    /// the current default browser, where Pesto's tile lands; the right one is Arc, or Dia when Arc
-    /// is on the left. Pesto itself never stands in for either (it is the default on a Mac that has
-    /// run Pesto before), nor does the same app appear twice: the next installed browser of
-    /// `fallbacks` takes the place.
-    public static func dockNeighbours(defaultBrowser: String?, installed: Set<String>, isPesto: (String) -> Bool,
-                                      fallbacks: [String]) -> (left: String?, right: String?) {
-        func usable(_ id: String) -> Bool { installed.contains(id) && !isPesto(id) }
-        var left = defaultBrowser.flatMap { usable($0) ? $0 : nil }
-        let right = fallbacks.first { usable($0) && $0 != left }
-        if left == nil { left = fallbacks.first { usable($0) && $0 != right } }
-        return (left, right)
     }
 }

@@ -70,7 +70,7 @@ struct DialogSurface: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: DialogMetrics.corner, style: .continuous)
         content
-            .background(Color(palette.card), in: shape)
+            .background(GlassSurface(corner: DialogMetrics.corner, dark: palette.isDark))
             .overlay(shape.strokeBorder(palette.edge, lineWidth: 1).allowsHitTesting(false))
             .environment(\.colorScheme, palette.isDark ? .dark : .light)
     }
@@ -236,8 +236,8 @@ struct DialogTextField: View {
         DialogInputField(text: $text, placeholder: placeholder, width: width, ink: NSColor(palette.title), placeholderInk: NSColor(palette.placeholder), kind: kind,
                          opensFocused: opensFocused, onFocus: { focused = $0 }, onSubmit: onSubmit)
             .frame(width: width, height: DialogMetrics.fieldHeight)
-            .background(shape.fill(Color(palette.fieldFill)))
-            .overlay(shape.strokeBorder(Color(ringed ? ring : palette.fieldEdge), lineWidth: ringed ? 2 : 1).allowsHitTesting(false))
+            .background(shape.fill(Color(palette.box)))
+            .overlay(shape.strokeBorder(ringed ? Color(ring) : Color(palette.fieldEdge), lineWidth: ringed ? 2 : 1).allowsHitTesting(false))
             .overlay {
                 if ringed {
                     RoundedRectangle(cornerRadius: DialogMetrics.fieldCorner + 4, style: .continuous).strokeBorder(Color(ring).opacity(0.24), lineWidth: 4)
@@ -261,7 +261,7 @@ struct DialogBox: View {
             }
         }
         .foregroundStyle(Color(palette.title))
-        .background(shape.fill(Color(palette.fieldFill)))
+        .background(shape.fill(Color(palette.box)))
         .overlay(shape.strokeBorder(palette.line, lineWidth: 1).allowsHitTesting(false))
         .clipShape(shape)
     }
@@ -279,7 +279,7 @@ struct PestoSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 10) {
             if showsLabel { configuration.label }
-            Capsule().fill(Color(configuration.isOn ? PestoHue.blue.rest : palette.switchOff))
+            Capsule().fill(configuration.isOn ? Color(PestoHue.blue.rest) : Color(palette.switchOff))
                 .frame(width: size.width, height: size.height)
                 .overlay(alignment: configuration.isOn ? .trailing : .leading) {
                     Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.25), radius: 1, y: 1)

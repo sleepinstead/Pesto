@@ -135,7 +135,7 @@ struct PestoSegments: View {
             }
         }
         .padding(3)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(palette.fieldFill)))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(palette.box)))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(palette.line, lineWidth: 1).allowsHitTesting(false))
     }
 }
@@ -264,7 +264,7 @@ final class IconPickerPopover: NSPopover, NSPopoverDelegate {
         popover.appearance = NSApp.effectiveAppearance
         popover.onClose = onClose
         popover.delegate = popover
-        let host = NSHostingController(rootView: ZStack { Color(DialogPalette.app.card).ignoresSafeArea(); picker })
+        let host = NSHostingController(rootView: ZStack { Color(ReduceTransparency.shared.isOn ? .init(DialogPalette.app.card) : DialogPalette.app.glass).ignoresSafeArea(); picker })
         host.sizingOptions = []
         host.preferredContentSize = size
         popover.contentViewController = host
@@ -363,8 +363,8 @@ struct IconPickerSearchField: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 32)
-        .background(shape.fill(Color(palette.fieldFill)))
-        .overlay(shape.strokeBorder(Color(on ? palette.focusRing : palette.fieldEdge), lineWidth: on ? 2 : 1).allowsHitTesting(false))
+        .background(shape.fill(Color(palette.box)))
+        .overlay(shape.strokeBorder(on ? Color(palette.focusRing) : Color(palette.fieldEdge), lineWidth: on ? 2 : 1).allowsHitTesting(false))
     }
 }
 
@@ -515,7 +515,7 @@ struct SpaceImageTab: View {
         VStack(spacing: 12) {
             if let current, let image = SpaceIconImage.image(current, points: 64, template: tintOn ?? tinted) {
                 Image(nsImage: image).frame(width: 80, height: 80)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(palette.fieldFill)))
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(palette.box)))
             }
             Text(failed ? "Pesto can’t read that file. Try a PNG or SVG." : "Use your own picture as the icon.")
                 .textLine(13, 18)

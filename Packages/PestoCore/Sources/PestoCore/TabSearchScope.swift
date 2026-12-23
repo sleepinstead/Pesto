@@ -15,11 +15,11 @@ public enum TabSearchScope {
     /// Which open tabs ⌘T searches and lists: the window's space's, as Arc's bar does (bug-716), with
     /// Settings ▸ Advanced "Only this space’s tabs" on (the default); off (bug-307), any space's. "%" Tab
     /// narrows one search to the space either way. `space` gives a tab's space (nil for
-    /// one no space holds, which only the whole-profile search keeps).
-    public static func commandBarTabs<Tab>(_ tabs: [Tab], space: (Tab) -> UUID?, windowSpace: UUID,
+    /// one no space holds, which only the whole-profile search keeps). Never a blank tab: there is nothing to go to, and in
+    /// a new split it led the list, so Return put the blank page in the pane (bug-2264).
+    public static func commandBarTabs<Tab>(_ tabs: [Tab], isBlank: (Tab) -> Bool, space: (Tab) -> UUID?, windowSpace: UUID,
                                            currentSpaceOnly: Bool) -> [Tab] {
-        guard currentSpaceOnly else { return tabs }
-        return tabs.filter { space($0) == windowSpace }
+        tabs.filter { !isBlank($0) && (!currentSpaceOnly || space($0) == windowSpace) }
     }
 
     /// The typed text offers the scope.

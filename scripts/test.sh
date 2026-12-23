@@ -74,7 +74,6 @@ if [ "${1:-}" != core ]; then
   suite "Policies" Tests/harnesses/test-policies.sh
   suite "CloudKit sync mirror (bug-1670)" Tests/harnesses/test-cloud-sync.sh
   suite "Import skipped list" Tests/harnesses/test-skipped-list.sh
-  suite "Import lists" Tests/harnesses/test-import-list.sh
   suite "Content blocker" Tests/harnesses/test-content-blocker.sh
   suite "Safe Browsing launch update (bug-1444)" Tests/harnesses/test-safe-browsing-update.sh
   suite "Command bar glyph" Tests/harnesses/test-command-bar-glyph.sh

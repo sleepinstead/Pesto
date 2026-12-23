@@ -75,6 +75,10 @@ public enum HomeMotion {
 /// Rise's geometry: the bar's width steps with the card, the bar's top sits above the middle, the mark peeks out
 /// above the bar.
 public enum RiseLayout {
+    /// Whether what sits at that place on the page shows now: the search's rows cover what is under the box, also when the
+    /// typing starts before the page has come in (bug-2265).
+    public static func shows(underBox: Bool, searching: Bool) -> Bool { !(underBox && searching) }
+
     /// The box at rest: one row, the field and the arrow at its end.
     public static let barHeight: CGFloat = 61
     /// Dia's box corner.

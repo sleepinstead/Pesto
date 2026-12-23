@@ -41,7 +41,7 @@ final class TabSwitcherView: NSView {
     private let switcher: TabSwitcher
     private let favicons: FaviconCache
     private let panel = NSView()
-    private let innerLine = CALayer()
+    private let ground = GlassGround(corner: M.cornerRadius)
     private var cards: [TabSwitcherCardView] = []
 
     init(switcher: TabSwitcher, favicons: FaviconCache) {
@@ -51,17 +51,12 @@ final class TabSwitcherView: NSView {
         wantsLayer = true
         panel.wantsLayer = true
         if let l = panel.layer {
-            l.cornerRadius = M.cornerRadius
-            l.cornerCurve = .continuous
-            l.borderWidth = 1
             l.shadowColor = NSColor.black.cgColor
             l.shadowRadius = 24
             l.shadowOffset = CGSize(width: 0, height: -10)
-            innerLine.borderWidth = 1
-            innerLine.cornerRadius = M.cornerRadius - 1
-            innerLine.cornerCurve = .continuous
-            l.addSublayer(innerLine)
         }
+        ground.autoresizingMask = [.width, .height]
+        panel.addSubview(ground)
         addSubview(panel)
         observe()
     }
@@ -75,13 +70,7 @@ final class TabSwitcherView: NSView {
             Task { @MainActor in self?.observe() }
         }
         appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        if let l = panel.layer {
-            // Arc: #1C1B1A inside a near-black outer line and a 23% white inner line.
-            l.backgroundColor = (dark ? NSColor(red: 28 / 255, green: 27 / 255, blue: 26 / 255, alpha: 1) : NSColor(white: 0.97, alpha: 1)).cgColor
-            l.borderColor = NSColor.black.withAlphaComponent(dark ? 0.92 : 0.12).cgColor
-            l.shadowOpacity = dark ? 0.3 : 0.18
-            innerLine.borderColor = NSColor.white.withAlphaComponent(dark ? 0.23 : 0.8).cgColor
-        }
+        panel.layer?.shadowOpacity = dark ? 0.3 : 0.18
         while cards.count < items.count {
             let c = TabSwitcherCardView()
             c.onHover = { [weak self, weak c] in
@@ -115,7 +104,7 @@ final class TabSwitcherView: NSView {
         panel.frame = p
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        innerLine.frame = panel.bounds.insetBy(dx: 1, dy: 1)
+        panel.layer?.shadowPath = CGPath(roundedRect: panel.bounds, cornerWidth: M.cornerRadius, cornerHeight: M.cornerRadius, transform: nil)
         CATransaction.commit()
         for (i, c) in cards.enumerated() {
             c.frame = NSRect(x: M.paddingH + CGFloat(i) * (M.card.width + M.cardSpacing), y: M.paddingV,

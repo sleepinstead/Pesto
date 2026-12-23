@@ -255,4 +255,12 @@ struct HomeExtrasContentTests {
         let row = HomeSites.arrange(top: [s("a"), s("b"), s("c")], pinned: [s("c"), s("z"), s("h")], hidden: ["h"], limit: 3)
         #expect(row.map(\.host) == ["c", "z", "a"])
     }
+
+    /// Typing right after ⌘T, the page's entrance brought the note back under the results (bug-2265).
+    @Test(.bug(id: "bug-2265"))
+    func theResultsCoverWhatIsUnderTheBox() {
+        #expect(!RiseLayout.shows(underBox: true, searching: true))
+        #expect(RiseLayout.shows(underBox: true, searching: false))
+        #expect(RiseLayout.shows(underBox: false, searching: true))
+    }
 }

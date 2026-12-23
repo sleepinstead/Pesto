@@ -111,8 +111,8 @@ extension MainWindowController {
         wanted += ChromiumDialogs.dialogs(over: window)
         wanted += PermissionPopover.panels(over: window)
         wanted += bar
-        // Settings covers all of the window: a page or tab that comes in goes under it.
-        wanted += (window.childWindows ?? []).filter { ($0 as? SettingsWindow)?.isUp == true }
+        // Settings or the import covers all of the window: a page or tab that comes in goes under it.
+        wanted += (window.childWindows ?? []).filter { ($0 as? BrowserCardWindow)?.isUp == true }
         // The launch shimmer (bug-2207) goes over the whole window, pages that come in under it too.
         wanted += LaunchShimmerPanel.panels(over: window) as [NSWindow]
         // Already the last children, in order, and showing: re-adding each one rebuilt the

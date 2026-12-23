@@ -54,7 +54,14 @@ final class PermissionPopover: NSObject {
         p.isReleasedWhenClosed = false
         p.becomesKeyOnlyIfNeeded = true
         p.animationBehavior = .none
-        p.contentView = card
+        // As large as the card from the start: it would grow with an empty view, out of the panel (bug-2266).
+        let ground = GlassGround(corner: DialogMetrics.corner), content = NSView(frame: card.frame)
+        for view in [ground, card] as [NSView] {
+            view.frame = content.bounds
+            view.autoresizingMask = [.width, .height]
+            content.addSubview(view)
+        }
+        p.contentView = content
         panel = p
         place()
         window.addChildWindow(p, ordered: .above)
@@ -174,9 +181,6 @@ final class PermissionCardView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let palette = DialogPalette.of(effectiveAppearance)
-        Draw.box(bounds, corner: DialogMetrics.corner, NSColor(palette.card))
-        Draw.edge(bounds, corner: DialogMetrics.corner, NSColor(palette.ink, alpha: palette.edgeOpacity))
         Draw.tile(symbol, NSColor(PestoHue.blue.rest), .white,
                   in: NSRect(x: DialogMetrics.inset, y: DialogMetrics.inset, width: DialogMetrics.tile, height: DialogMetrics.tile))
     }

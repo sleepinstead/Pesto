@@ -225,8 +225,8 @@ struct SettingsField: View {
             .textFieldStyle(.plain).font(.system(size: 12.5)).foregroundStyle(Color(palette.title))
             .focused($focused).onSubmit(onSubmit)
             .padding(.horizontal, 9).frame(height: 28)
-            .background(shape.fill(Color(onCard ? palette.fieldFill : palette.card)))
-            .overlay(shape.strokeBorder(Color(isError ? palette.errorRing : focused ? palette.focusRing : palette.fieldEdge), lineWidth: focused || isError ? 2 : 1)
+            .background(shape.fill(onCard ? Color(palette.box) : Color(palette.card).opacity(0.6)))
+            .overlay(shape.strokeBorder(isError ? Color(palette.errorRing) : focused ? Color(palette.focusRing) : Color(palette.fieldEdge), lineWidth: focused || isError ? 2 : 1)
                 .allowsHitTesting(false))
             .accessibilityLabel(placeholder)
     }
@@ -302,8 +302,8 @@ struct SettingsSheetFrame<Content: View, Tools: View>: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .frame(width: width, height: height)
-        .background(shape.fill(Color(nsColor: SettingsPalette.window)))
         .clipShape(shape)
+        .background(GlassSurface(corner: SettingsMetrics.corner, dark: scheme != .light))
         .overlay(shape.strokeBorder(Color(nsColor: SettingsPalette.edge), lineWidth: 1).allowsHitTesting(false))
         .settingsLook()
     }

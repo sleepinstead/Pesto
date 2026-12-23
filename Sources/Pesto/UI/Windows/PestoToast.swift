@@ -54,6 +54,7 @@ final class PestoToast {
     /// Rises and leaves, inside the panel, which ends at the window's edges.
     private let mover = NSView()
     private let shadow = ToastShadow()
+    private let ground = GlassGround(corner: ToastLayout.corner)
     private let face = ToastFace()
     private let hits = ToastTouch()
 
@@ -81,6 +82,7 @@ final class PestoToast {
         for view in [mover, shadow, face] { view.wantsLayer = true }
         stage.addSubview(mover)
         mover.addSubview(shadow)
+        mover.addSubview(ground)
         mover.addSubview(face)
         touch.contentView = hits
         hits.partAt = { [weak self] in self?.face.part(at: $0) }
@@ -150,6 +152,8 @@ final class PestoToast {
         mover.frame = NSRect(x: Self.room, y: rest.minY, width: size.width, height: size.height)
         face.frame = mover.bounds
         shadow.frame = mover.bounds
+        ground.frame = mover.bounds
+        ground.appearance = window.effectiveAppearance
         shadow.draw(dark: face.palette.isDark)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -332,7 +336,7 @@ private final class ToastShadow: NSView {
     }
 }
 
-/// The toast's card, drawn.
+/// What stands on the toast's card, drawn.
 final class ToastFace: NSView {
     enum Part: Equatable { case whole, button(Int) }
 
@@ -364,8 +368,7 @@ final class ToastFace: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let row = layoutNow, title = NSColor(palette.title)
         let lit = opens && hot == .whole
-        Draw.box(bounds, corner: ToastLayout.corner, NSColor(lit ? (pressed ? palette.button(.grey).press.color : palette.fieldFill) : palette.card))
-        Draw.edge(bounds, corner: ToastLayout.corner, NSColor(palette.ink, alpha: palette.edgeOpacity))
+        if lit { Draw.box(bounds, corner: ToastLayout.corner, NSColor(palette.ink, alpha: pressed ? palette.keyOpacity : palette.hoverOpacity)) }
         if let symbol = message.look.symbol {
             Draw.tile(symbol, message.look.hue.map { NSColor($0.rest) } ?? NSColor(palette.button(.grey).rest),
                       message.look.hue == nil ? title : .white, in: ToastLayout.tileFrame)

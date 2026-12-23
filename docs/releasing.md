@@ -15,7 +15,8 @@ that can't pass on your Mac is named in `PESTO_KNOWN_FAILURES`: `PESTO_KNOWN_FAI
 
 People get a new version from this repository's GitHub releases. Pesto looks once a day, and updates from the zip.
 
-A version with a `-`, such as `1.2.0-beta.1`, is published as a pre-release. Only people with **Get beta versions** on see it.
+A version with a `-`, such as `1.2.0-beta.1`, is published as a pre-release, and so is any version with
+`scripts/release.sh --publish --prerelease`. Only people with **Get beta versions** on see it.
 
 Pesto installs an update only when the zip matches the SHA-256 checksum GitHub lists for it, the app inside has the same bundle
 identifier and the release's version, and its signature is whole. A copy signed with a Developer ID also refuses an app from another

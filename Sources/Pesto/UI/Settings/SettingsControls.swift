@@ -27,15 +27,15 @@ enum SettingsPalette {
     static let link = DialogPalette.dynamic { NSColor($0.link) }
     static let error = DialogPalette.dynamic { NSColor($0.error) }
     /// A box of rows, and the lines round it and between them.
-    static let card = DialogPalette.dynamic { NSColor($0.fieldFill) }
+    static let card = DialogPalette.dynamic { NSColor($0.box) }
     /// The search field, which stands on the list's darker ground.
-    static let searchFill = DialogPalette.dynamic { $0.isDark ? NSColor($0.fieldFill) : .white }
+    static let searchFill = DialogPalette.dynamic { $0.isDark ? NSColor($0.box) : .white }
     static let hairline = DialogPalette.dynamic { NSColor($0.ink, alpha: $0.lineOpacity) }
     static let fieldEdge = DialogPalette.dynamic { NSColor($0.fieldEdge) }
     static let hoveredRow = DialogPalette.dynamic { NSColor($0.ink, alpha: $0.hoverOpacity) }
     static let chosenRow = DialogPalette.dynamic { NSColor($0.ink, alpha: $0.keyOpacity) }
     /// A row picked up to be moved.
-    static let lifted = DialogPalette.dynamic { NSColor($0.button(.grey).rest) }
+    static let lifted = DialogPalette.dynamic { NSColor($0.button(.grey).rest.over($0.card)) }
     static let switchOff = DialogPalette.dynamic { NSColor($0.switchOff) }
     static let dim = DialogPalette.dynamic { NSColor(.black, alpha: $0.dimOpacity) }
     /// What a shortcut shares its keys with, said in amber.

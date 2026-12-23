@@ -91,6 +91,7 @@ enum PageBarsTests {
             expect(names(buttons) == ["Not Now", "Allow"], "the answer that changes nothing comes first")
             expect(!(card.card!.window!.canBecomeKey), "the page keeps the keys: Return in it can't allow anything")
             let at = card.card!.window!.frame
+            expect(card.card!.convert(card.card!.bounds, to: nil).size == at.size && card.card!.frame.origin == .zero, "the card fills its panel (bug-2266)")
             expect(at.minX == w.frame.minX + 12 && at.maxY == w.frame.maxY - 12, "with no site controls it is in the page's top left corner")
             _ = buttons.first { $0.title == name }!.accessibilityPerformPress()
             expect(answers == [answer] && ended == 1, "\(name) answers once")

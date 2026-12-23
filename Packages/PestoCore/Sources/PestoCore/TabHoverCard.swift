@@ -151,7 +151,6 @@ public enum TabHoverCardMetrics {
     public static let maxWidth: CGFloat = 198
     public static let height: CGFloat = 91
     public static let corner: CGFloat = 12
-    public static let ring: CGFloat = 1
     public static let titleInset: CGFloat = 14
     public static let titleTop: CGFloat = 15
     public static let titleSize: CGFloat = 13
@@ -182,13 +181,11 @@ public enum TabHoverCardMotion {
 }
 
 /// The card's colours for the Mac's appearance. Dark: Toni's screenshot of Dia (30 Nov 2026), a #262626 card in a
-/// #3C3C3C ring, the name #DEDEDE and the glyphs #9D9D9D, with no shadow to see on a dark page; Dia 1.60's site line is
+/// #3C3C3C ring (Pesto's is its dialogs' glass), the name #DEDEDE and the glyphs #9D9D9D, with no shadow to see on a dark page; Dia 1.60's site line is
 /// the glyphs' grey (5 Dec 2026). Light, a dimmed glyph and a button's hover fill: Pesto's, until Dia's are measured.
 public struct TabHoverCardTones: Equatable, Sendable {
     public typealias Ink = CaptureMenuTones.Ink
 
-    public var fill: Ink
-    public var ring: Ink
     public var title: Ink
     /// The site under the name.
     public var site: Ink
@@ -202,8 +199,6 @@ public struct TabHoverCardTones: Equatable, Sendable {
     /// `dark`: the Mac's appearance where the card shows.
     public init(dark: Bool) {
         if dark {
-            fill = Ink(RGB(0x26 / 255, 0x26 / 255, 0x26 / 255))
-            ring = Ink(RGB(0x3C / 255, 0x3C / 255, 0x3C / 255))
             title = Ink(RGB(0xDE / 255, 0xDE / 255, 0xDE / 255))
             site = Ink(RGB(0x9D / 255, 0x9D / 255, 0x9D / 255))
             glyph = Ink(RGB(0x9D / 255, 0x9D / 255, 0x9D / 255))
@@ -211,8 +206,6 @@ public struct TabHoverCardTones: Equatable, Sendable {
             buttonHover = Ink(RGB(1, 1, 1), 0.08)
             shadow = 0.35
         } else {
-            fill = Ink(RGB(0xFA / 255, 0xFA / 255, 0xFA / 255))
-            ring = Ink(RGB(0, 0, 0), 0.1)
             title = Ink(RGB(0, 0, 0), 0.85)
             site = Ink(RGB(0, 0, 0), 0.5)
             glyph = Ink(RGB(0, 0, 0), 0.5)

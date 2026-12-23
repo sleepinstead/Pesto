@@ -1,0 +1,70 @@
+import AppKit
+import SwiftUI
+
+/// The ground of every dialog, toast, the find bar, Settings and the import: what is behind it, blurred, under a tint that
+/// keeps words readable on a white page and a black one alike (`DialogPalette.glass`, the pop-up lists' too). Solid with
+/// Reduce transparency.
+final class GlassGround: NSView {
+    private let blur = NSVisualEffectView()
+    private let tint: Tint
+
+    /// `corner` 0 leaves the shape to the window.
+    init(corner: CGFloat, edge: Bool = true) {
+        tint = Tint(corner: corner, edge: edge)
+        super.init(frame: .zero)
+        blur.material = .menu
+        blur.state = .active
+        if corner > 0 { blur.maskImage = .roundedMask(radius: corner) }
+        for view in [blur, tint] {
+            view.autoresizingMask = [.width, .height]
+            addSubview(view)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: ReduceTransparency.changed, object: nil)
+        refresh()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    @objc private func refresh() {
+        blur.isHidden = ReduceTransparency.shared.isOn
+        tint.needsDisplay = true
+    }
+
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // Drawn in a browser window, the page is in the same window; a panel's is in the window behind.
+        blur.blendingMode = window?.styleMask.contains(.resizable) == true ? .withinWindow : .behindWindow
+    }
+
+    private final class Tint: NSView {
+        private let edge: Bool
+
+        init(corner: CGFloat, edge: Bool) {
+            self.edge = edge
+            super.init(frame: .zero)
+            wantsLayer = true
+            layer?.cornerRadius = corner
+            layer?.cornerCurve = .continuous
+        }
+        required init?(coder: NSCoder) { fatalError() }
+
+        override var wantsUpdateLayer: Bool { true }
+        override func updateLayer() {
+            let palette = DialogPalette.of(effectiveAppearance)
+            layer?.backgroundColor = (ReduceTransparency.shared.isOn ? NSColor(palette.card) : NSColor(palette.glass)).cgColor
+            layer?.borderColor = NSColor(palette.ink, alpha: palette.edgeOpacity).cgColor
+            layer?.borderWidth = edge ? 1 : 0
+        }
+    }
+}
+
+/// The ground under a SwiftUI dialog, whose edge the dialog draws.
+struct GlassSurface: NSViewRepresentable {
+    let corner: CGFloat
+    let dark: Bool
+
+    func makeNSView(context: Context) -> GlassGround { GlassGround(corner: corner, edge: false) }
+    func updateNSView(_ view: GlassGround, context: Context) { view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
+}

@@ -459,7 +459,7 @@ bug-305  Packages/PestoCore/Tests/PestoCoreTests/AddressBarPlacementTests.swift:
 bug-306  Packages/PestoCore/Tests/PestoCoreTests/SpaceSearchEngineTests.swift::aSpaceSearchesItsOwnEngine  ce89a758f6e2
 bug-306  Packages/PestoCore/Tests/PestoCoreTests/SpaceSearchEngineTests.swift::theEngineIsSavedWithTheSpace  8ae70ec153f1
 bug-306  Packages/PestoCore/Tests/PestoCoreTests/SpaceSearchEngineTests.swift::withoutOneTheSpaceInheritsTheDefault  12d3a7ca9c26
-bug-307  Packages/PestoCore/Tests/PestoCoreTests/TabSearchScopeTests.swift::commandBarTabsFollowTheSetting  320f9853a54b
+bug-307  Packages/PestoCore/Tests/PestoCoreTests/TabSearchScopeTests.swift::commandBarTabsFollowTheSetting  e2c674e7da59
 bug-307  Packages/PestoCore/Tests/PestoCoreTests/TabSearchScopeTests.swift::currentSpaceOnlySettingDefaultsOffAndRoundTrips  878aff9b7671
 bug-315  Packages/PestoCore/Tests/PestoCoreTests/FloatingSidebarGeometryTests.swift::itComesOutOverAFullscreenPage  18dcc88a49d6
 bug-315  Tests/FloatingSidebarTests.swift::noStandInLightsInFullScreen  5cc2f110a378
@@ -1269,7 +1269,7 @@ bug-870  Packages/PestoCore/Tests/PestoCoreTests/CloseSuccessorTests.swift::theW
 bug-876  Packages/PestoCore/Tests/PestoCoreTests/SidebarBackdropTests.swift::activeOneColourOnMacOSDarkUsesTheDarkMaterial  445eecda6e72
 bug-876  Packages/PestoCore/Tests/PestoCoreTests/SidebarBackdropTests.swift::inactiveDarkThemesGoDarkOnMacOSDark  9135455cd60f
 bug-876  Packages/PestoCore/Tests/PestoCoreTests/TrafficLightLayoutTests.swift::onlyTheSystemsOwnButtonsAreItsLook  3bf7986928d0
-bug-876  Tests/DialogTests.swift::checkButtons  e5befe6edc7f
+bug-876  Tests/DialogTests.swift::checkButtons  eb1bd4295007
 bug-883  Packages/PestoCore/Tests/PestoCoreTests/SidebarReorderHapticsTests.swift::eachNewPlaceTicks  0534d4415934
 bug-883  Packages/PestoCore/Tests/PestoCoreTests/SidebarReorderHapticsTests.swift::nowhereIsSilentAndComingBackTicks  84134084a881
 bug-883  Packages/PestoCore/Tests/PestoCoreTests/SidebarReorderHapticsTests.swift::theSamePlaceTicksOnce  735d0c63ac9a
@@ -1390,8 +1390,8 @@ bug-988  Packages/PestoCore/Tests/PestoCoreTests/NarrowSidebarTests.swift::theSe
 bug-988  Packages/PestoCore/Tests/PestoCoreTests/NarrowSidebarTests.swift::tooManySpacesStillSqueeze  c3f089853b1a
 bug-989  Packages/PestoCore/Tests/PestoCoreTests/PeekScreenshotTests.swift::aPeekAsksChromiumForAJPEGNotAPNG  0a579a0211be
 bug-989  Packages/PestoCore/Tests/PestoCoreTests/PeekScreenshotTests.swift::itTakesTheWholeViewportWithoutAClip  a1c8dc8a0172
-bug-990  Packages/PestoCore/Tests/PestoCoreTests/DialogPaletteTests.swift::inLightModeTheCardIsLight  550fada6edf5
-bug-990  Tests/DialogTests.swift::checkLightSheet  49bc16bce29c
+bug-990  Packages/PestoCore/Tests/PestoCoreTests/DialogPaletteTests.swift::inLightModeTheCardIsLight  bfdd0214a627
+bug-990  Tests/DialogTests.swift::checkLightSheet  fef4dc6a7610
 bug-992  Packages/PestoCore/Tests/PestoCoreTests/FavoritePreviewTonesTests.swift::darkModeKeepsTheCardAsItWas  f18ba730ef2e
 bug-992  Packages/PestoCore/Tests/PestoCoreTests/FavoritePreviewTonesTests.swift::everyInkDiffersBetweenTheAppearances  928177d9eaa3
 bug-992  Packages/PestoCore/Tests/PestoCoreTests/FavoritePreviewTonesTests.swift::lightModeIsArcsLightCard  64e98084d888
@@ -1408,7 +1408,7 @@ bug-998  Packages/PestoCore/Tests/PestoCoreTests/ExtensionInstallAskTests.swift:
 bug-998  Packages/PestoCore/Tests/PestoCoreTests/ExtensionInstallAskTests.swift::theEnginesDictionaryReads  dc4dfee6a135
 bug-998  Packages/PestoCore/Tests/PestoCoreTests/ExtensionInstallAskTests.swift::withNoPermissionsItSaysArcsLine  74cca823352a
 bug-998  Packages/PestoCore/Tests/PestoCoreTests/ExtensionInstallAskTests.swift::withPermissionsItListsThemUnderItCan  485cd7e21170
-bug-998  Tests/DialogTests.swift::checkExtensionInstallSheet  e2002e5fb96a
+bug-998  Tests/DialogTests.swift::checkExtensionInstallSheet  8d32217f5fef
 bug-999  Packages/PestoCore/Tests/PestoCoreTests/LinkGroupFolderTests.swift::aPinnedTabOrFavoritesSecondLinkGathersTheFirst  39d643aed50c
 bug-999  Packages/PestoCore/Tests/PestoCoreTests/LinkGroupFolderTests.swift::aPinnedTabsNextLinksJoinItsGroup  87a242ed900c
 bug-999  Packages/PestoCore/Tests/PestoCoreTests/LinkGroupNamesTests.swift::aNewGroupIsNamedAfterItsSite  05a6d74c49d6
@@ -2367,11 +2367,6 @@ bug-1869 Packages/PestoCore/Tests/PestoCoreTests/ThemeTonesTests.swift::peekButt
 bug-1871 Packages/PestoCore/Tests/PestoCoreTests/LittleWindowPlacementTests.swift::eachLittleWindowOnScreenStepsTheNextDownAndRight  354cda42d45e
 bug-1871 Packages/PestoCore/Tests/PestoCoreTests/LittleWindowPlacementTests.swift::itStaysOnItsScreen  6e2b1be259ee
 bug-1871 Packages/PestoCore/Tests/PestoCoreTests/LittleWindowPlacementTests.swift::peeksAndWindowsOutOfSightDontPushItOffTheMiddle  072cf00e77c5
-bug-1877 Packages/PestoCore/Tests/PestoCoreTests/FirstLaunchIntroTests.swift::escapeFadesTheShowAndBringsTheCoverInAtOnce  8b7b9e09a065
-bug-1877 Packages/PestoCore/Tests/PestoCoreTests/FirstLaunchIntroTests.swift::introPlayedIsSavedAndStaysOnThisMac  7a6dd1e2fdfa
-bug-1877 Packages/PestoCore/Tests/PestoCoreTests/FirstLaunchIntroTests.swift::playsOnlyOnTheFirstLaunchOnceWithoutReduceMotion  c229aef4fe9d
-bug-1877 Packages/PestoCore/Tests/PestoCoreTests/FirstLaunchIntroTests.swift::theCoversWordsComeInAfterTheMarkLandsAndItEndsByItself  b63877eb887c
-bug-1877 Packages/PestoCore/Tests/PestoCoreTests/FirstLaunchIntroTests.swift::theFourColoursComeInOneAtATimeAndCircleTheMiddle  c114820726d0
 bug-1879 Packages/PestoCore/Tests/PestoCoreTests/FolderPreviewRowsTests.swift::oneRowOrNoneAndARowPastTheEnd  206190b111d9
 bug-1879 Packages/PestoCore/Tests/PestoCoreTests/FolderPreviewRowsTests.swift::theArrowsGoRoundPastEitherEnd  25ff3ca62d21
 bug-1881 Packages/PestoCore/Tests/PestoCoreTests/WindowShadowTests.swift::aWindowWithoutTheSystemShadowDrawsTheLine  8c099e24d531
@@ -2596,6 +2591,11 @@ bug-2247 Packages/PestoCore/Tests/PestoCoreTests/EaselHoverTests.swift::emptyLin
 bug-2247 Packages/PestoCore/Tests/PestoCoreTests/EaselHoverTests.swift::everyItemShowsTheHandWithThePointerTool  4d663cd9d065
 bug-2247 Packages/PestoCore/Tests/PestoCoreTests/EaselHoverTests.swift::onlyAnUnpickedTextBoxUnderThePointerToolIsOutlined  6794fe1507e2
 bug-2260 Tests/ExtensionStoreMigrationTests.swift::badgeFontIsBuiltOncePerSize  b6f3179bb1f5
+bug-2261 Packages/PestoCore/Tests/PestoCoreTests/ImportFlowTests.swift::aNewInstallShowsTheWelcomeUntilItIsDone  3697bffd76e4
+bug-2262 Packages/PestoCore/Tests/PestoCoreTests/ImportFlowTests.swift::aLinkFromAnotherAppWaitsForTheWelcome  253dde0391aa
+bug-2264 Packages/PestoCore/Tests/PestoCoreTests/TabSearchScopeTests.swift::aBlankTabIsNotOffered  c54d8b9f9190
+bug-2265 Packages/PestoCore/Tests/PestoCoreTests/HomeExtrasTests.swift::theResultsCoverWhatIsUnderTheBox  d1e78e25f705
+bug-2268 Packages/PestoCore/Tests/PestoCoreTests/SidebarAddressFieldTests.swift::aNoteHasNoAddressToShow  2d09a80e079d
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::aReopenedCopyNeverOpensAnother  6c48441cb9a5
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::anEngineGoneAtLaunchWaitsForTheNewCopyAndOpensIt  52e38408df1e
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::theFileLookedAtIsICUsDataInTheVersionedFolder  dfcfcbc1aef6

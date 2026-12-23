@@ -33,6 +33,7 @@ final class InfoBarStrip: NSView {
     }
 
     private final class Row: NSView {
+        private let ground = GlassGround(corner: DialogMetrics.corner)
         private let icon = NSImageView()
         private let message: NSTextField
         /// In Chrome's order, the ✕ last.
@@ -49,18 +50,13 @@ final class InfoBarStrip: NSView {
             if let ok = bar.ok { buttons.append(FlatButton(ok, kind: bar.kind(of: ok), size: .medium) { press("ok") }) }
             if let cancel = bar.cancel { buttons.append(FlatButton(cancel, kind: bar.kind(of: cancel), size: .medium) { press("cancel") }) }
             if bar.closeable { buttons.append(GlyphButton("xmark", points: 11, label: "Close") { _ in press("close") }) }
-            for v in [icon, message] + buttons as [NSView] { addSubview(v) }
+            ground.autoresizingMask = [.width, .height]
+            for v in [ground, icon, message] + buttons as [NSView] { addSubview(v) }
         }
 
         required init?(coder: NSCoder) { fatalError() }
 
         override var isFlipped: Bool { true }
-
-        override func draw(_ dirtyRect: NSRect) {
-            let palette = DialogPalette.of(effectiveAppearance)
-            Draw.box(bounds, corner: DialogMetrics.corner, NSColor(palette.card))
-            Draw.edge(bounds, corner: DialogMetrics.corner, NSColor(palette.ink, alpha: palette.edgeOpacity))
-        }
 
         override func viewWillDraw() {
             super.viewWillDraw()

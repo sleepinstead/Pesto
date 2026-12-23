@@ -2,6 +2,7 @@
 # Makes a release, the same way every time. docs/releasing.md has the steps around it.
 #   scripts/release.sh             checks, tests, builds and packages the last commit into build/dist
 #   scripts/release.sh --publish   tags that commit and puts the disk image, the zip and the checksums on GitHub
+#   scripts/release.sh --publish --prerelease   the same, only for people with "Get beta versions" on
 # PESTO_KNOWN_FAILURES names tests that may fail, separated by |, for a Mac where macOS itself differs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,13 +15,14 @@ die() { echo "release: $*" >&2; exit 1; }
 NOTES="$(awk -v v="$VERSION" '/^## /{on=($2==v); next} on' CHANGELOG.md)"
 [ -n "${NOTES//[[:space:]]/}" ] || die "CHANGELOG.md says nothing about $VERSION"
 
+case "${2:-}" in ""|--prerelease) ;; *) die "no such option: $2" ;; esac
 if [ "${1:-}" = --publish ]; then
   [ "$(cat "$DIST/$NAME.commit" 2>/dev/null)" = "$COMMIT" ] || die "build/dist isn't from this commit: run scripts/release.sh first"
   (cd "$DIST" && shasum -a 256 --check SHA256SUMS.txt)
   [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$COMMIT" ] || die "push this commit to main first"
   git tag -a "$TAG" -m "Pesto $VERSION"
   git push origin "refs/tags/$TAG"
-  beta=(--latest); case "$VERSION" in *-*) beta=(--prerelease) ;; esac
+  beta=(--latest); case "$VERSION${2:-}" in *-*) beta=(--prerelease) ;; esac
   printf '%s\n\n%s\n' "$NOTES" "**Install:** open \`$NAME.dmg\` and drag Pesto to Applications. If macOS refuses to open it, click **Open Anyway** in System Settings → Privacy & Security. Apple silicon, macOS 14 or later." |
     gh release create "$TAG" --verify-tag --title "Pesto $VERSION" --notes-file - "${beta[@]}" \
       "$DIST/$NAME.dmg" "$DIST/$NAME.zip" "$DIST/SHA256SUMS.txt"
