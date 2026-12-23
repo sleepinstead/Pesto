@@ -97,10 +97,14 @@ enum EmojiLabelTests {
 
     /// Unclipped, `EmojiLabel` draws the very pixels a stock sidebar label does, edges included, so
     /// the dock and header look as they shipped (their snapshots in Tests/Snapshots).
+    /// A letter only from macOS 26: drawn off screen as here, a stock label composites an emoji twice on
+    /// macOS 15 too, but plain text once (15.8.4), while `EmojiLabel` draws everything twice.
     @MainActor
     private static func sameLookAsStockLabel() {
+        var texts = ["🏠", "🌱", "💼", "🇩🇰", "👨‍💻"]
+        if #available(macOS 26, *) { texts.append("A") }
         for place in places {
-            for emoji in ["🏠", "🌱", "💼", "🇩🇰", "👨‍💻", "A"] {
+            for emoji in texts {
                 for scale: CGFloat in [1, 2] {
                     let (plainHolder, plain) = make(emoji, in: place)
                     let h = plain.intrinsicContentSize.height

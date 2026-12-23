@@ -17,11 +17,15 @@ enum AutoFillHeuristicsTests {
 
     @MainActor
     private static func onlyCodeFieldsAskForSuggestions() {
-        // As macOS ships: each focus asks for the panel. Where this macOS doesn't, there is nothing to keep away.
+        // As macOS ships: each focus asks for the panel. nil: this macOS has no such panel to count.
         guard let shipped = run(["--focus", "macos"]) else {
             return print("This macOS offers plain fields no one-time codes: nothing to check")
         }
-        check(shipped == 3, "as macOS ships, each focus asks for the panel (\(shipped) of 3)")
+        // Before macOS 26 AppKit can have the panel and yet ask only for fields marked .oneTimeCode (15.8.4), so a plain
+        // field counts 0 and there is nothing to keep away. The code field's 3 below shows that the count works.
+        var plainFieldsMayNotAsk = true
+        if #available(macOS 26, *) { plainFieldsMayNotAsk = false }
+        check(shipped == 3 || (shipped == 0 && plainFieldsMayNotAsk), "as macOS ships, each focus asks for the panel (\(shipped) of 3)")
         check(run(["--focus", "code"]) == 3, "an explicit verification field still requests suggestions")
         for kind in ["command", "settings", "rename", "alert", "panel", "sheet"] {
             check(run(["--focus", kind]) == 0, "no panel for \(kind)")
