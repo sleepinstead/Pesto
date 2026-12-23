@@ -2615,7 +2615,7 @@ bug-2290 Tests/CommandBarViewTests.swift::suggestionsHangUnderTheAddress  166a28
 bug-2291 Packages/PestoCore/Tests/PestoCoreTests/SitePanelTests.swift::aPageGetsOnlyTheSwitchesThatDoSomething  b7ede823a209
 bug-2291 Packages/PestoCore/Tests/PestoCoreTests/SitePanelTests.swift::itStaysInsideTheWindow  7f3f51a5daa0
 bug-2291 Packages/PestoCore/Tests/PestoCoreTests/SitePanelTests.swift::itsTilesFillTheRowFourAcross  a6b087450050
-bug-2291 Tests/ListPopoverTests.swift::closesOnEscapeAnywhere  433b5b2c3aa2
+bug-2291 Tests/ListPopoverTests.swift::closesOnEscapeAnywhere  aa69269e83e0
 bug-2291 Tests/SettingsSwitchesTests.swift::theSitePanelsTilesAreFlat  9b5ae6055278
 bug-2292 Packages/PestoCore/Tests/PestoCoreTests/SitePanelTests.swift::itGoesWithItsPage  f1b6ac49af59
 bug-2293 Tests/CommandBarViewTests.swift::floatingToolbarStaysWhileItsAddressIsEdited  0553ce61ad13

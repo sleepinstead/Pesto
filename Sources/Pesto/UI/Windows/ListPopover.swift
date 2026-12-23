@@ -111,7 +111,7 @@ final class ListPopover: NSPanel {
         contentView = list
         list.onQuery = { [weak self] in self?.reload() }
         list.onRun = { [weak self] row in self?.pick(row) }
-        list.onEscape = { [weak self] in self?.dismiss() }
+        list.onEscape = { [weak self] in if self?.staysOpen == false { self?.dismiss() } }
     }
 
     /// The Add pop-up's tiles take the arrows and Return while the field is empty.

@@ -149,6 +149,10 @@ enum ListPopoverTests {
         panel.staysOpen = true
         escape()
         expect(!closed, "held open")
+        // The keys are the panel's own when Pesto is in front.
+        panel.sendEvent(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                                         context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!)
+        expect(!closed, "held open with the keys in the panel")
         panel.staysOpen = false
         escape()
         expect(closed, "Escape in the browser's window closes the list")
