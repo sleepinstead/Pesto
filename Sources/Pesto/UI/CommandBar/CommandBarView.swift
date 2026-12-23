@@ -24,7 +24,7 @@ final class CommandBarView: NSView {
     /// "Search YouTube ⇥" at the field's end while Tab offers it.
     private let hint = NSTextField(labelWithString: "")
     /// Opens the picked row, as Return does; the home box's button.
-    private let go = RiseCapsule()
+    private let go = SendButton()
     private let close = CommandBarIconButton(symbol: "xmark", size: 11, label: "Close")
     private let observation = ObservationGate()
     /// Opened from the sidebar's address: over that field, not in the window's middle.
@@ -54,8 +54,7 @@ final class CommandBarView: NSView {
         rim.mask = edge
         rim.zPosition = 10
         layer?.addSublayer(rim)
-        go.kind = .send
-        go.symbol = "arrow.up"
+        go.title = "Open"
         go.toolTip = "Open"
         go.onPress = { [weak controller] in controller?.commit() }
         glyph.wantsLayer = true

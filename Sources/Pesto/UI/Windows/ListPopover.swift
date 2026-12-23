@@ -8,6 +8,8 @@ final class ListPopover: NSPanel {
         case none, chevron
         case text(String)
         case count(Int)
+        /// A control that follows the row: a click anywhere on it runs the row.
+        case control(NSView)
         /// Small buttons at the row's end: symbol, tooltip, what a press does (the button, to hang a menu from).
         case buttons([(symbol: String, help: String, run: (NSView) -> Void)])
     }
@@ -70,6 +72,8 @@ final class ListPopover: NSPanel {
     /// The part of `anchor` it hangs from, in the view's own coordinates; nil for the whole view.
     private let anchorRect: NSRect?
     private let side: PopoverPlacement.Side
+    /// It hangs from where the right button was pressed (`anchorRect`), not from a button.
+    var opensAtPointer = false
     private let alignedRight: Bool
     private let onClose: () -> Void
     private var monitors: [Any] = []
@@ -136,7 +140,8 @@ final class ListPopover: NSPanel {
         guard let anchor, let window = anchor.window, let screen = window.screen ?? NSScreen.main else { return }
         let at = window.convertToScreen(anchor.convert(anchorRect ?? anchor.bounds, to: nil))
         let size = CGSize(width: list.width, height: min(Metrics.maxHeight, list.wantedHeight))
-        let frame = PopoverPlacement.frame(size: size, anchor: at, side: side, alignedRight: alignedRight, gap: list.look == .add ? 3 : 6, screen: screen.visibleFrame)
+        let frame = opensAtPointer ? PopoverPlacement.atPointer(size: size, point: CGPoint(x: at.minX, y: at.maxY), screen: screen.visibleFrame)
+            : PopoverPlacement.frame(size: size, anchor: at, side: side, alignedRight: alignedRight, gap: list.look == .add ? 3 : 6, screen: screen.visibleFrame)
         list.arrowX = at.midX - frame.minX
         setFrame(frame, display: true)
         invalidateShadow()
@@ -526,7 +531,7 @@ private final class ListPopoverRowView: NSView {
             let icon = NSImageView(frame: NSRect(x: 10, y: (h - 16) / 2, width: 16, height: 16))
             icon.image = row.icon ?? row.symbol.flatMap { SidebarSymbols.image($0, size: 14, weight: .regular) }
             icon.imageScaling = row.icon == nil ? .scaleNone : .scaleProportionallyUpOrDown
-            if row.icon == nil { icon.contentTintColor = row.isDimmed ? ListPanelInk.faint : .secondaryLabelColor }
+            if row.icon?.isTemplate != false { icon.contentTintColor = row.isDimmed ? ListPanelInk.faint : .secondaryLabelColor }
             icon.wantsLayer = true
             icon.layer?.cornerRadius = 3
             icon.layer?.masksToBounds = row.icon != nil
@@ -553,6 +558,11 @@ private final class ListPopoverRowView: NSView {
                 let w = max(18, l.frame.width + 6)
                 l.frame = NSRect(x: right - w, y: ((h - 16) / 2).rounded(), width: w, height: 16)
                 right = l.frame.minX - 8
+            case .control(let v):
+                let size = v.intrinsicContentSize
+                v.frame = NSRect(x: right - size.width, y: ((h - size.height) / 2).rounded(), width: size.width, height: size.height)
+                addSubview(v)
+                right -= size.width + 8
             case .buttons(let list):
                 for b in list.reversed() {
                     let v = ListPopoverRowButton(symbol: b.symbol, help: b.help, run: b.run)
@@ -644,6 +654,13 @@ private final class ListPopoverRowView: NSView {
     }
 
     override func menu(for event: NSEvent) -> NSMenu? { row.menu?() }
+
+    /// VoiceOver's press, which a view that only calls itself a button doesn't answer.
+    override func accessibilityPerformPress() -> Bool {
+        guard row.isSelectable else { return false }
+        onClick()
+        return true
+    }
 }
 
 /// A row's own small button (an extension's pin and its ···).

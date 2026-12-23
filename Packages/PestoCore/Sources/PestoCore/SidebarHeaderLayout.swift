@@ -21,14 +21,18 @@ public enum SidebarHeaderLayout {
 
     public static func isNarrow(width: Double) -> Bool { width < narrowBelow }
 
-    /// Where the search button's 32 pt box starts, at the header's right end: before ← → ↻ when they are in the
-    /// row, nil where it would touch the sidebar button.
+    /// Where the search button's 32 pt box starts: the header's right end on every page, so it doesn't jump between a
+    /// website and a Developer Mode page (bug-2276). ← → ↻ stand before it (`navigationShift`). Nil where the row has no
+    /// room for it beside the sidebar button.
     public static func searchX(width: Double, afterLights: Double, navigation: Bool, developer: Bool = false) -> Double? {
         guard !(isNarrow(width: width) && (navigation || developer)) else { return nil }
-        let end = developer ? width - 107 : navigation ? navButtons(width: width)[0].x : width - edgeInset
-        let x = end - 2 - 32
-        return x >= afterLights + (isNarrow(width: width) ? 28 : 32) ? x : nil
+        let x = width - edgeInset - 2 - 32
+        let first = developer ? width - 107 - searchRoom : navigation ? navButtons(width: width)[0].x - searchRoom : x
+        return first >= afterLights + (isNarrow(width: width) ? 28 : 32) ? x : nil
     }
+
+    /// How far ← → ↻ move left of their own places to leave the row's end to the search button.
+    public static let searchRoom: Double = 36
 
     /// What the title row carries after the toggle (or in its place when narrow).
     public enum TitleRowButtons: Equatable {

@@ -104,4 +104,25 @@ struct SearchPanelListTests {
         #expect(PopoverPlacement.frame(size: CGSize(width: 333, height: 2000), anchor: CGRect(x: 200, y: 700, width: 30, height: 30), side: .below,
                                        alignedRight: false, screen: screen) == CGRect(x: 200, y: 8, width: 333, height: 686))
     }
+
+    /// The icon picker under a folder low in the sidebar was cut to the room left under it.
+    @Test(.bug(id: "bug-2279"))
+    func aPickerTurnsToTheSideItFitsOn() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        func side(_ y: CGFloat, _ wants: PopoverPlacement.Side) -> PopoverPlacement.Side {
+            PopoverPlacement.side(preferring: wants, height: 312, anchor: CGRect(x: 20, y: y, width: 20, height: 20), screen: screen)
+        }
+        #expect(side(700, .below) == .below && side(326, .below) == .below)
+        #expect(side(325, .below) == .above && side(20, .below) == .above)
+        #expect(side(20, .above) == .above && side(800, .above) == .below)
+    }
+
+    @Test func aPanelAtThePointerShowsWhole() {
+        let screen = CGRect(x: 0, y: 0, width: 1440, height: 900), size = CGSize(width: 320, height: 487)
+        func at(_ x: CGFloat, _ y: CGFloat) -> CGRect { PopoverPlacement.atPointer(size: size, point: CGPoint(x: x, y: y), screen: screen) }
+        #expect(at(500, 800) == CGRect(x: 500, y: 313, width: 320, height: 487))
+        #expect(at(500, 300) == CGRect(x: 500, y: 8, width: 320, height: 487))
+        #expect(at(1400, 800).maxX == 1432)
+        #expect(PopoverPlacement.atPointer(size: size, point: CGPoint(x: 0, y: 0), screen: CGRect(x: 0, y: 0, width: 800, height: 300)).height == 284)
+    }
 }

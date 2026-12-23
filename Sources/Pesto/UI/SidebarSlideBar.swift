@@ -33,6 +33,9 @@ protocol SidebarSlideBar: NSView {
     /// The shell draws the button, still, over the sliding card; the bar keeps its own out of sight.
     var standInShowsToggle: Bool { get set }
     func makeStandInToggle() -> ToolbarGlyphButton?
+    /// The shell draws the full-screen lights, over the sidebar and the bar both; the bar keeps its own out of sight.
+    var shellDrawsLights: Bool { get set }
+    var lightsDark: Bool { get }
 }
 
 extension PaneToolbarView: SidebarSlideBar {}

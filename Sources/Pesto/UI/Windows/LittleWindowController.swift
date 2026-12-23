@@ -97,32 +97,20 @@ enum LittleMetrics {
     static let openDuration: TimeInterval = 0.12
 }
 
-/// The Little Window's fixed colours: its tips, toast and ⌥⌘N's card, and the padlock. The strip and the
-/// "Open in" menu take theirs from the page and the Mac's appearance (PestoCore LittleChromeTones).
+/// The colours of the Little Window's tips, and of any other window's without a space of its own: the dialogs' graphite.
 enum LittlePalette {
-    /// The open padlock for an http page (Arc's `hasInsecureContext`): orange on a pale orange wash.
-    /// From the capture attached to bug-330: strokes about #E93700, and a tile that reads #4B3B45 over the
-    /// pill's #3A3A4B, which is that orange at about 10 %.
-    static let insecure = NSColor(srgbRed: 233 / 255, green: 55 / 255, blue: 0, alpha: 1)
-    // Hover tips (measured): navy pill, lavender-white text, pale key caps with blue glyphs.
-    static let tooltip = Color(red: 10 / 255, green: 13 / 255, blue: 75 / 255)
-    static let tooltipText = Color(red: 222 / 255, green: 223 / 255, blue: 253 / 255)
-    static let tooltipBorder = Color(red: 34 / 255, green: 37 / 255, blue: 93 / 255)
-    static let tooltipCap = Color(red: 211 / 255, green: 212 / 255, blue: 253 / 255)
-    static let tooltipCapGlyph = Color(red: 40 / 255, green: 46 / 255, blue: 252 / 255)
-    static let cardTopLeft = NSColor(srgbRed: 0x0D / 255, green: 0x0B / 255, blue: 0x1B / 255, alpha: 1)
-    static let cardBottomRight = NSColor(srgbRed: 0x1C / 255, green: 0x0A / 255, blue: 0x20 / 255, alpha: 1)
+    static let tooltip = RGB(0x2B / 255, 0x2C / 255, 0x2F / 255)
+    static let tooltipText = DialogPalette.dark.title
+    static let tooltipBorder = RGB(0x45 / 255, 0x46 / 255, 0x4A / 255)
+    static let tooltipCap = RGB(0x40 / 255, 0x41 / 255, 0x45 / 255)
+    static let tooltipCapGlyph = DialogPalette.dark.keyLabel
     /// Behind a Peek's bar and page, and a Little Window's until its strip has its colours.
-    static let barNS = NSColor(LittleStripTones.stripLeft)
+    static let barNS = NSColor(LittleChromeTones(dark: true).strip)
 }
 
 extension LittleWindowState {
-    /// The strip's and the "Open in" menu's colours now: Little Arc's own for the appearance the window opened in, as
-    /// Arc keeps it (bug-1178), and the space "Open in" names.
-    func chromeTones(store: SidebarStore) -> LittleChromeTones {
-        let space = store.space(targetSpaceID) ?? store.focusedSpace
-        return LittleChromeTones(openedDark: openedDark, target: space.theme)
-    }
+    /// For the appearance the window opened in, which it keeps (bug-1178).
+    var tones: LittleChromeTones { LittleChromeTones(dark: openedDark) }
 }
 
 
@@ -247,11 +235,8 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The window that took the keys from the bar and closed it (bug-429); nil when the bar closed itself.
     var commandBarLostKeysTo: CommandBarClosing.KeyHolder?
     var commandObserving = false
-    var popup: LittlePopupPanel?
-    /// Arc's extensions menu under the puzzle piece (bug-1157).
-    var extensionsPanel: LittleExtensionsPanel?
-    /// The "Open in" menu last closed because Pesto lost the keyboard to another app.
-    var popupClosedByFocusLoss = false
+    /// The "Open in" menu, or the extensions' under the puzzle piece (bug-1157).
+    var popup: ListPopover?
     private var tooltip: LittleTooltipPanel?
     var tooltipTimer: Timer?
     let toast = PestoToast()
@@ -387,7 +372,7 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
             bar.onStrip = { [weak self] tones in
                 guard let self, let window = self.window else { return }
                 // The strip's colour runs on behind the page's rim.
-                let color = NSColor(tones.left)
+                let color = NSColor(tones.strip)
                 window.backgroundColor = color
                 self.shell.stripColor = color
                 // The grey traffic lights are drawn for the strip: dark aqua's pale discs vanish on a light one.
@@ -747,15 +732,9 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     /// The window `barFocusWatch` follows.
     weak var barFocusWindow: NSWindow?
 
-    var extensionMenuOpen = false
-
-    /// When the menu last closed because it lost the keys: a press on the puzzle piece takes them, so its mouse up
-    /// would open the menu again right after closing it.
-    var extensionsLostKeysAt: TimeInterval = 0
-
-    /// When a mouse up last opened the menu: the first click on a Little Window can bring two mouse ups a few ms
+    /// When a mouse up last opened a menu: the first click on a Little Window can bring two mouse ups a few ms
     /// apart (seen with a real click, bug-1157), and the second closed the menu the first had just opened.
-    var extensionsOpenedByUpAt: TimeInterval = -1
+    private var menuOpenedByUpAt: TimeInterval = -1
 
     /// The strip's page colour: the page's background as soon as it is reported, then its corner's reading.
     var stripColor = LittleStripColor()
@@ -882,39 +861,56 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         t.orderOut(nil)
     }
 
-    // MARK: Spaces popup (Arc: LittleBrowserMoveMenu)
+    // MARK: Menus
 
-    func togglePopup() {
-        if popup != nil { closePopup() } else { openPopup() }
+    func togglePopup() { toggleMenu("little spaces", open: openPopup) }
+
+    func toggleMenu(_ kind: String, open: () -> Void) {
+        let up = NSApp.currentEvent.flatMap { $0.type == .leftMouseUp ? $0.timestamp : nil }
+        if popup?.kind == kind {
+            if let up, up - menuOpenedByUpAt < 0.25 { return }
+            return closePopup()
+        }
+        guard !MenuPresses.shared.staysClosed(kind) else { return }
+        open()
+        if popup != nil { menuOpenedByUpAt = up ?? -1 }
     }
 
-    func openPopup() {
-        guard let window, popup == nil, state.showsChevron else { return }
+    /// The spaces, the one "Open in" names first: a click or Return moves the page there.
+    private func openPopup() {
+        guard state.showsChevron, let anchor = shell.toolbar?.openAnchor else { return }
+        showMenu("little spaces", anchor: anchor, search: ("Search Spaces", "")) { [weak self] query in
+            guard let self else { return [] }
+            let spaces = LittleMoveMenu.order(store.orderedSpaces.map(\.id), target: state.targetSpaceID).compactMap(store.space)
+                .filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }
+            guard !spaces.isEmpty else { return [.note("No Results")] }
+            return spaces.map { space in
+                ListPopover.Row(title: space.title, icon: SpaceMenuIcon.image(for: space)) { [weak self] in
+                    DispatchQueue.main.async { self?.promote(to: space.id) }
+                    return false
+                }
+            }
+        }
+        state.popupOpen = popup != nil
+    }
+
+    func showMenu(_ kind: String, anchor: NSView, search: (placeholder: String, hint: String)?, rows: @escaping (String) -> [ListPopover.Row]) {
         tooltipTimer?.invalidate(); hideTooltip()
+        closePopup()
         commandBar.close()
-        let panel = LittlePopupPanel()
-        // The search field's caret: dark in Arc's light menu.
-        panel.appearance = NSAppearance(named: state.chromeTones(store: store).light ? .aqua : .darkAqua)
-        panel.spaces = LittleSpacesPopup(state: state, store: store,
-                                              onPick: { [weak self] sid in self?.closePopup(); self?.promote(to: sid) },
-                                              onClose: { [weak self] in self?.closePopup() })
+        let panel = ListPopover(kind: kind, anchor: anchor, side: .below, alignedRight: true, search: search, width: 260, rows: rows) { [weak self] in
+            self?.popup = nil
+            self?.state.popupOpen = false
+            self?.state.extensionsOpen = false
+            self?.barHoldEnded()
+        }
+        panel.appearance = NSAppearance(named: state.openedDark ? .darkAqua : .aqua)
         panel.delegate = self
-        panel.menuFrame = LittleMoveMenu.frame(rows: store.orderedSpaces.count, in: window.frame)
-        window.addChildWindow(panel, ordered: .above)
         popup = panel
-        state.popupOpen = true
-        panel.makeKeyAndOrderFront(nil)
+        panel.show()
     }
 
-    func closePopup() {
-        guard let panel = popup else { return }
-        popup = nil
-        state.popupOpen = false
-        window?.removeChildWindow(panel)
-        panel.orderOut(nil)
-        window?.makeKeyAndOrderFront(nil)
-        barHoldEnded()
-    }
+    func closePopup() { popup?.dismiss() }
 
     // MARK: Promote / close
 

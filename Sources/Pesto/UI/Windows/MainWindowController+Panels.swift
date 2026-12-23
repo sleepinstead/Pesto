@@ -406,6 +406,8 @@ final class FullScreenLights: NSView {
     private var hovering = false { didSet { if hovering != oldValue { needsDisplay = true } } }
     private var pressed: Int?
     var dark = true { didSet { if dark != oldValue { needsDisplay = true } } }
+    /// Whether what is behind them is dark, asked each time they are drawn; nil: `dark`.
+    var ground: (() -> Bool)?
 
     init() {
         super.init(frame: NSRect(origin: .zero, size: Self.size))
@@ -432,7 +434,7 @@ final class FullScreenLights: NSView {
         // Dia's stay in colour in full screen; grey only while another app is in front, as the system's do.
         let colors = [NSColor(srgbRed: 1, green: 0.373, blue: 0.341, alpha: 1), NSColor(srgbRed: 1, green: 0.737, blue: 0.173, alpha: 1),
                       NSColor(srgbRed: 0.157, green: 0.784, blue: 0.251, alpha: 1)]
-        let lit = hovering || NSApp.isActive
+        let lit = hovering || NSApp.isActive, dark = ground?() ?? dark
         for i in 0..<3 {
             let grey = (dark ? NSColor.white : .black).withAlphaComponent(dark ? 0.22 : 0.16)
             (lit ? colors[i] : grey).setFill()

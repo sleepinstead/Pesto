@@ -34,12 +34,28 @@ struct SidebarMotionTests {
         #expect((0...300).allSatisfy { SidebarMotion.progress(at: Double($0) / 1000) <= 1 })
     }
 
-    /// Dia's favorites in the sidebar: 11 %, 76 %, 91 % and 99 % there in the frames 31, 65, 82 and 98 ms in, all there after.
-    @Test func theContentsFadeWithinTheFirstTenthOfASecond() {
-        for (t, seen) in [(0.031, 0.11), (0.065, 0.76), (0.082, 0.915), (0.098, 0.99), (0.115, 1.0)] {
-            #expect(abs(SidebarMotion.fadeProgress(at: t) - seen) < 0.13)
-        }
-        #expect(SidebarMotion.fadeProgress(at: 0) == 0)
+    /// The sidebar goes with the card's edge beside it, on either side, and is back in its place once docked. It stayed where
+    /// it docks and went after the page had covered it.
+    @Test(.bug(id: "bug-2283")) func theSidebarGoesWithTheCardsEdge() {
+        #expect(SidebarMotion.sidebarX(docked: 0, edge: 264, dockedEdge: 264) == 0)
+        #expect(SidebarMotion.sidebarX(docked: 0, edge: 134, dockedEdge: 264) == -130)
+        #expect(SidebarMotion.sidebarX(docked: 936, edge: 1066, dockedEdge: 936) == 1066)
+    }
+
+    /// Search never crosses the lights: it is gone as it gets to the sidebar button beside them.
+    @Test(.bug(id: "bug-2283")) func aHeaderButtonIsGoneBeforeTheLights() {
+        func search(_ moved: Double) -> Double { SidebarMotion.headerButtonOpacity(rest: 228, moved: moved, still: 117) }
+        #expect(search(0) == 1 && search(-71) == 1)
+        #expect(search(-91) == 0.5)
+        #expect(search(-111) == 0 && search(-264) == 0)
+    }
+
+    /// A Developer Mode site's ← stands 2 pt from the sidebar button. It was gone in the slide's first frame and back in its last.
+    @Test(.bug(id: "bug-2284")) func aButtonBesideTheSidebarButtonFadesToo() {
+        func back(_ moved: Double) -> Double { SidebarMotion.headerButtonOpacity(rest: 119, moved: moved, still: 117) }
+        #expect(back(0) == 1)
+        #expect(back(-20) == 0.5)
+        #expect(back(-40) == 0)
     }
 
     /// ⌘S pressed again mid-way turns the card around without a jump in its place or its speed.

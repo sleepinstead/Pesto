@@ -1,20 +1,80 @@
 import Foundation
 import CoreGraphics
 
-/// What the home page can show besides its search and the mark, each switched on or off by right-clicking the page
-/// (HomePageChoices). 10 Dec 2026: the Default Browser bar and the shortcut tip are always on, not switches, and
-/// From Your iPhone is gone.
+/// What the home page can show besides its search, each switched on or off in Customize New Tab (HomePageChoices), in its
+/// order there. The Default Browser bar isn't one: it goes with its ×.
 public enum HomeExtra: String, CaseIterable, Sendable {
+    /// Pesto's arch over the search.
+    case logo
+    /// The time, large, over everything.
+    case clock
     /// "Good afternoon" and the space's name over the mark.
     case greeting
-    /// The row of site cards under the search: × on hover hides one, a card can be pinned and dragged into place.
+    /// The New Note tile under the search, where the sites would be.
+    case note
+    /// A shortcut to learn, at the page's foot.
+    case tips
+    /// The row of site cards under the search: × on hover hides one, a card can be dragged into place.
     case sites
 
     public var title: String {
         switch self {
+        case .logo: "Pesto Logo"
+        case .clock: "Clock"
         case .greeting: "Greeting"
+        case .note: "New Note"
+        case .tips: "Shortcut Tips"
         case .sites: "Sites"
         }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .logo: "triangle"
+        case .clock: "clock"
+        case .greeting: "hand.wave"
+        case .note: "note.text"
+        case .tips: "keyboard"
+        case .sites: "square.grid.2x2"
+        }
+    }
+}
+
+/// The home page's clock: the time as the Mac writes it, and when it next changes.
+public enum HomeClock {
+    public static func text(_ date: Date, locale: Locale = .autoupdatingCurrent, timeZone: TimeZone = .autoupdatingCurrent) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.locale = locale
+        style.timeZone = timeZone
+        return date.formatted(style)
+    }
+
+    /// Seconds from `date` to the next minute, never none: a timer set for it fires in the minute after.
+    public static func untilNextMinute(_ date: Date) -> TimeInterval {
+        let into = date.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+        return 60 - (into < 0 ? into + 60 : into)
+    }
+}
+
+/// What stands over the home page's search: the clock, the greeting and the space's name, down to the mark, or to the
+/// search where the mark is off.
+public enum HomeHeader {
+    /// The tops of each, from their heights (0: not shown), in a card's top-left coordinates. The clock goes first on a
+    /// short card, then the greeting and the name together.
+    public static func tops(barTop: CGFloat, logo: Bool, name: CGFloat, greeting: CGFloat, clock: CGFloat) -> (name: CGFloat?, greeting: CGFloat?, clock: CGFloat?) {
+        let edge: CGFloat = 8
+        var y = barTop - (logo ? HomeMark.gapToBar + HomeMark.height + 16 : 28)
+        var tops: (name: CGFloat?, greeting: CGFloat?, clock: CGFloat?) = (nil, nil, nil)
+        if greeting > 0 {
+            let nameTop = y - name, greetingTop = nameTop - (name > 0 ? 2 : 0) - greeting
+            if greetingTop >= edge {
+                tops.greeting = greetingTop
+                if name > 0 { tops.name = nameTop }
+                y = greetingTop - 2
+            }
+        }
+        if clock > 0, y - clock >= edge { tops.clock = y - clock }
+        return tops
     }
 }
 

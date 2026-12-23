@@ -481,7 +481,7 @@ final class SidebarTopBarView: NSView {
         // In the dock it has its neighbours' tone.
         (search.colors, search.active) = (colors, search.superview === self ? active : nil)
         lights.dark = colors.isDark
-        lights.isHidden = !fullscreen
+        lights.isHidden = !fullscreen || shellDrawsLights
         // The regular header's 32 pt buttons stand 2 pt apart, as in Arc; clicks reach across half of each gap (bug-818).
         // The narrow row's touch already, and so do a Developer Mode row's ↻ and ⌄ (bug-1730).
         for b in shown {
@@ -581,6 +581,20 @@ final class SidebarTopBarView: NSView {
     /// The shell draws the button over the sliding card; the header's own is out of sight.
     var standInShowsToggle = false { didSet { if standInShowsToggle != oldValue { sidebarToggleButton?.alphaValue = standInShowsToggle ? 0 : 1 } } }
 
+    /// The row's buttons fade before they reach the lights and the sidebar button, which stand still while the sidebar is
+    /// `moved` from its docked place. A narrow sidebar has Search in its dock, with nothing in its way.
+    func clearButtons(moved: CGFloat) {
+        let still = PaneBar.toggleCentre + Double(SidebarSlideLead.toggleWidth) / 2
+        // The sidebar button too, where it has no stand-in that stays.
+        for b in rowButtons + [search, chevron].compactMap({ $0 }) where !(standInShowsToggle && b === sidebarToggleButton) {
+            b.alphaValue = b.superview !== self ? 1
+                : CGFloat(SidebarMotion.headerButtonOpacity(rest: Double(b.frame.minX), moved: Double(moved), still: still))
+        }
+    }
+    /// The shell draws the full-screen lights; a floating sidebar has its own.
+    var shellDrawsLights = false { didSet { if shellDrawsLights != oldValue { lights.isHidden = !fullscreen || shellDrawsLights } } }
+    var lightsDark: Bool { lights.dark }
+
     func makeStandInToggle() -> ToolbarGlyphButton? {
         let ink: NSColor = colors.isDark ? .white : .black
         let b = ToolbarGlyphButton()
@@ -599,7 +613,7 @@ final class SidebarTopBarView: NSView {
         // Leave 2 pt before the navigation buttons when they are also in the header.
         let x = (navRow || devNav) && !narrow
             ? SidebarHeaderLayout.toggleX(width: Double(bounds.width), afterLights: afterLights, developer: devNav)
-            : afterLights
+            : afterLights + (32 - toggle.size.width) / 2 // A narrow sidebar's 28 pt box, on the same centre (bug-2286).
         let size = toggle.size.width
         // Arc's box stands 1 pt above the lights, its glyph on them (bug-1730, from the reporter's captures in bug-942); the
         // toggle's glyph drops half a point less, its ink then centred on them (bug-2206).
@@ -624,6 +638,7 @@ final class SidebarTopBarView: NSView {
         if let x = searchX(width: w), search.superview === self {
             search.frame = NSRect(x: x, y: PestoMetrics.titleRowCenter - 16, width: 32, height: 32)
         }
+        let shift = search.superview === self ? CGFloat(SidebarHeaderLayout.searchRoom) : 0
         // A narrow sidebar, docked or floating, sets ← → ••• 4 pt from the edge (bug-1400, bug-1472).
         if narrow {
             for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w))) {
@@ -635,7 +650,7 @@ final class SidebarTopBarView: NSView {
             // ← → ↻ 2 pt apart (32 pt), 6 pt from the edge, centred on the same line.
             if navRow, !narrow {
                 for (b, box) in zip(nav, SidebarHeaderLayout.navButtons(width: Double(w))) {
-                    b.frame = NSRect(x: box.x, y: PestoMetrics.titleRowCenter - box.size / 2, width: box.size, height: box.size)
+                    b.frame = NSRect(x: CGFloat(box.x) - shift, y: PestoMetrics.titleRowCenter - box.size / 2, width: box.size, height: box.size)
                     b.glyphDrop = 0
                 }
             }
@@ -648,11 +663,11 @@ final class SidebarTopBarView: NSView {
             let row = SidebarHeaderLayout.titleRowBox(centre: Double(PestoMetrics.titleRowCenter), height: Double(h))
             let y = CGFloat(row.y), drop = CGFloat(row.glyphDrop)
             for (b, box) in zip(nav, boxes) {
-                b.frame = NSRect(x: CGFloat(box.x), y: y, width: CGFloat(box.width), height: h)
+                b.frame = NSRect(x: CGFloat(box.x) - shift, y: y, width: CGFloat(box.width), height: h)
                 b.glyphDrop = drop
             }
             if let c = chevron as? DevMenuChevron, let box = boxes.last {
-                c.frame = NSRect(x: CGFloat(box.x), y: y, width: CGFloat(box.width), height: h)
+                c.frame = NSRect(x: CGFloat(box.x) - shift, y: y, width: CGFloat(box.width), height: h)
                 c.glyphDrop = drop
             }
         }

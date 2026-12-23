@@ -2909,9 +2909,10 @@ extension SidebarStore {
         return out
     }
 
-    /// The open tab of the window's focused space: what `isSelected` compares with, worked out once for a
-    /// whole list (bug-618). It observes no item; the list reads every item it shows anyway.
-    func openTabID(window: UUID?) -> UUID? { Self.openTab(in: untrackedWindow(window), firstSpace: spaceOrder.first) }
+    /// The tab `space` has open in the window: what `isSelected` compares with, worked out once for a whole list
+    /// (bug-618). The space's own, not the focused space's: as one slides out for another both keep their open tab lit
+    /// (bug-2275). It observes no item; the list reads every item it shows anyway.
+    func openTabID(inSpace space: UUID, window: UUID?) -> UUID? { untrackedWindow(window).selectedTabPerSpace[space] }
 
     /// Whether `id` is the open tab of the window's focused space, or of `space`.
     func isSelected(_ id: UUID, inSpace space: UUID? = nil, window: UUID?) -> Bool {
@@ -3012,6 +3013,15 @@ extension SidebarStore {
     func isFavoritesEmptyStateDismissed(_ favoritesID: UUID) -> Bool {
         items.observe(favoritesID)
         return _prefs.favoritesEmptyStateDismissed.contains(favoritesID)
+    }
+
+    /// Whether a space's "Drag to add Favorites" card stays away: closed in any space, or a space has favorites already. By
+    /// each space alone, one had the card and the next didn't, its tabs 100 pt lower (bug-2277).
+    func favoritesCardClosed() -> Bool {
+        spaceOrder.contains { id in
+            guard let favorites = spaces[id]?.favoritesContainerID else { return false }
+            return isFavoritesEmptyStateDismissed(favorites) || !children(of: favorites).isEmpty
+        }
     }
 
     func dismissFavoritesEmptyState(_ favoritesID: UUID) {

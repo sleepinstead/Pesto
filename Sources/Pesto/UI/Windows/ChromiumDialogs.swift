@@ -165,6 +165,7 @@ enum ChromiumDialogs {
             if let w {
                 MainActor.assumeIsolated {
                     placeBubble(w)
+                    if w.parent == nil, framed.contains(w), let owner = owner() { EnginePageDialog.shown(w, overWindow: owner) }
                     if let host = w.parent, let browser = host.parent, PestoEngineRuntime.isPageWindow(host) { EnginePageDialog.shown(w, over: browser) }
                 }
             }

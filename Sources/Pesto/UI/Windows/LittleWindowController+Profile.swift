@@ -23,55 +23,32 @@ extension LittleWindowController {
         }
     }
 
-    func toggleExtensions() {
-        let up = NSApp.currentEvent.flatMap { $0.type == .leftMouseUp ? $0.timestamp : nil }
-        if extensionsPanel != nil {
-            if let up, up - extensionsOpenedByUpAt < 0.25 { return }
-            return closeExtensions()
-        }
-        if up != nil, ProcessInfo.processInfo.systemUptime - extensionsLostKeysAt < 0.5 { return }
-        openExtensions()
-        if extensionsPanel != nil { extensionsOpenedByUpAt = up ?? -1 }
-    }
+    func toggleExtensions() { toggleMenu("little extensions", open: openExtensions) }
 
     private func openExtensions() {
-        guard let window, extensionsPanel == nil else { return }
         ExtensionStore.shared.reload()
-        let entries = pageExtensions
-        guard LittleExtensionsMenu.showsButton(extensions: entries.count) else { return }
-        tooltipTimer?.invalidate(); hideTooltip()
-        closePopup()
-        commandBar.close()
-        let profile = pageProfileDirectory
-        let rows = entries.map { LittleExtensionsPopup.Row(id: $0.extensionID, name: $0.name, icon: ExtensionStore.shared.liveIcon(for: $0, profile: profile, tab: nil)) }
-        let w = window.frame.width
-        let mid = puzzleMidX
-        let f = LittleExtensionsMenu.frame(rows: rows.count, buttonMidX: mid, stripBottom: LittleMetrics.barHeight, windowWidth: w)
-        let tones = state.chromeTones(store: store)
-        let panel = LittleExtensionsPanel()
-        panel.appearance = NSAppearance(named: tones.light ? .aqua : .darkAqua)
-        panel.popover = LittleExtensionsPopup(
-            rows: rows, arrowX: LittleExtensionsMenu.arrowX(buttonMidX: mid, popoverMinX: f.minX), tones: tones,
-            onRun: { [weak self] id in self?.closeExtensions(); self?.runExtension(id) },
-            onMenu: { [weak self] id, event, view in self?.showExtensionMenu(id, event: event, in: view) },
-            onClose: { [weak self] in self?.closeExtensions() })
-        panel.delegate = self
-        panel.popoverFrame = NSRect(x: window.frame.minX + f.minX, y: window.frame.maxY - f.maxY, width: f.width, height: f.height)
-        window.addChildWindow(panel, ordered: .above)
-        extensionsPanel = panel
-        state.extensionsOpen = true
-        panel.makeKeyAndOrderFront(nil)
-    }
-
-    func closeExtensions(refocus: Bool = true) {
-        guard let panel = extensionsPanel else { return }
-        PestoLog.note("little extensions menu closed\(refocus ? "" : " (lost the keys)")")
-        extensionsPanel = nil
-        state.extensionsOpen = false
-        window?.removeChildWindow(panel)
-        panel.orderOut(nil)
-        if refocus { window?.makeKeyAndOrderFront(nil) }
-        barHoldEnded()
+        let entries = pageExtensions, profile = pageProfileDirectory
+        guard LittleExtensionsMenu.showsButton(extensions: entries.count), let anchor = shell.toolbar?.puzzleAnchor else { return }
+        showMenu("little extensions", anchor: anchor, search: entries.count > 8 ? ("Search extensions", "") : nil) { query in
+            let found = entries.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+            guard !found.isEmpty else { return [.note("No Results")] }
+            return found.map { e in
+                let icon = ExtensionStore.shared.liveIcon(for: e, profile: profile, tab: nil)
+                var row = ListPopover.Row(title: e.name, icon: icon, symbol: icon == nil ? "puzzlepiece.extension" : nil)
+                row.menu = { [weak self] in
+                    ExtensionsMenu.actionMenu(for: e, profile: profile) { url in
+                        self?.closePopup()
+                        self?.app.openInNormalWindow(url)
+                    }
+                }
+                row.run = { [weak self] in
+                    DispatchQueue.main.async { self?.runExtension(e.extensionID) }
+                    return false
+                }
+                return row
+            }
+        }
+        state.extensionsOpen = popup != nil
     }
 
     /// The puzzle piece's centre across the window (LittleToolbarView: 46 pt in from the pill's right end).
@@ -111,18 +88,6 @@ extension LittleWindowController {
             }
         case let launch: fallback(launch)
         }
-    }
-
-    /// A right-click on a row: the extension's own menu, as on its pinned button (Arc's didRightClickExtension).
-    private func showExtensionMenu(_ id: String, event: NSEvent, in view: NSView) {
-        guard let e = ExtensionStore.shared.entries.first(where: { $0.extensionID == id }) else { return }
-        let menu = ExtensionsMenu.actionMenu(for: e, profile: pageProfileDirectory) { [weak self] url in
-            self?.closeExtensions()
-            self?.app.openInNormalWindow(url)
-        }
-        extensionMenuOpen = true
-        NSMenu.popUpContextMenu(menu, with: event, for: view)
-        extensionMenuOpen = false
     }
 
     // MARK: Profile

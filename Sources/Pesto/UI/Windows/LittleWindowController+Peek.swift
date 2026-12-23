@@ -122,7 +122,6 @@ extension LittleWindowController {
         endSwipe()
         tooltipTimer?.invalidate(); hideTooltip()
         closePopup()
-        closeExtensions()
         commandBar.close()
         finder.close()
         // The card goes see-through, and the preview's panel with it would not.

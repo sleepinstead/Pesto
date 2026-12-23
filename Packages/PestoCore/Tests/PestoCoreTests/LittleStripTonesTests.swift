@@ -1,9 +1,7 @@
 import PestoCore
 import Testing
 
-/// Arc's Little Arc draws its strip from the default theme's dark palette in every space (1.168 with a
-/// yellow space focused; 1.172.1, the same pixels after switching spaces, bug-329). bug-549 reported that the
-/// strip doesn't take a green-teal space's theme: that is Arc's behaviour, kept on purpose.
+/// A space's colour lightened for a dark ground.
 struct LittleStripTonesTests {
     static func bytes(_ c: RGB) -> [Int] { [c.r, c.g, c.b].map { Int(($0 * 255).rounded()) } }
 
@@ -18,19 +16,10 @@ struct LittleStripTonesTests {
                    dark: SpaceTheme(colors: ["#2861B3"], intensity: 0.6, noise: 0.1, appearance: "dark")),
     ]
 
-    @Test(.bug(id: "bug-549"), .bug(id: "bug-329"),
-          arguments: themes, [false, true])
-    func theStripIsArcsGradientWhateverTheSpaceTheme(theme: SpaceTheme, systemDark: Bool) {
-        let tones = LittleStripTones(target: theme, systemDark: systemDark)
-        #expect(Self.bytes(tones.left) == [0x24, 0x24, 0x38])
-        #expect(Self.bytes(tones.right) == [0x31, 0x23, 0x39])
-    }
-
     @Test(.bug(id: "bug-549"))
-    func onlyTheSpaceNameTakesTheSpacesColour() {
+    func theNameTakesTheSpacesColour() {
         let work = LittleStripTones(target: Self.themes[0], systemDark: true)
         let yellow = LittleStripTones(target: Self.themes[1], systemDark: true)
-        #expect(work.left == yellow.left && work.right == yellow.right)
         #expect(work.spaceName != yellow.spaceName)
         // The colour (its accent first) 72 % of the way to white: #F8D558 → (253, 243, 208).
         #expect(Self.bytes(yellow.spaceName) == [253, 243, 208])
@@ -41,10 +30,9 @@ struct LittleStripTonesTests {
     }
 
     @Test(.bug(id: "bug-549"))
-    func anAutoThemesNameFollowsMacOSButItsStripDoesnt() {
+    func anAutoThemesNameFollowsMacOS() {
         let light = LittleStripTones(target: Self.themes[4], systemDark: false)
         let dark = LittleStripTones(target: Self.themes[4], systemDark: true)
-        #expect(light.left == dark.left && light.right == dark.right)
         #expect(Self.bytes(light.spaceName) == [253, 243, 208])
         #expect(light.spaceName != dark.spaceName)
     }

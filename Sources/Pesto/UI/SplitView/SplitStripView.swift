@@ -33,6 +33,8 @@ final class SplitStripView: NSView {
     private let downloads = ToolbarGlyphButton()
     private let lights = FullScreenLights()
     var sidebarSlide: SidebarSlideLead? { didSet { if sidebarSlide != oldValue { needsLayout = true } } }
+    var shellDrawsLights = false { didSet { if shellDrawsLights != oldValue { needsLayout = true } } }
+    var lightsDark: Bool { lights.dark }
     var standInShowsToggle = false { didSet { if standInShowsToggle != oldValue { needsLayout = true } } }
     private var press = WindowDragGesture(source: "split strip")
 
@@ -114,7 +116,7 @@ final class SplitStripView: NSView {
         add.frame = NSRect(x: w - CGFloat(SplitStrip.addTrailing) - add.width, y: y - 14.25, width: add.width, height: 28.5)
         var left = CGFloat(SplitStrip.pillLeading) + lightRoom
         let full = window?.styleMask.contains(.fullScreen) == true
-        lights.isHidden = !full || m.sidebarVisible
+        lights.isHidden = shellDrawsLights || !full || m.sidebarVisible
         lights.setFrameOrigin(NSPoint(x: TrafficLightLayout.leading + 1 - convert(NSPoint.zero, to: nil).x, y: y - lights.frame.height / 2))
         // Extensions and Downloads stand before Add, as in a page's toolbar.
         var end = add.isHidden ? w - CGFloat(SplitStrip.addTrailing) : add.frame.minX - 4

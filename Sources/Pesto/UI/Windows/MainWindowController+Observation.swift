@@ -216,10 +216,11 @@ extension MainWindowController {
                 // Hidden in a window with no tab, the sidebar is held open over it (bug-483): the shell lays
                 // out for a floating sidebar, so its flags match the panel the sidebar is about to be in.
                 let heldOpen = sidebarPresentation.mode == .heldOpen
-                // ⌘S between docked and hidden: the window's buttons ride the slide in the sidebar's top row, as the
-                // icons under them do, instead of fading where they rest (bug-2022). Into the floating panel, or with a
-                // page in full screen, they fade as before.
-                let rides = TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: heldOpen, pageFullScreen: shell.contentFullscreen)
+                // ⌘S between docked and hidden: without a bar to stand on, the window's buttons ride the slide in the
+                // sidebar's top row, as the icons under them do (bug-2022). Into the floating panel, or with a page in
+                // full screen, they fade.
+                let rides = TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: heldOpen, pageFullScreen: shell.contentFullscreen,
+                                                                       barShown: shell.panesShowBars)
                 let pestoWindow = window as? PestoWindow
                 if !rides { pestoWindow?.trafficLightsHidden = !lastSidebarVisible }
                 // Anchoring while the sidebar floats: bring it home first so it slides from there.

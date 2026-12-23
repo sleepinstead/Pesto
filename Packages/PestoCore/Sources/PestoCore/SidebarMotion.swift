@@ -2,14 +2,14 @@ import Foundation
 
 /// How the sidebar hides and comes back on ⌘S, as Dia 1.62.2 does it (recorded at 60 fps, 23 Dec 2026, three runs).
 ///
-/// The page's card slides over a sidebar that stays where it docks. The card's edge follows a critically damped spring
-/// of 0.2 s, within half a point of Dia's in every frame. What the sidebar shows fades meanwhile, and the traffic lights
-/// and the sidebar button stand still.
+/// The page's card follows a critically damped spring of 0.2 s, within half a point of Dia's in every frame. The sidebar
+/// goes with the card's edge, everything on it too (the owner's choice: in Dia it stays and fades, bug-2283). The traffic
+/// lights and the sidebar button stand still where a bar has them once the sidebar is away.
 public enum SidebarMotion {
     public static let response: TimeInterval = 0.2
     /// The spring has less than a thousandth of its way left here, under half a point of any sidebar's width.
     public static let duration: TimeInterval = 0.3
-    /// The sidebar's contents fade in and out over this, easing in and out.
+    /// The window's lights fade over this where they don't stay or ride.
     public static let fade: TimeInterval = 0.1
 
     private static let omega = 2 * Double.pi / response
@@ -29,10 +29,19 @@ public enum SidebarMotion {
         return (velocity + omega * (omega - velocity) * t) * exp(-omega * t)
     }
 
-    /// How far the contents' fade is `t` seconds in: a smooth step from 0 to 1.
-    public static func fadeProgress(at t: TimeInterval) -> Double {
-        let x = min(1, max(0, t / fade))
-        return x * x * (3 - 2 * x)
+    /// The sidebar's left edge while the card's edge beside it is at `edge`: as far from its docked place as the card's
+    /// edge is from its own, on either side.
+    public static func sidebarX(docked: Double, edge: Double, dockedEdge: Double) -> Double { docked + edge - dockedEdge }
+
+    /// How much a header button shows while it goes with the sidebar towards what stands still, the lights and the sidebar
+    /// button, which end at `still`: gone as it reaches them, whole from 40 pt away. One that rests closer (← on a Developer
+    /// Mode site) is whole at rest and goes over its first 40 pt.
+    /// - Parameters:
+    ///   - rest: its left edge with the sidebar docked.
+    ///   - moved: how far the sidebar is from its docked place, negative on its way out.
+    public static func headerButtonOpacity(rest: Double, moved: Double, still: Double) -> Double {
+        let gap = max(40, rest - still)
+        return min(1, max(0, (gap + moved) / 40))
     }
 
     /// One ⌘S slide's frame-by-frame progress, timed from its first drawn frame (`SettleClock`, bug-1957): a delay before the

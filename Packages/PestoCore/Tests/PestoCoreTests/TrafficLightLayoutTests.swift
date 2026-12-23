@@ -125,23 +125,29 @@ struct WindowButtonsAfterFullScreenTests {
     }
 }
 
-/// ⌘S slides the docked sidebar; the window's traffic lights fade in place, whatever the page does.
+/// ⌘S slides the docked sidebar. The window's traffic lights stand still on a bar, and without one they go with the sidebar.
 struct SidebarSlideLightsTests {
-    @Test(.bug(id: "bug-2022"))
-    func theLightsNeverRide() {
-        #expect(!TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: false, pageFullScreen: false))
-        #expect(!TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: true, pageFullScreen: false))
-        #expect(!TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: false, pageFullScreen: true))
+    @Test(.bug(id: "bug-2022"), .bug(id: "bug-2283"))
+    func theyRideOnlyWithoutABar() {
+        #expect(TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: false, pageFullScreen: false, barShown: false))
+        #expect(!TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: false, pageFullScreen: false, barShown: true))
+        #expect(!TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: true, pageFullScreen: false, barShown: false))
+        #expect(!TrafficLightLayout.windowButtonsRideSlide(sidebarFloats: false, pageFullScreen: true, barShown: false))
     }
+}
 
-    /// A 264 pt sidebar halfway in from the left: the lights are 132 pt left of their spot, and at it once docked.
-    /// On the right the sidebar comes in from the window's right edge and the lights with it.
-    @Test(.bug(id: "bug-2022"))
-    func theyKeepTheSidebarsDistance() {
-        #expect(TrafficLightLayout.slideShift(sidebarX: -132, dockedX: 0) == -132)
-        #expect(TrafficLightLayout.slideShift(sidebarX: -264, dockedX: 0) == -264)
-        #expect(TrafficLightLayout.slideShift(sidebarX: 0, dockedX: 0) == 0)
-        #expect(TrafficLightLayout.slideShift(sidebarX: 1100, dockedX: 936) == 164)
+/// The lights Pesto draws in full screen.
+struct FullScreenLightsTests {
+    /// One set stays for a docked sidebar and for the bar that is there without it, so ⌘S never swaps one for another. A
+    /// page in full screen has none, and in a window they are the system's.
+    @Test(.bug(id: "bug-2281")) func oneSetStaysThroughTheSlide() {
+        for sidebar in [true, false] {
+            #expect(TrafficLightLayout.shellDrawsLights(fullScreen: true, pageFullScreen: false, sidebarDocked: sidebar, barShown: true))
+            #expect(!TrafficLightLayout.shellDrawsLights(fullScreen: true, pageFullScreen: true, sidebarDocked: sidebar, barShown: true))
+            #expect(!TrafficLightLayout.shellDrawsLights(fullScreen: false, pageFullScreen: false, sidebarDocked: sidebar, barShown: true))
+        }
+        #expect(TrafficLightLayout.shellDrawsLights(fullScreen: true, pageFullScreen: false, sidebarDocked: true, barShown: false))
+        #expect(!TrafficLightLayout.shellDrawsLights(fullScreen: true, pageFullScreen: false, sidebarDocked: false, barShown: false))
     }
 }
 

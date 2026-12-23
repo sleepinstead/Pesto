@@ -4,15 +4,53 @@ import Testing
 
 /// 5 Dec 2026: the home page's extras, each switched on and off from the page to try combinations.
 struct HomeExtrasTests {
-    /// The greeting and the site cards start off; right-click the page to change them.
-    @Test func theGreetingAndTheSitesStartOff() {
+    /// The page starts as it was before it had switches for them: the mark, the New Note tile and the tips on, the
+    /// greeting, the clock and the sites off. Each switch moves its own and no other.
+    @Test func theGreetingTheClockAndTheSitesStartOff() {
         let c = HomePageChoices()
-        #expect(HomeExtra.allCases == [.greeting, .sites])
-        #expect(HomeExtra.allCases.filter(c.shows).isEmpty)
-        var d = c
-        d.set(.greeting, true)
-        #expect(d.shows(.greeting) && !d.shows(.sites))
+        #expect(HomeExtra.allCases.filter(c.shows) == [.logo, .note, .tips])
+        for e in HomeExtra.allCases {
+            var d = c
+            d.set(e, !c.shows(e))
+            #expect(HomeExtra.allCases.filter { d.shows($0) != c.shows($0) } == [e])
+        }
         #expect(Set(HomeExtra.allCases.map(\.title)).count == HomeExtra.allCases.count)
+    }
+
+    /// An incognito window has no sites or notes, and the New Note tile no switch while the sites have its place.
+    @Test func onlySwitchesThatDoSomethingAreOffered() {
+        var c = HomePageChoices()
+        #expect(c.offered(isPrivate: false) == HomeExtra.allCases)
+        #expect(c.offered(isPrivate: true) == [.logo, .clock, .greeting, .tips])
+        c.sites = true
+        #expect(c.offered(isPrivate: false).contains(.note))
+        c.add(FrequentSites.Site(host: "figma.com", url: "https://figma.com/", title: "Figma"))
+        #expect(!c.offered(isPrivate: false).contains(.note))
+    }
+
+    /// Over the search from the bottom up: the name, the greeting, the clock. Without the mark they come down to the search;
+    /// a short card loses the clock first and never cuts one off.
+    @Test func whatStandsOverTheSearchFitsOrGoes() throws {
+        let full = HomeHeader.tops(barTop: 281, logo: true, name: 16, greeting: 31, clock: 62)
+        let name = try #require(full.name), greeting = try #require(full.greeting), clock = try #require(full.clock)
+        #expect(name + 16 <= 281 - HomeMark.gapToBar - HomeMark.height)
+        #expect(greeting + 31 <= name && clock + 62 <= greeting && clock >= 8)
+        let bare = HomeHeader.tops(barTop: 281, logo: false, name: 16, greeting: 31, clock: 62)
+        #expect(bare.name! > name && bare.name! + 16 < 281)
+        let short = HomeHeader.tops(barTop: 180, logo: true, name: 16, greeting: 31, clock: 62)
+        #expect(short.greeting != nil && short.clock == nil)
+        let tiny = HomeHeader.tops(barTop: 139, logo: true, name: 16, greeting: 31, clock: 0)
+        #expect(tiny.greeting == nil && tiny.name == nil)
+        #expect(HomeHeader.tops(barTop: 281, logo: true, name: 0, greeting: 0, clock: 62).clock != nil)
+    }
+
+    /// The time as the Mac's region writes it, and the wait for the next minute, whole at the minute itself.
+    @Test func theClockTurnsWithTheMinute() throws {
+        let at = Date(timeIntervalSince1970: 1_800_018_000 + 45), utc = try #require(TimeZone(identifier: "UTC"))
+        #expect(HomeClock.text(at, locale: Locale(identifier: "en_GB"), timeZone: utc) == "13:00")
+        #expect(HomeClock.text(at, locale: Locale(identifier: "en_US"), timeZone: utc).hasPrefix("1:00"))
+        #expect(HomeClock.untilNextMinute(at) == 15)
+        #expect(HomeClock.untilNextMinute(at.addingTimeInterval(15)) == 60)
     }
 
     /// Dia's search box, 652 wide with a 19 pt corner, in one row: the field and its arrow, the arrow's middle on the
@@ -56,7 +94,9 @@ struct HomeExtrasTests {
         #expect(none == HomePageChoices())
         // Switches an older version wrote (whatsNew, tip, defaultBrowser, iPhoneTabs) are passed over.
         let some = try JSONDecoder().decode(HomePageChoices.self, from: Data(#"{"greeting": true, "whatsNew": "nonsense", "tip": false, "defaultBrowser": false, "iPhoneTabs": true}"#.utf8))
-        #expect(some.greeting && !some.sites)
+        #expect(some.greeting && !some.sites && some.shortcutTips && some.logo && some.note)
+        let off = try JSONDecoder().decode(HomePageChoices.self, from: Data(#"{"logo": false, "clock": true, "note": false, "shortcutTips": false}"#.utf8))
+        #expect(HomeExtra.allCases.filter(off.shows) == [.clock])
         var c = HomePageChoices()
         c.add(FrequentSites.Site(host: "figma.com", url: "https://figma.com/", title: "Figma"))
         c.defaultBrowserTrial = DefaultBrowserTrial(started: Date(timeIntervalSince1970: 1_800_000_000), previousApp: "/Applications/Safari.app")

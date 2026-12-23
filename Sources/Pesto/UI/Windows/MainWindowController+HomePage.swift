@@ -263,6 +263,8 @@ extension MainWindowController {
         d.choices.pinnedSites = row.pinned
         d.choices.siteOrder = row.order
         d.ownSites = focusedSpace.homeSites != nil
+        d.clock = HomeClock.text(now)
+        d.clockTurnsIn = HomeClock.untilNextMinute(now)
         d.greeting = HomeGreeting.text(hour: Calendar.current.component(.hour, from: now))
         let space = focusedSpace
         d.spaceTitle = [space.emoji, space.title].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " ")
@@ -282,11 +284,9 @@ extension MainWindowController {
             d.defaultBar = HomeDefaultBrowser.bar(isDefault: system.isDefaultBrowser, snoozedUntil: choices.defaultBrowserSnoozedUntil,
                                                   trial: choices.defaultBrowserTrial, previousName: previous, now: now)
         }
-        // No Show Removed Sites: with only added sites on the row, a removed one has nothing to come back from.
-        d.removedSites = 0
         d.isPrivate = homeIsPrivate
         // The first showing (shows is 1 by then) gets the list's first tip.
-        d.tip = HomeTips.tip(max(0, homeExtrasState.shows - 1)) { KeyBindingRegistry.shared.action($0)?.primary?.caps }
+        d.tip = !choices.shortcutTips ? nil : HomeTips.tip(max(0, homeExtrasState.shows - 1)) { KeyBindingRegistry.shared.action($0)?.primary?.caps }
         return d
     }
 
@@ -387,10 +387,6 @@ extension MainWindowController {
         case .ownSites:
             guard !homeIsPrivate else { return }
             store.setHomeSites(HomeSpaceSites.toggled(focusedSpace.homeSites, shared: store.settings.homePage), forSpace: focusedSpaceID)
-            refreshHomeSites()
-            homePage.extrasChanged()
-        case .showRemovedSites:
-            store.settings.homeHiddenSites = []
             refreshHomeSites()
             homePage.extrasChanged()
         case .background(let kind):

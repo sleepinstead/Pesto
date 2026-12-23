@@ -116,6 +116,8 @@ final class PaneToolbarView: NSView {
     var sidebarSlide: SidebarSlideLead? { didSet { if sidebarSlide != oldValue { needsLayout = true } } }
     private var ink: CGFloat = 1
     var standInShowsToggle = false { didSet { if standInShowsToggle != oldValue { needsLayout = true } } }
+    var shellDrawsLights = false { didSet { if shellDrawsLights != oldValue { needsLayout = true } } }
+    var lightsDark: Bool { lights.dark }
     private var press = WindowDragGesture(source: "toolbar")
     /// A pane's bar dragged in a split moves the pane (Arc reorders panes by their toolbar), not the window (bug-1417).
     fileprivate var paneMove = PaneMoveGesture()
@@ -640,7 +642,7 @@ final class PaneToolbarView: NSView {
         toggle?.alphaValue = standInShowsToggle ? 0 : ink
         let first: CGFloat = toggleX ?? edge + lightInset
         // In full screen the system's lights are away: these stand in for them, beside the toggle as in a window.
-        let standIns = lightInset > 0 && window?.styleMask.contains(.fullScreen) == true
+        let standIns = !shellDrawsLights && lightInset > 0 && window?.styleMask.contains(.fullScreen) == true
         if standIns, lights.superview == nil { addSubview(lights) }
         lights.isHidden = !standIns
         lights.dark = !m.lightBar

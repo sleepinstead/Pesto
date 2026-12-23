@@ -535,8 +535,8 @@ final class SpaceListView: NSView, NSDraggingSource {
         // The ⌘T bar's New Tab row takes the selection's fill while it is open.
         let placeholder = showsNewTab && ui.newTabPlaceholderActive && store.focusedSpaceID(window: window) == spaceID
         var out: [Row] = []
-        // The window's open tab, once: `isSelected` per row looked the window up again for each of 5,000 (bug-618).
-        let openTab = store.openTabID(window: window)
+        // The space's open tab, once: `isSelected` per row looked the window up again for each of 5,000 (bug-618).
+        let openTab = store.openTabID(inSpace: spaceID, window: window)
         // On cards a row's drag opens Dia's gap where it lands (SidebarDragGap): no line, no nudge, and a folder takes the
         // drop with its box, not a badge. Off cards, and for a link from a page, the rows stay in place under Arc's line.
         let gapping = drop.map { d in
@@ -1446,15 +1446,15 @@ final class SpaceListView: NSView, NSDraggingSource {
     func showSplitIconPicker(_ id: UUID) {
         guard let row = views[.item(id)] as? SplitRowView, let split = store.item(id)?.split,
               let content = row.window?.contentView else { return }
-        weak var popover: NSPopover?
+        weak var popover: ListPopover?
         let store = self.store
         let set: (SpaceIcon) -> Void = { icon in
             store.setSplitIcon(id, icon)
-            popover?.performClose(nil)
+            popover?.dismiss()
         }
         let picker = SpaceIconPicker(current: split.emoji ?? "", currentSymbol: split.symbol, showsImage: false,
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) }, onRemove: { set(.none) })
-        popover = IconPickerPopover.show(picker, relativeTo: row.convert(row.iconRect, to: content), of: content)
+        popover = IconPickerPanel.show(picker, relativeTo: row.convert(row.iconRect, to: content), of: content)
     }
 
     /// Change Icon… on a tab's row (bug-640): the picker under the row's icon.

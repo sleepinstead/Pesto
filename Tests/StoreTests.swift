@@ -162,6 +162,7 @@ enum StoreTests {
             { closeAboveWithNewLinksBelow() },
             { closedFolderLoadedTabsOnClose() },
             { favoritesEmptyState() },
+            { favoritesCardIsTheSameInEverySpace() },
             { sharedFavorites() },
             { sharedFavoritesKeepACopysIcon() },
             { selectSharedFavoriteInSpace() },
@@ -4210,6 +4211,26 @@ enum StoreTests {
         let restored = AppComposition(clock: ManualScheduler()).store
         expect(restored.isFavoritesEmptyStateDismissed(homeFavorites) && !restored.isFavoritesEmptyStateDismissed(workFavorites),
                "and it stays closed after a relaunch")
+    }
+
+    // promise: bug-2277
+    /// The card is in every space or in none: closed in one, or with a favorite anywhere, it is away from all.
+    @MainActor
+    private static func favoritesCardIsTheSameInEverySpace() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let home = store.focusedSpaceID
+        let work = store.createSpace(title: "Work", emoji: "💼", focus: false).id
+        expect(!store.favoritesCardClosed(), "with no favorites and nothing closed, each space has the card")
+        final class Flag: @unchecked Sendable { var on = false }
+        let changed = Flag()
+        withObservationTracking { _ = store.favoritesCardClosed() } onChange: { changed.on = true }
+        let tab = store.createTab(url: "https://a.example/", title: "A", in: home, select: false)
+        store.addToFavorites(tab.id, in: home)
+        expect(changed.on && store.favoritesCardClosed(), "a favorite in one space takes the card from the other, which hears about it")
+        store.removeFromFavorites(tab.id)
+        expect(!store.favoritesCardClosed(), "with the last one gone the card is back in both")
+        if let favorites = store.space(work)?.favoritesContainerID { store.dismissFavoritesEmptyState(favorites) }
+        expect(store.favoritesCardClosed(), "closed in one space, it stays away from all")
     }
 
     // promise: bug-617

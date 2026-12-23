@@ -29,6 +29,22 @@ struct EngineDialogTests {
         #expect(dialog.accept == "Continue")
     }
 
+    /// chrome://extensions' Remove, as the engine's dialog reads, and with the Web Store's tick box. It was the one dialog
+    /// left with Chromium's round blue buttons.
+    @Test(.bug(id: "bug-2278")) func removingAnExtensionIsAsked() throws {
+        let words = [E(role: "AXGroup", subrole: "AXApplicationAlertDialog", text: "Remove \"Clock\"?"), E(role: "AXGroup"), E(role: "AXHeading", text: "Remove \"Clock\"?"),
+                     E(role: "AXScrollArea"), E(role: "AXGroup")]
+        let buttons = [E(role: "AXButton", text: "Cancel"), E(role: "AXButton", text: "Remove")]
+        let plain = try #require(EngineDialog(words + buttons))
+        #expect(plain.title == "Remove \"Clock\"?" && plain.removesExtension && plain.tick == nil)
+        #expect(plain.accept == "Remove" && plain.acceptIndex == 6 && plain.cancelIndex == 5)
+        let store = try #require(EngineDialog(words + [E(role: "AXCheckBox", text: "Report abuse"), E(role: "AXStaticText", text: "Report abuse")] + buttons))
+        #expect(store.tick == "Report abuse" && store.tickIndex == 5 && store.removesExtension)
+        let enable = try #require(EngineDialog(words + [E(role: "AXStaticText", text: "It can:"), E(role: "AXStaticText", text: "Read your history")] + buttons))
+        #expect(!enable.removesExtension, "one that turns an extension on says what it can do")
+        #expect(EngineDialog(words + [E(role: "AXCheckBox", text: "A"), E(role: "AXCheckBox", text: "B")] + buttons) == nil)
+    }
+
     @Test func aDialogWithMoreInItKeepsChromiumsLook() {
         #expect(EngineDialog(signIn + [E(role: "AXCheckBox", text: "Remember me")]) == nil)
         #expect(EngineDialog(signIn + [E(role: "AXImage")]) == nil)

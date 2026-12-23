@@ -5,12 +5,13 @@ struct HomeExtrasData {
 
     /// The page's switches (AppSettings.homePage).
     var choices = HomePageChoices()
+    var clock = ""
+    /// Seconds until the clock says another minute.
+    var clockTurnsIn: TimeInterval = 60
     var greeting = ""
     var spaceTitle = ""
     /// The Default Browser bar at the page's foot, and the other browser's name for its buttons.
     var defaultBar: HomeDefaultBrowser.Bar = .none
-    /// How many sites Remove (or Hide) has taken off the row, for Show Removed Sites.
-    var removedSites = 0
     /// Sites for This Space Only is ticked: the row is the focused space's own (bug-1920).
     var ownSites = false
     /// An incognito or Blank Window: no Sites, Add Website… or Edit Theme… (MainWindowController.homeIsPrivate).
@@ -28,17 +29,17 @@ enum HomeExtraAction {
     /// The cards dragged into a new order (their hosts, left to right).
     case reorder([String])
     case pin(FrequentSites.Site), unpin(FrequentSites.Site)
-    /// A switch in the page's menu (right-click it).
+    /// A switch in Customize New Tab.
     case toggle(HomeExtra)
     /// Add Website…: the address and name as typed.
     case addWebsite(url: String, name: String)
     /// A card's Edit…: the card, and its new address and name as typed.
     case editSite(FrequentSites.Site, url: String, name: String)
-    /// A card's Remove, Move Left and Move Right (by host, -1 or +1); the page's Show Removed Sites.
-    case removeSite(FrequentSites.Site), moveSite(String, Int), showRemovedSites
-    /// Sites for This Space Only in the page's menu (bug-1920).
+    /// A card's Remove, Move Left and Move Right (by host, -1 or +1);
+    case removeSite(FrequentSites.Site), moveSite(String, Int)
+    /// Sites for This Space Only (bug-1920).
     case ownSites
-    /// The corner button's Background ▸ one of its pictures, or Choose a Picture… (bug-1684).
+    /// One of the space's backgrounds, or a picture of the person's own (bug-1684).
     case background(HomeBackground.Kind), chooseBackgroundPicture
     /// The New Note tile.
     case newNote

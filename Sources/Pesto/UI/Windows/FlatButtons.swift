@@ -117,6 +117,8 @@ final class FlatButton: PressView {
 final class GlyphButton: PressView {
     var symbol: String { didSet { if symbol != oldValue { needsDisplay = true } } }
     var tint: NSColor? { didSet { needsDisplay = true } }
+    /// Lit while what it opened is open.
+    var isHeld = false { didSet { if isHeld != oldValue { needsDisplay = true } } }
     private let points: CGFloat
     private let label: String
     private let action: (GlyphButton) -> Void
@@ -136,7 +138,7 @@ final class GlyphButton: PressView {
     override var ringCorner: CGFloat { 7 }
     override func draw(_ dirtyRect: NSRect) {
         let colors = palette.button(.quiet)
-        Draw.box(bounds, corner: 7, NSColor(colors.fill(hovered: hovered && isEnabled, pressed: pressed)))
+        Draw.box(bounds, corner: 7, NSColor(colors.fill(hovered: hovered && isEnabled, pressed: pressed || isHeld)))
         Draw.symbol(symbol, points, .semibold, tint ?? NSColor(colors.label), in: bounds)
     }
     override func press() { action(self) }

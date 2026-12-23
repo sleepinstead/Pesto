@@ -89,9 +89,9 @@ struct ToolbarOptionsTests {
         #expect(x(270, false) == 230)
         #expect(x(200, false) == 160)
         #expect(x(140, false) == nil)
-        #expect(x(270, true) == 130.0)
+        #expect(x(270, true) == 230)
         #expect(x(240, true) == nil)
         #expect(x(200, true) == nil)
-        #expect(SidebarHeaderLayout.searchX(width: 300, afterLights: 83, navigation: false, developer: true) == 159.0)
+        #expect(SidebarHeaderLayout.searchX(width: 300, afterLights: 83, navigation: false, developer: true) == 260)
     }
 }

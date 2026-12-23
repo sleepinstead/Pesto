@@ -14,7 +14,6 @@ extension LittleWindowController {
         tooltipTimer?.invalidate(); hideTooltip()
         closeCapture()
         closePopup()
-        closeExtensions()
         commandBar.close()
         finder.close()
         archivePage()
@@ -231,21 +230,11 @@ extension LittleWindowController {
     func windowDidResignKey(_ notification: Notification) {
         let w = notification.object as? NSWindow
         if w === window, let host = browser?.hostWindow { ChromiumPageFocus.blur(host) }
-        if let panel = extensionsPanel, w === panel {
-            // A click elsewhere closes it; a right-click's menu over it keeps it.
+        if let menu = popup, w === menu {
+            // Over another app Pesto isn't active, so nothing else says the keys went; a right-click's menu keeps them.
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.extensionsPanel === panel, !panel.isKeyWindow, !self.extensionMenuOpen else { return }
-                self.closeExtensions(refocus: false)
-                self.extensionsLostKeysAt = ProcessInfo.processInfo.systemUptime
-            }
-            return
-        }
-        if w === popup {
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let p = self.popup, !p.isKeyWindow else { return }
-                let ours = NSApp.keyWindow.map { $0 === self.window?.drawnIn || $0 === p || $0.hangs(on: self.window) } ?? false
-                self.closePopup()
-                self.popupClosedByFocusLoss = !ours
+                guard self?.popup === menu, !menu.isKeyWindow, RunLoop.main.currentMode != .eventTracking else { return }
+                menu.dismiss()
             }
             return
         }

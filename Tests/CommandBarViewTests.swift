@@ -82,9 +82,15 @@ enum CommandBarViewTests {
         plusMenu(store: store)
         lightsKeepTheirPlace()
         sidebarKeepsItsIcons(favicons: favicons)
+        searchKeepsItsPlace(favicons: favicons)
+        eachSpaceKeepsItsOpenTabLit(favicons: favicons)
         listHangsFromThePressedButton(store: store)
         sidebarButtonStaysThroughTheSlide(favicons: favicons)
+        lightsStayThroughTheSlide(favicons: favicons)
+        lightsOfASidebarOnTheRight(favicons: favicons)
+        aNarrowSidebarsButtonStandsStill(favicons: favicons)
         tipShowsWhereTheBarDoesNotFit(favicons: favicons)
+        customizeNewTab(favicons: favicons)
         print("CommandBarViewTests: \(checks) checks passed")
         exit(0)
     }
@@ -184,6 +190,60 @@ enum CommandBarViewTests {
         }
     }
 
+    /// Search ends the sidebar's top row on a website, a Developer Mode page and with ← → ↻ there. On a localhost page it stood
+    /// in the row's middle, so it jumped from space to space.
+    // promise: bug-2276
+    @MainActor private static func searchKeepsItsPlace(favicons: FaviconCache) {
+        let store = SidebarStore(), ui = SidebarUIState()
+        ui.windowID = store.activeWindowID
+        let was = store.settings
+        defer { store.settings = was }
+        store.settings.showToolbar = true
+        let web = store.createTab(url: "https://a.example/", title: "Web"), local = store.createTab(url: "http://localhost:3000/", title: "Local")
+        var at: [CGFloat] = []
+        for (tab, toolbar) in [(web, true), (local, true), (web, false)] {
+            store.settings.showToolbar = toolbar
+            store.selectTab(tab.id)
+            let sidebar = SidebarView(store: store, ui: ui, actions: SidebarActions(), favicons: favicons)
+            sidebar.frame = NSRect(x: 0, y: 0, width: 300, height: 600)
+            sidebar.layoutSubtreeIfNeeded()
+            let row = all(SidebarGlyphButton.self, in: sidebar.topBar).filter { !$0.isHiddenOrHasHiddenAncestor }
+            guard let search = row.first(where: { $0.accessibilityLabel() == "Search Tabs and History" }) else { return expect(false, "Search is in the top row") }
+            at.append(search.frame.minX)
+            expect(row.allSatisfy { $0 === search || $0.frame.maxX <= search.frame.minX + 0.5 }, "nothing stands past it (\(row.map(\.frame)))")
+        }
+        expect(Set(at).count == 1, "Search is in one place on every page (\(at))")
+    }
+
+    /// Sliding from one space to the next, both show which tab is open. The one left lost it as the slide began.
+    // promise: bug-2275
+    @MainActor private static func eachSpaceKeepsItsOpenTabLit(favicons: FaviconCache) {
+        let store = SidebarStore(), ui = SidebarUIState()
+        ui.windowID = store.activeWindowID
+        let home = store.focusedSpaceID, work = store.createSpace(title: "Work", emoji: "💼", focus: false).id
+        let tabs = [home, work].map { space in
+            _ = store.createTab(url: "https://other.example/", title: "Other", in: space, select: false)
+            return store.createTab(url: "https://\(space.uuidString).example/", title: "Open", in: space).id
+        }
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 520, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFront(nil)
+        let lists = [home, work].enumerated().map { i, space in
+            let list = SpaceListView(spaceID: space, store: store, ui: ui, actions: SidebarActions(), favicons: favicons)
+            list.frame = NSRect(x: CGFloat(i) * 260, y: 0, width: 260, height: 600)
+            window.contentView!.addSubview(list)
+            return list
+        }
+        for focused in [home, work, home] {
+            store.focusSpace(focused)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+            window.contentView!.layoutSubtreeIfNeeded()
+            let lit = lists.map { $0.rows.filter(\.selected).compactMap { if case .item(let id) = $0.key { id } else { nil } } }
+            expect(lit == tabs.map { [$0] }, "each space has its open tab lit, whichever is in use (\(lit), \(tabs))")
+        }
+        window.close()
+    }
+
     /// With a Downloads button in the toolbar too, the list hangs from the one pressed. It always took the one furthest right.
     // promise: bug-2272
     @MainActor private static func listHangsFromThePressedButton(store: SidebarStore) {
@@ -225,19 +285,122 @@ enum CommandBarViewTests {
         window.close()
     }
 
+    /// Under 212 pt the sidebar button stood 2 pt off the bar's, so it went with the sidebar, over the lights. Where ← leaves it
+    /// no room to stand there it fades on its way.
+    // promise: bug-2286
+    @MainActor private static func aNarrowSidebarsButtonStandsStill(favicons: FaviconCache) {
+        let store = SidebarStore(), ui = SidebarUIState()
+        ui.windowID = store.activeWindowID
+        store.settings.showToolbar = true
+        let sidebar = SidebarView(store: store, ui: ui, actions: SidebarActions(), favicons: favicons)
+        for width in [268, 200, 170] as [CGFloat] {
+            sidebar.frame = NSRect(x: 0, y: 0, width: width, height: 600)
+            sidebar.layoutSubtreeIfNeeded()
+            expect(sidebar.topBar.toggleStandsStill, "the button of a \(width) pt sidebar is where the bar's is (\(sidebar.topBar.sidebarToggleButton?.frame ?? .zero))")
+        }
+        store.settings.showToolbar = false
+        let tight = SidebarView(store: store, ui: ui, actions: SidebarActions(), favicons: favicons)
+        tight.frame = NSRect(x: 0, y: 0, width: 213, height: 600)
+        tight.layoutSubtreeIfNeeded()
+        tight.topBar.clearButtons(moved: -20)
+        let alpha = tight.topBar.sidebarToggleButton?.alphaValue ?? 1
+        expect(!tight.topBar.toggleStandsStill && alpha < 1, "one beside ← fades as it goes (\(alpha))")
+        tight.topBar.clearButtons(moved: 0)
+        expect(tight.topBar.sidebarToggleButton?.alphaValue == 1, "and is whole at rest")
+    }
+
+    /// A sidebar on the right has the lights in its top row. As it starts to go they are at the left end of the bar, and they
+    /// come in with it. They hung over the page until it had gone.
+    // promise: bug-2285
+    @MainActor private static func lightsOfASidebarOnTheRight(favicons: FaviconCache) {
+        let store = SidebarStore(), ui = SidebarUIState()
+        ui.windowID = store.activeWindowID
+        store.settings.showToolbar = true
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let sidebar = SidebarView(store: store, ui: ui, actions: SidebarActions(), favicons: favicons)
+        let shell = ShellView(frame: window.contentView!.bounds, background: NSView(), sidebar: sidebar, toolbar: NSView(), status: NSView(), find: NSView())
+        window.contentView = shell
+        shell.sidebarSide = .right
+        shell.layoutSubtreeIfNeeded()
+        let docked = shell.trafficLightsOffset
+        expect(docked > 500, "docked, they are in the sidebar (\(docked))")
+        func finish() {
+            let end = Date(timeIntervalSinceNow: 5)
+            while shell.slidingSidebar, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        }
+        shell.animateSidebar(visible: false, floating: false, fullscreen: false, width: 260)
+        expect(shell.trafficLightsOffset == 0, "at the bar's end as it goes (\(shell.trafficLightsOffset))")
+        finish()
+        expect(shell.trafficLightsOffset == 0, "and once it has gone")
+        shell.animateSidebar(visible: true, floating: false, fullscreen: false, width: 260)
+        expect(shell.trafficLightsOffset > docked, "they come in with it (\(shell.trafficLightsOffset))")
+        finish()
+        expect(shell.trafficLightsOffset == docked, "and are back in it (\(shell.trafficLightsOffset))")
+        window.close()
+    }
+
+    /// In full screen one set of lights stands still, whole, before, during and after ⌘S. The sidebar and the bar had one each, and
+    /// they faded into one another.
+    // promise: bug-2281
+    // promise: bug-2283
+    @MainActor private static func lightsStayThroughTheSlide(favicons: FaviconCache) {
+        let store = SidebarStore(), ui = SidebarUIState()
+        ui.windowID = store.activeWindowID
+        ui.windowFullscreen = true
+        store.settings.showToolbar = true
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let sidebar = SidebarView(store: store, ui: ui, actions: SidebarActions(), favicons: favicons)
+        let shell = ShellView(frame: window.contentView!.bounds, background: NSView(), sidebar: sidebar, toolbar: NSView(), status: NSView(), find: NSView())
+        window.contentView = shell
+        shell.windowFullscreen = true
+        shell.layoutSubtreeIfNeeded()
+        func shown() -> [NSRect] {
+            all(FullScreenLights.self, in: shell).filter { !$0.isHiddenOrHasHiddenAncestor && shell.bounds.intersects($0.convert($0.bounds, to: shell)) }.map { lights in
+                var alpha: CGFloat = 1, view: NSView? = lights
+                while let v = view { alpha *= v.alphaValue; view = v.superview }
+                return alpha == 1 ? lights.convert(lights.bounds, to: nil) : .zero
+            }
+        }
+        let before = shown()
+        expect(before.count == 1 && before != [.zero], "one set with the sidebar shown (\(before))")
+        for visible in [false, true] {
+            shell.animateSidebar(visible: visible, floating: false, fullscreen: false, width: 260)
+            expect(shown() == before, "the same as the sidebar slides \(visible ? "in" : "out") (\(shown()))")
+            let end = Date(timeIntervalSinceNow: 5)
+            // No display frames off the screen: the page's edge is moved by hand.
+            let resting = shell.contentContainer.frame
+            for edge in [220, 130, 40] as [CGFloat] {
+                shell.contentContainer.frame = NSRect(x: edge, y: resting.minY, width: resting.maxX - edge, height: resting.height)
+                shell.stepSidebarReveal()
+                expect(abs(sidebar.frame.maxX - edge) <= 8 && sidebar.frame.width == 260 && sidebar.alphaValue == 1, "the sidebar goes whole with the page's edge at \(edge) (\(sidebar.frame))")
+            }
+            shell.contentContainer.frame = resting
+            while shell.slidingSidebar, Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
+            expect(shown() == before, "and once it is \(visible ? "in" : "out") (\(shown()))")
+        }
+        window.close()
+    }
+
     private final class HomeHost: HomeDesignHost {
         let favicons: FaviconCache
+        var choices = HomePageChoices()
+        var asked: [String] = []
         init(_ favicons: FaviconCache) { self.favicons = favicons }
         func designSearch() {}
         func designOpen(_ site: FrequentSites.Site, _ mods: NSEvent.ModifierFlags) {}
         func designHide(_ site: FrequentSites.Site) {}
         func designExtras() -> HomeExtrasData {
             var d = HomeExtrasData()
+            d.choices = choices
+            d.clock = "9:41"
+            d.greeting = "Good morning"
             d.defaultBar = .ask
             d.tip = (["⌘", "T"], "New Tab")
             return d
         }
-        func designExtra(_ action: HomeExtraAction) {}
+        func designExtra(_ action: HomeExtraAction) { if case .toggle(let e) = action { asked.append(e.rawValue) } }
         func designBackground() -> HomeBackground? { nil }
     }
 
@@ -255,6 +418,55 @@ enum CommandBarViewTests {
             let tip = all(HomeTipView.self, in: home).first
             expect(tip?.isHidden == bar && (bar || (tip?.frame.height ?? 0) > 0), "the tip \(bar ? "is away" : "shows") at \(width) pt")
         }
+    }
+
+    /// Customize New Tab's switches show and hide what they name, and its panel opens from the corner and closes with the page.
+    // promise: bug-2282
+    @MainActor private static func customizeNewTab(favicons: FaviconCache) {
+        let host = HomeHost(favicons), home = RiseHomeView(frame: NSRect(x: 0, y: 0, width: 1000, height: 800))
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: 800), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView!.addSubview(home)
+        window.orderFront(nil)
+        home.host = host
+        home.appear(first: false)
+        home.layoutSubtreeIfNeeded()
+        func shown(_ text: String) -> Bool { all(NSTextField.self, in: home).contains { $0.stringValue == text && !$0.isHidden } }
+        func mark() -> Bool { all(HomePestoMark.self, in: home).first?.isHiddenOrHasHiddenAncestor == false }
+        expect(mark() && !shown("9:41") && !shown("Good morning"), "the page starts with its mark alone")
+        host.choices.logo = false
+        host.choices.clock = true
+        host.choices.greeting = true
+        home.extrasChanged()
+        home.layoutSubtreeIfNeeded()
+        expect(!mark() && shown("9:41") && shown("Good morning"), "the clock and the greeting show, the mark doesn't")
+        guard let corner = all(GlyphButton.self, in: home).first(where: { $0.accessibilityLabel() == "Customize New Tab" }) else { return expect(false, "the page has its corner button") }
+        func panel() -> ListPopover? { window.childWindows?.compactMap { $0 as? ListPopover }.first { !$0.isClosing } }
+        _ = corner.accessibilityPerformPress()
+        let switches = panel().map { all(SettingsSwitch.self, in: $0.contentView!) } ?? []
+        expect(switches.map(\.isOn) == host.choices.offered(isPrivate: false).map(host.choices.shows), "a switch for each, as it is")
+        switches.first?.press()
+        expect(host.asked == ["logo"], "a switch asks for its own")
+        func named(_ name: String, in view: NSView) -> NSView? {
+            view.accessibilityLabel() == name && view.accessibilityRole() == .button ? view : view.subviews.lazy.compactMap { named(name, in: $0) }.first
+        }
+        let clock = panel().flatMap { named("Clock", in: $0.contentView!) }
+        expect(clock?.accessibilityPerformPress() == true && host.asked == ["logo", "clock"], "a row answers VoiceOver's press (\(host.asked))")
+        panel()?.dismiss()
+        host.choices.logo = true
+        home.extrasChanged()
+        home.layoutSubtreeIfNeeded()
+        if let logo = all(HomePestoMark.self, in: home).first,
+           let press = NSEvent.mouseEvent(with: .rightMouseDown, location: NSPoint(x: 500, y: 500), modifierFlags: [], timestamp: 5, windowNumber: window.windowNumber,
+                                          context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+            _ = logo.menu(for: press)
+            let first = panel()
+            _ = home.menu(for: press)
+            expect(first != nil && panel() === first, "a right-click on the mark opens the panel once")
+        }
+        home.isHidden = true
+        expect(panel() == nil, "the panel goes with the page")
+        window.close()
     }
 
     /// The dock's + opens Dia's list under its own rows, a row runs its command, and a second press closes it.

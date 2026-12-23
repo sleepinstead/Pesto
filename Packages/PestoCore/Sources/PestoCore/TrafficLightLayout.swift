@@ -58,6 +58,16 @@ public enum TrafficLightLayout {
         sidebarHidden && (!fullScreen || leavingFullScreen)
     }
 
+    /// Whether the shell draws the lights itself, one set over the sidebar and the bar: in full screen, where the system's
+    /// are away. The sidebar and the bar had a set each, so ⌘S faded one out and showed the other (bug-2281). A floating
+    /// sidebar or bar comes out over the shell and has its own.
+    /// - Parameters:
+    ///   - sidebarDocked: the sidebar is in the shell, shown or on its way in or out.
+    ///   - barShown: a bar stands above the page, where the lights go with the sidebar hidden.
+    public static func shellDrawsLights(fullScreen: Bool, pageFullScreen: Bool, sidebarDocked: Bool, barShown: Bool) -> Bool {
+        fullScreen && !pageFullScreen && (sidebarDocked || barShown)
+    }
+
     /// Whether the window's buttons get their hidden state set now. A change of it does, and so does the end of a way
     /// into or out of full screen: AppKit then puts the title bar back where it belongs and can show the buttons in it
     /// again. Hidden as the exit started (bug-1175) and not set again once it had ended, they stayed in the window over the
@@ -70,21 +80,13 @@ public enum TrafficLightLayout {
         hidden != applied || fullScreenChanged
     }
 
-    /// Whether the window's buttons ride a slide of the docked sidebar (⌘S) in its top row, as Arc's do, instead of
-    /// fading where they rest: shown as the slide in starts, they come in from the window's edge with it; hidden only
-    /// once the slide out ends, they go out with it (bug-2022). They faded in place over 85 ms while the sidebar
-    /// and its icons slid, so on ⌘S they were at their spot at once. A sidebar going into the floating panel (held open
-    /// over a window with no tab, bug-483) hands over to the panel's own buttons, and with a page in full screen the window
-    /// has no lights to move: both keep the fade.
-    public static func windowButtonsRideSlide(sidebarFloats: Bool, pageFullScreen: Bool) -> Bool {
-        false
-    }
-
-    /// How far the window's buttons sit from their docked spot while they ride a slide (`windowButtonsRideSlide`): as
-    /// far as the sidebar's edge is from where it docks, on either side (bug-464). Negative on the left, coming in or going
-    /// out; 0 once docked.
-    public static func slideShift(sidebarX: Double, dockedX: Double) -> Double {
-        sidebarX - dockedX
+    /// Whether the window's buttons go with the docked sidebar as it slides (⌘S), in its top row. With a bar above the page
+    /// they stand still: that is where they are with the sidebar hidden (bug-2281). Without one they leave with the sidebar
+    /// and come back with it (bug-2283). A sidebar going into the floating panel (held open over a window with no tab,
+    /// bug-483) hands over to the panel's own buttons, and with a page in full screen the window has no lights to move:
+    /// both keep the fade.
+    public static func windowButtonsRideSlide(sidebarFloats: Bool, pageFullScreen: Bool, barShown: Bool) -> Bool {
+        !sidebarFloats && !pageFullScreen && !barShown
     }
 
     /// How far across the window's buttons go from their docked spot for a floating sidebar drawn in the window, whose top

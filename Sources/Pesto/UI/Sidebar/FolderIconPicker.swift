@@ -26,7 +26,7 @@ struct FolderIconPicker: View {
                 if let pick = FolderIconPick(pickerID: id) { onPick(pick) }
             }
         }
-        .padding(12)
+        .padding(6)
         .frame(width: SpaceIconPicker.size.width, height: SpaceIconPicker.size.height)
         .background(IconPickerEscapeWatch(searchText: query) { query = "" })
         .environment(\.dialogPalette, palette)
@@ -44,12 +44,12 @@ struct FolderIconPicker: View {
     @MainActor
     static func show(current: FolderIconPick?, anchor: NSView, rect: NSRect, onPick: @escaping (FolderIconPick?) -> Void) {
         guard let content = anchor.window?.contentView else { return }
-        weak var popover: NSPopover?
+        weak var popover: ListPopover?
         let picker = FolderIconPicker(current: current) { pick in
             onPick(pick)
-            popover?.performClose(nil)
+            popover?.dismiss()
         }
-        popover = IconPickerPopover.show(picker, relativeTo: anchor.convert(rect, to: content), of: content)
+        popover = IconPickerPanel.show(picker, relativeTo: anchor.convert(rect, to: content), of: content)
     }
 }
 
@@ -62,10 +62,10 @@ extension FolderIconPicker {
     @MainActor
     static func showMore(for id: UUID, store: SidebarStore, anchor: NSView, rect: NSRect) {
         guard let item = store.item(id), let content = anchor.window?.contentView else { return }
-        weak var popover: NSPopover?
+        weak var popover: ListPopover?
         let set: (FolderIconPick?) -> Void = { pick in
             store.setFolderIconPick(pick, for: id)
-            popover?.performClose(nil)
+            popover?.dismiss()
         }
         let current = item.folderIconPick
         var emoji = "", symbol: String?
@@ -81,8 +81,7 @@ extension FolderIconPicker {
                                      onRemove: { set(nil) },
                                      symbolSuggestions: FolderIconPick.pickerSuggestions, symbolArtwork: artwork,
                                      footer: AnyView(place))
-        popover = IconPickerPopover.show(picker, size: NSSize(width: SpaceIconPicker.size.width, height: SpaceIconPicker.size.height + SpaceIconPicker.footerHeight),
-                                         relativeTo: anchor.convert(rect, to: content), of: content)
+        popover = IconPickerPanel.show(picker, footer: true, relativeTo: anchor.convert(rect, to: content), of: content)
     }
 }
 

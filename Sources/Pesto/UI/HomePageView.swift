@@ -22,7 +22,7 @@ final class HomePageView: NSView, HomeDesignHost {
     /// What the extras show (PestoCore HomeExtra), and what a click on one asks for.
     var extrasData: () -> HomeExtrasData = { HomeExtrasData() }
     var onExtra: ((HomeExtraAction) -> Void)?
-    /// The space's background (bug-1684), for the corner button's Background menu.
+    /// The space's background (bug-1684), for Customize New Tab.
     var currentBackground: () -> HomeBackground? = { nil }
 
     /// What's behind the page when its space has a background picture (bug-1684), under the design.

@@ -988,7 +988,7 @@ final class FavoritesGridView: NSView {
             palette = ui.shownPalette(of: space)
             favoritesID = space.favoritesContainerID
             standalone = store.isStandalone(space: spaceID)
-            closed = store.isFavoritesEmptyStateDismissed(space.favoritesContainerID)
+            closed = store.favoritesCardClosed()
             let activeOnly = store.settings.sidebarGlassActiveOnly
             let monochromeTint = store.settings.usesMonochromeFavoriteGlass
             let newTabSelected = activeOnly && ui.newTabPlaceholderActive && store.focusedSpaceID(window: ui.windowID) == spaceID

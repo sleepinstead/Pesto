@@ -232,6 +232,13 @@ final class ShellView: NSView {
     /// How far right of their spot in a left-hand sidebar the window's traffic lights sit. They
     /// stay in the sidebar's top row, so on the right they go with the sidebar (bug-464).
     var trafficLightsOffset: CGFloat {
+        if let r = sidebarReveal {
+            // Without a bar they go with the sidebar as it slides. In full screen a bar that floats is no place to stay.
+            guard windowFullscreen ? barsTakeRoom : panesShowBars else { return sidebarHost.frame.minX }
+            // From a sidebar on the right they are on the bar's left end, which has made room, as soon as it starts to go,
+            // and come in with it. They hung over the page until it had gone (bug-2285).
+            return sidebarSide == .right && r.visible ? sidebarHost.frame.minX : 0
+        }
         // With the sidebar hidden they are at the left end of the bar, whichever side it comes from.
         guard sidebarSide == .right, sidebarVisible else { return 0 }
         return max(0, frames(sidebarVisible: true, floating: false, fullscreen: false, width: sidebarWidth).sidebar.minX)
@@ -719,6 +726,16 @@ final class ShellView: NSView {
         sidebarHost.layer?.cornerCurve = .continuous
         addSubview(sidebarHost)
         addSubview(resizeHandle)
+        fullScreenLights.wantsLayer = true
+        fullScreenLights.isHidden = true
+        // The bar behind them changes its colour with the page: asked as they are drawn, not kept.
+        fullScreenLights.ground = { [weak self] in
+            guard let self else { return true }
+            let sidebar = (sidebarHost as? SidebarView)?.topBar
+            return (sidebar?.shellDrawsLights == true ? sidebar?.lightsDark : slidingBars.first?.lightsDark) ?? true
+        }
+        // Under a floating sidebar drawn in the window, which goes right below the handle.
+        addSubview(fullScreenLights, positioned: .below, relativeTo: resizeHandle)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -1191,7 +1208,10 @@ final class ShellView: NSView {
     /// windows above the shell), the shell leaves `sidebarHost`'s frame alone.
     var sidebarDetached = false {
         // Taken into the floating panel mid-slide, it comes with its contents shown.
-        didSet { if sidebarDetached { endSidebarReveal() } }
+        didSet {
+            if sidebarDetached { endSidebarReveal() }
+            syncFullScreenLights()
+        }
     }
 
     // MARK: Floating toolbar
@@ -1644,7 +1664,10 @@ final class ShellView: NSView {
     func layoutContentChildren(animated: Bool = false) {
         let cb = contentContainer.bounds
         updateFocusRings()
-        defer { refreshLoadingInk() }
+        defer {
+            refreshLoadingInk()
+            syncFullScreenLights()
+        }
         let toolbarVisible = panesShowBars
         let floating = toolbarFloats
         let layout = paneLayout(in: cb)
@@ -1815,7 +1838,7 @@ final class ShellView: NSView {
         startSlideReadout()
         animatingFrames = true
         if freeze { onAnimatePaneFrames?(webTargets, duration, CAMediaTimingFunction(controlPoints: 0.24, 1, 0.34, 1)) }
-        // Dia's ⌘S (PestoCore SidebarMotion): the card slides over a sidebar that stays where it docks and fades. Pressed
+        // Dia's ⌘S (PestoCore SidebarMotion), the sidebar going with the card's edge. Pressed
         // again mid-way, the card turns around from where it is, at the speed it has.
         let travel = target.content.width - contentContainer.frame.width
         let velocity = sidebarSlide.map { travel == 0 ? 0 : $0.motion.speed * Double(($0.toContent.width - $0.fromContent.width) / travel) } ?? 0
@@ -1884,7 +1907,7 @@ final class ShellView: NSView {
         let content = SidebarSlidePage.frame(from: s.fromContent, to: s.toContent, progress: p)
         contentContainer.frame = content
         if sidebarReveal != nil {
-            stepSidebarReveal(at: s.motion.elapsed)
+            stepSidebarReveal()
         } else if !sidebarDetached {
             sidebarHost.frame = SidebarSlidePage.frame(from: s.fromSidebar, to: s.toSidebar, progress: p)
         }
@@ -1918,13 +1941,13 @@ final class ShellView: NSView {
         PointerHover.sweep(window: window)
     }
 
-    /// The sidebar under the card while it slides: at its docked spot, its contents fading, with the sidebar button standing
-    /// over both the sidebar and the page's bar, as Dia's does.
+    /// The sidebar while the card slides: it goes with the card's edge beside it, with the sidebar button standing over
+    /// both the sidebar and the page's bar, as Dia's does.
     private struct SidebarReveal {
         let visible: Bool
-        let fromAlpha: CGFloat
         /// The card's left edge with the sidebar hidden and docked.
         let hiddenX: CGFloat, dockedX: CGFloat
+        let dockedSidebar: NSRect, dockedContent: NSRect
     }
     private var sidebarReveal: SidebarReveal?
     /// The sidebar's and the bar's sidebar buttons at the same spot, each drawn on its own side of the card's edge. One of them
@@ -1934,15 +1957,15 @@ final class ShellView: NSView {
     private func beginSidebarReveal(visible: Bool, width: CGFloat) {
         let docked = frames(sidebarVisible: true, floating: false, fullscreen: false, width: width)
         let hidden = frames(sidebarVisible: false, floating: false, fullscreen: false, width: width)
-        let alpha = sidebarReveal == nil ? (visible ? 0 : 1) : sidebarHost.alphaValue
-        sidebarReveal = SidebarReveal(visible: visible, fromAlpha: alpha, hiddenX: hidden.content.minX, dockedX: docked.content.minX)
+        sidebarReveal = SidebarReveal(visible: visible, hiddenX: hidden.content.minX, dockedX: docked.content.minX,
+                                      dockedSidebar: docked.sidebar, dockedContent: docked.content)
         sidebarHost.frame = docked.sidebar
         sidebarHost.layer?.cornerRadius = 0
-        sidebarHost.alphaValue = alpha
         // Drawn over the sidebar for the slide only.
         contentContainer.layer?.zPosition = 1
+        fullScreenLights.layer?.zPosition = 3
         placeStandInToggle(visible: visible)
-        stepSidebarReveal(at: 0)
+        stepSidebarReveal()
     }
 
     private func placeStandInToggle(visible: Bool) {
@@ -1993,14 +2016,37 @@ final class ShellView: NSView {
         return paneCards.count == 1 ? paneCards.compactMap { $0.toolbarHost as? PaneToolbarView } : []
     }
 
-    private func stepSidebarReveal(at t: TimeInterval) {
+    func stepSidebarReveal() {
         guard let r = sidebarReveal else { return }
-        let fade = CGFloat(SidebarMotion.fadeProgress(at: t))
-        sidebarHost.alphaValue = r.fromAlpha + ((r.visible ? 1 : 0) - r.fromAlpha) * fade
+        let left = sidebarSide == .left, page = contentContainer.frame
+        sidebarHost.setFrameOrigin(NSPoint(x: SidebarMotion.sidebarX(docked: r.dockedSidebar.minX, edge: left ? page.minX : page.maxX,
+                                                                     dockedEdge: left ? r.dockedContent.minX : r.dockedContent.maxX),
+                                           y: r.dockedSidebar.minY))
+        if left, panesShowBars {
+            (sidebarHost as? SidebarView)?.topBar.clearButtons(moved: sidebarHost.frame.minX - r.dockedSidebar.minX)
+        }
         let shown = sidebarSide == .left && r.dockedX != r.hiddenX ? (contentContainer.frame.minX - r.hiddenX) / (r.dockedX - r.hiddenX) : nil
         for bar in slidingBars { bar.sidebarSlide = shown.map { SidebarSlideLead(shown: $0, hiddenX: r.hiddenX) } }
         if showsStrip { cutSidebarAtContent() }
         cutStandInToggles()
+        syncFullScreenLights()
+    }
+
+    /// The window's lights in full screen: one set, still through ⌘S as Dia's are (bug-2281). Only without a bar to stand on
+    /// do they go with the sidebar.
+    private let fullScreenLights = FullScreenLights()
+    private func syncFullScreenLights() {
+        let docked = !sidebarDetached && !floatingSidebar && (sidebarVisible || slidingSidebar || sidebarReveal != nil)
+        let shown = TrafficLightLayout.shellDrawsLights(fullScreen: windowFullscreen, pageFullScreen: contentFullscreen, sidebarDocked: docked, barShown: barsTakeRoom)
+        fullScreenLights.isHidden = !shown
+        let sidebar = (sidebarHost as? SidebarView)?.topBar
+        sidebar?.shellDrawsLights = shown && docked
+        let bars = paneCards.compactMap { $0.toolbarHost as? SidebarSlideBar } + (splitStrip.map { [$0] } ?? [])
+        for bar in bars { bar.shellDrawsLights = shown }
+        guard shown else { return }
+        let size = FullScreenLights.size
+        fullScreenLights.frame = NSRect(x: CGFloat(TrafficLightLayout.leading) + 1 + trafficLightsOffset,
+                                        y: bounds.height - PestoMetrics.titleRowCenter - size.height / 2, width: size.width, height: size.height)
     }
 
     /// The strip over a split has no background, so the sidebar's top row would show through its pill: the sidebar ends where
@@ -2020,11 +2066,12 @@ final class ShellView: NSView {
     private func endSidebarReveal() {
         guard sidebarReveal != nil else { return }
         sidebarReveal = nil
-        sidebarHost.alphaValue = 1
         sidebarHost.layer?.mask = nil
         contentContainer.layer?.zPosition = 0
+        fullScreenLights.layer?.zPosition = 0
         removeStandInToggles()
         (sidebarHost as? SidebarView)?.topBar.standInShowsToggle = false
+        (sidebarHost as? SidebarView)?.topBar.clearButtons(moved: 0)
         for bar in slidingBars {
             bar.sidebarSlide = nil
             bar.standInShowsToggle = false

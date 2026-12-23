@@ -149,11 +149,26 @@ public enum PopoverPlacement {
         (anchor.midY < window.midY ? .above : .below, anchor.midX > window.midX)
     }
 
+    /// `side`, or the other one when `height` only fits there: a picker as tall as this under the sidebar's last row.
+    public static func side(preferring side: Side, height: CGFloat, anchor: CGRect, gap: CGFloat = 6, screen: CGRect, margin: CGFloat = 8) -> Side {
+        let above = screen.maxY - margin - (anchor.maxY + gap), below = anchor.minY - gap - (screen.minY + margin)
+        let (here, there) = side == .above ? (above, below) : (below, above)
+        return here < height && there > here ? (side == .above ? .below : .above) : side
+    }
+
     /// Where a panel hangs from while its button isn't on screen: the page's top corner on the button's side,
     /// `clear` of the toolbar and the window's lights.
     public static func corner(in b: CGRect, right: Bool, clear: CGFloat, flipped: Bool) -> CGRect {
         let inset: CGFloat = 12
         return CGRect(x: right ? b.maxX - inset : b.minX + inset, y: flipped ? b.minY + clear : b.maxY - clear, width: 0, height: 0)
+    }
+
+    /// A panel opened with the right button at `point` (y up): below and right of it, moved back onto the screen where it
+    /// doesn't fit, as a menu is, and only then shorter.
+    public static func atPointer(size: CGSize, point: CGPoint, screen: CGRect, margin: CGFloat = 8) -> CGRect {
+        let room = screen.insetBy(dx: margin, dy: margin), height = min(size.height, room.height)
+        return CGRect(x: max(room.minX, min(point.x, room.maxX - size.width)).rounded(), y: max(room.minY, point.y - height).rounded(),
+                      width: size.width, height: height)
     }
 
     public static func frame(size: CGSize, anchor: CGRect, side: Side, alignedRight: Bool, gap: CGFloat = 6, screen: CGRect, margin: CGFloat = 8) -> CGRect {

@@ -21,6 +21,16 @@ public struct HomeBackground: Codable, Equatable, Hashable, Sendable {
             }
         }
 
+        /// Under its picture in Customize New Tab.
+        public var shortTitle: String {
+            switch self {
+            case .spaceColors: "Space"
+            case .wallpaper: "Wallpaper"
+            case .picture: "Yours"
+            default: title
+            }
+        }
+
         /// Pesto's own pictures, drawn in code: nothing to copy, nothing to lose.
         public var isDrawn: Bool { self == .sand || self == .ribbons || self == .dusk || self == .spaceColors }
     }

@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// Chromium's own dialogs over a page, a website's sign-in and "Confirm Form Resubmission", asked in Pesto's design.
+/// Chromium's own dialogs, a website's sign-in and "Confirm Form Resubmission" over its page and chrome://extensions' Remove
+/// over the window, asked in Pesto's design.
 /// Chromium's window stays, unseen, and still owns the question: Pesto's card fills its fields and presses its buttons as
 /// VoiceOver does. A dialog with anything Pesto doesn't know in it is left as Chromium draws it (PestoCore `EngineDialog`).
 @MainActor
@@ -12,6 +13,8 @@ final class EnginePageDialog {
     private let elements: [NSAccessibilityProtocol]
     private let dialog: EngineDialog
     private var card: PageSheet?
+    /// Over the window: a question about an extension.
+    private var alert: AppDialog?
     private var panel: NSWindow?
     private var observers: [NSObjectProtocol] = []
 
@@ -23,6 +26,16 @@ final class EnginePageDialog {
         let session = EnginePageDialog(window, elements, dialog)
         open[ObjectIdentifier(window)] = session
         session.show(over: page)
+    }
+
+    /// Called as Chromium shows `window`, a question about an extension, with no page under it.
+    static func shown(_ window: NSWindow, overWindow browser: NSWindow) {
+        guard open[ObjectIdentifier(window)] == nil else { return }
+        let elements = Self.elements(of: window)
+        guard let dialog = EngineDialog(elements.map(Self.read)), dialog.fields.isEmpty, DialogPanel.host(for: browser).attachedSheet == nil else { return }
+        let session = EnginePageDialog(window, elements, dialog)
+        open[ObjectIdentifier(window)] = session
+        session.showAlert(over: browser)
     }
 
     private init(_ window: NSWindow, _ elements: [NSAccessibilityProtocol], _ dialog: EngineDialog) {
@@ -38,6 +51,27 @@ final class EnginePageDialog {
             return
         }
         self.card = card
+        watch()
+    }
+
+    private func showAlert(over browser: NSWindow) {
+        let removes = dialog.removesExtension
+        let alert = AppDialog(title: dialog.title, message: removes ? ExtensionRemoval.message(isShared: false, isPestoCopy: false, profileCount: 1) : dialog.message,
+                              actions: [DialogAction(dialog.accept, role: removes ? .destructive : .primary)] + (dialog.cancel.map { [DialogAction($0, role: .cancel)] } ?? []),
+                              suppressionTitle: dialog.tick, icon: .tile("puzzlepiece.extension", removes ? .red : .blue))
+        let ticked = dialog.tickIndex.map { (elements[$0].accessibilityValue() as? NSNumber)?.boolValue ?? false } ?? false
+        alert.isSuppressed = ticked
+        self.alert = alert
+        watch()
+        alert.present(over: browser) { [weak self] response in
+            guard let self else { return }
+            if response == .alertFirstButtonReturn, let tick = dialog.tickIndex, alert.isSuppressed != ticked { _ = elements[tick].accessibilityPerformPress() }
+            answered(response)
+        }
+        panel = alert.window
+    }
+
+    private func watch() {
         hideChromiums(true)
         let center = NotificationCenter.default
         // Its page went away, or Chromium answered for itself.
@@ -110,6 +144,8 @@ final class EnginePageDialog {
         observers = []
         card?.close()
         card = nil
+        alert?.close()
+        alert = nil
         panel = nil
     }
 

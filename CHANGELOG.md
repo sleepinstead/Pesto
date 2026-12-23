@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.0.4
+
+- The traffic lights and the sidebar button stand still while the sidebar opens and closes, and everything in the sidebar moves with it.
+- Customize New Tab is a panel with previews of the backgrounds, and has new switches: the logo, a clock, New Note and shortcut tips.
+- Little Windows look like the rest of Pesto, with the same menus for spaces and extensions.
+- The sidebar looks and works the same in every space.
+- Removing an extension asks in Pesto's own dialog.
+- The icon pickers for spaces, folders and tabs open whole, also near the screen's edge.
+
 ## 0.0.3
 
 - The traffic lights no longer flash or jump when the sidebar opens, closes or slides out, and the sidebar button keeps its color.

@@ -24,7 +24,7 @@ final class RiseHomeView: HomeDesignView {
     private let scopeKey = HomeKeycap()
     private let scopeOr = NSTextField(labelWithString: CommandBarScopeHint.connector)
     private let scopeSpaceKey = HomeKeycap()
-    private let go = RiseCapsule()
+    private let go = SendButton()
     private var listView: CommandBarList?
     private var rows = 0
     private var tiles: [RiseSiteTile] = []
@@ -43,12 +43,16 @@ final class RiseHomeView: HomeDesignView {
 
     // The extras (PestoCore HomeExtra), each shown when switched on and it has something to show.
     private var extras = HomeExtrasData()
+    private var customizePanel: ListPopover?
+    private var customizedAt: TimeInterval?
+    private var clockTimer: Timer?
+    private let clockLabel = NSTextField(labelWithString: "")
     private let greetingLabel = NSTextField(labelWithString: "")
     private let spaceLabel = NSTextField(labelWithString: "")
     /// At the page's foot while another browser opens the Mac's links (PestoCore HomeDefaultBrowser).
     private let defaultBar = HomeDefaultBar()
-    /// At the page's bottom right: the space's theme editor (Edit Theme…), opening over it.
-    private let themeButton = RiseCapsule()
+    /// At the page's bottom right: Customize New Tab, opening over it.
+    private lazy var customizeButton = GlyphButton("slider.horizontal.3", points: 14, label: "Customize New Tab") { [weak self] _ in self?.customize() }
     private let tipLabel = HomeTipView()
     /// Dia's tiles under the box: a new note.
     private lazy var noteTile = AddTileView(.note, labelGap: 12) { [weak self] in self?.host?.designExtra(.newNote) }
@@ -56,7 +60,7 @@ final class RiseHomeView: HomeDesignView {
     private var extrasReachable = true
     /// Every extra the intro brings in and the search's rows push back.
     private var extraViews: [NSView] {
-        [greetingLabel, spaceLabel, tipLabel, defaultBar, themeButton, noteTile]
+        [clockLabel, greetingLabel, spaceLabel, tipLabel, defaultBar, customizeButton, noteTile]
     }
 
     /// The space's colour the light and the selected row take.
@@ -72,7 +76,7 @@ final class RiseHomeView: HomeDesignView {
         markClip.layer?.masksToBounds = true
         markClip.addSubview(mark)
         addSubview(markClip)
-        mark.onMenu = { [weak self] in self?.pageMenu() }
+        mark.onMenu = { [weak self] in self?.customize(at: $0) }
         installExtras()
         mark.onClick = { [weak self] in self?.appear(first: true) }
         for s in [shadowA, shadowB] {
@@ -117,8 +121,6 @@ final class RiseHomeView: HomeDesignView {
             v.isHidden = true
             bar.addSubview(v)
         }
-        go.kind = .send
-        go.symbol = "arrow.up"
         go.title = "Go"
         go.onPress = { [weak self] in self?.goPressed() }
         bar.addSubview(go)
@@ -155,7 +157,7 @@ final class RiseHomeView: HomeDesignView {
         // The mark: centred over the bar, cut by the bar's top, with room above and to the sides to come in from.
         let room = HomeMarkClip.room
         markClip.frame = NSRect(x: f.midX - room.width / 2, y: f.minY - room.height, width: room.width, height: room.height)
-        markClip.isHidden = f.minY < RiseLayout.markAboveBar - 10
+        markClip.isHidden = !extras.choices.logo || f.minY < RiseLayout.markAboveBar - 10
         mark.frame = markClip.bounds
         // Inside: 0.5 in, a 60 pt row with the field and the arrow, the suggestions under it.
         let bw = f.width
@@ -442,103 +444,59 @@ final class RiseHomeView: HomeDesignView {
         if !played { playIn(nil) }
     }
 
-    // MARK: The page's menu (right-click the page, or the corner button)
-
-    /// What the page shows, a switch each, and Add Website… for the row of sites: off once it holds eight, and neither in an
-    /// incognito or Blank Window, whose page shows no sites.
-    private func pageMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        for e in HomeExtra.allCases where !(e == .sites && extras.isPrivate) {
-            let item = NSMenuItem(title: e.title, action: #selector(toggleExtra(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = e.rawValue
-            item.state = extras.choices.shows(e) ? .on : .off
-            menu.addItem(item)
-        }
-        guard !extras.isPrivate else { return menu }
-        func row(_ title: String, _ action: Selector, on: Bool = false, enabled: Bool = true) {
-            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
-            item.target = self
-            item.state = on ? .on : .off
-            item.isEnabled = enabled
-            menu.addItem(item)
-        }
-        menu.addItem(.separator())
-        row("Add Website…", #selector(addWebsite), enabled: !rowIsFull)
-        if extras.removedSites > 0 { row("Show Removed Sites (\(extras.removedSites))", #selector(showRemovedSites)) }
-        // bug-1920: this space's row apart from the others'.
-        row("Sites for This Space Only", #selector(toggleOwnSites), on: extras.ownSites)
-        return menu
-    }
-
-    @objc private func showRemovedSites() { host?.designExtra(.showRemovedSites) }
-
-    @objc private func toggleOwnSites() { host?.designExtra(.ownSites) }
+    // MARK: Customize New Tab (the corner button, or a right-click on the page)
 
     /// Eight added: Add Website… is off (HomePageChoices.canAdd).
     private var rowIsFull: Bool { extras.choices.pinnedSites.count >= FrequentSites.limit }
 
-
-    /// The corner button's menu: Background for the space, then the page's own (as a right-click shows it).
-    private func cornerMenu() -> NSMenu {
-        let menu = pageMenu()
-        // An incognito or Blank Window's space has no background.
-        if !extras.isPrivate {
-            let background = NSMenuItem(title: "Background", action: nil, keyEquivalent: "")
-            background.image = NSImage(systemSymbolName: "photo", accessibilityDescription: nil)
-            background.submenu = backgroundMenu()
-            menu.insertItem(background, at: 0)
-            menu.insertItem(.separator(), at: 1)
+    /// From the corner button, or where a right-click was.
+    private func customize(at event: NSEvent? = nil) {
+        // A right-click on the mark comes here twice: from it, and from the page, as a view without a menu passes it on.
+        if let event {
+            guard customizedAt != event.timestamp else { return }
+            customizedAt = event.timestamp
         }
-        return menu
-    }
-
-    /// Background ▸ (bug-1684): None, Pesto's pictures and the wallpaper, the space's own picture when it has one, then Choose a
-    /// Picture…; the one shown ticked.
-    private func backgroundMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        let current = host?.designBackground()
-        let ticked = current?.ticked ?? .none
-        var kinds = HomeBackground.menuKinds
-        if current?.hasPicture == true { kinds.append(.picture) }
-        for kind in kinds {
-            if kind == .sand || kind == .wallpaper { menu.addItem(.separator()) }
-            let item = NSMenuItem(title: kind.title, action: #selector(pickBackground(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = kind.rawValue
-            item.state = kind == ticked ? .on : .off
-            menu.addItem(item)
+        customizePanel?.dismiss()
+        guard event != nil || !MenuPresses.shared.staysClosed("customize new tab") else { return }
+        let point = event.map { convert($0.locationInWindow, from: nil) }
+        customizePanel = HomeCustomizePanel.show(from: point == nil ? customizeButton : self, at: point.map { NSRect(origin: $0, size: NSSize(width: 1, height: 1)) },
+                                                 state: { [weak self] in
+            guard let self else { return nil }
+            let screen = window?.screen ?? NSScreen.main
+            return .init(extras: extras, background: host?.designBackground(), palette: palette,
+                         wallpaper: HomeBackgroundFiles.wallpaperImage(screen.flatMap { NSWorkspace.shared.desktopImageURL(for: $0) }))
+        }, act: { [weak self] in self?.host?.designExtra($0) }, addWebsite: { [weak self] in self?.addWebsite() }) { [weak self] in
+            self?.customizePanel = nil
+            self?.customizeButton.isHeld = false
         }
-        menu.addItem(.separator())
-        let choose = NSMenuItem(title: "Choose a Picture…", action: #selector(chooseBackgroundPicture), keyEquivalent: "")
-        choose.target = self
-        menu.addItem(choose)
-        return menu
+        customizeButton.isHeld = event == nil
     }
 
-    @objc private func pickBackground(_ item: NSMenuItem) {
-        guard let raw = item.representedObject as? String, let kind = HomeBackground.Kind(rawValue: raw) else { return }
-        host?.designExtra(.background(kind))
+    /// The page went, with a tab or the window: its panel goes with it, and the clock rests until it is back.
+    override func viewDidHide() {
+        super.viewDidHide()
+        customizePanel?.dismiss()
+        clockTimer?.invalidate()
     }
 
-    @objc private func chooseBackgroundPicture() { host?.designExtra(.chooseBackgroundPicture) }
-
-    /// The corner button's menu, opening over the button.
-    private func customizeMenu() {
-        let menu = cornerMenu()
-        // Its bottom right on the button's top right: the button is flipped, so up is negative.
-        menu.toggle(from: themeButton, at: NSPoint(x: themeButton.bounds.maxX - menu.size.width, y: -6 - menu.size.height))
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        if extras.choices.clock { gatherExtras() }
     }
 
-    @objc private func toggleExtra(_ item: NSMenuItem) {
-        guard let raw = item.representedObject as? String, let e = HomeExtra(rawValue: raw) else { return }
-        host?.designExtra(.toggle(e))
+    /// The clock's next minute, while it is on screen.
+    private func windClock() {
+        clockTimer?.invalidate()
+        guard extras.choices.clock, window != nil, !isHiddenOrHasHiddenAncestor else { return }
+        let timer = Timer(timeInterval: extras.clockTurnsIn, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.gatherExtras() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        clockTimer = timer
     }
 
     /// Add Website…: a dialog on the window asking for the address; the site goes first in the row.
-    @objc private func addWebsite() {
+    private func addWebsite() {
         siteSheet(title: "Add a Website", detail: "It shows in the row of sites under the search box.", button: "Add", name: "", url: "") { [weak self] url, name in
             self?.host?.designExtra(.addWebsite(url: url, name: name))
         }
@@ -669,7 +627,11 @@ final class RiseHomeView: HomeDesignView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { powerUp.stop() }
+        if window == nil {
+            powerUp.stop()
+            customizePanel?.dismiss()
+            clockTimer?.invalidate()
+        }
     }
 
     /// The bar at its resting height, which the light runs round however many rows it shows.
@@ -680,147 +642,45 @@ final class RiseHomeView: HomeDesignView {
     }
 }
 
-/// Rise's buttons: words in an outline, a symbol alone, the round send button and the Default Browser bar's Go. Colours change at once, as the
-/// reference's do; the press dips the button on the press spring.
-final class RiseCapsule: NSView {
-    enum Kind { case words, symbol, go, send }
-    var kind: Kind = .words { didSet { restyle() } }
-    var title = "" { didSet { label.stringValue = title; needsLayout = true; superview?.needsLayout = true } }
-    var symbol = "" { didSet { glyph.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(symbolConfig) } }
+/// The round send button at the end of the page's search and of the command bar's. Colours change at once; the press dips
+/// it on the press spring.
+final class SendButton: NSView {
+    var title = "" { didSet { setAccessibilityLabel(title) } }
     var enabled = true { didSet { if enabled != oldValue { restyle() } } }
     var light = true { didSet { restyle() } }
-    /// Filled, with a rim, rather than outlined (HomeContrast.raised); a symbol a disc.
-    var raised = false { didSet { if raised != oldValue { restyle() } } }
     var onPress: (() -> Void)?
-    /// The title alone, centred.
-    private var textOnly: Bool { symbol.isEmpty }
-    private let label = NSTextField(labelWithString: "")
     private let glyph = NSImageView()
     private var hovered = false { didSet { if hovered != oldValue { restyle() } } }
     private var pressed = false { didSet { if pressed != oldValue { restyle() } } }
-
-    private var symbolConfig: NSImage.SymbolConfiguration {
-        switch kind {
-        case .words: return .init(pointSize: 10, weight: .medium)
-        case .symbol: return .init(pointSize: 14, weight: .regular)
-        case .go: return .init(pointSize: 11, weight: .medium)
-        case .send: return .init(pointSize: 14, weight: .semibold)
-        }
-    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.cornerCurve = .continuous
+        glyph.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 14, weight: .semibold))
         glyph.imageScaling = .scaleNone
         addSubview(glyph)
-        addSubview(label)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
+        restyle()
     }
 
     required init?(coder: NSCoder) { fatalError() }
     override var isFlipped: Bool { true }
 
-    var fittingWidth: CGFloat {
-        let lw = ceil(label.attributedStringValue.size().width)
-        if textOnly && kind != .symbol { return 14 + lw + 14 }
-        switch kind {
-        case .words: return 9 + 14 + 5 + lw + 12
-        case .symbol: return 30
-        case .send: return RiseLayout.buttonHeight
-        case .go: return 16 + lw + 6 + 14 + 16
-        }
-    }
-
     private func restyle() {
         let ink = light ? NSColor.black : NSColor.white
-        layer?.borderWidth = 0
-        switch kind {
-        case .words:
-            label.font = .systemFont(ofSize: 13)
-            label.textColor = ink.withAlphaComponent(raised ? 0.78 : 0.6)
-            glyph.contentTintColor = ink.withAlphaComponent(raised ? 0.7 : 0.6)
-            layer?.borderWidth = 1
-            if raised {
-                layer?.borderColor = ink.withAlphaComponent(light ? 0.08 : 0.1).cgColor
-                layer?.backgroundColor = Self.raisedFill(ink, light: light, hovered: hovered, pressed: pressed).cgColor
-            } else {
-                layer?.borderColor = ink.withAlphaComponent(light ? 0.12 : 0.05).cgColor
-                layer?.backgroundColor = (pressed ? ink.withAlphaComponent(light ? 0.10 : 0.18) : hovered ? ink.withAlphaComponent(0.07) : .clear).cgColor
-            }
-        case .symbol where raised:
-            glyph.contentTintColor = ink.withAlphaComponent(light ? 0.6 : 0.7)
-            layer?.borderWidth = 1
-            layer?.borderColor = ink.withAlphaComponent(light ? 0.08 : 0.1).cgColor
-            layer?.backgroundColor = Self.raisedFill(ink, light: light, hovered: hovered, pressed: pressed).cgColor
-        case .symbol:
-            glyph.contentTintColor = light ? NSColor(white: 0, alpha: 0.48) : NSColor(white: 1, alpha: 0.35)
-            let fill: NSColor = pressed ? ink.withAlphaComponent(light ? 0.10 : 0.18) : hovered ? ink.withAlphaComponent(light ? 0.06 : 0.10) : .clear
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = hovered || pressed ? 0.05 : 0.2
-                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.46, 0.45, 0.94)
-                ctx.allowsImplicitAnimation = true
-                layer?.backgroundColor = fill.cgColor
-            }
-        case .send:
-            // Dia's disc: a step over the box and quiet while there is nothing to open, then its grey.
-            let fill: NSColor = enabled ? NSColor(white: light ? 76 / 255 : 213 / 255, alpha: 1) : ink.withAlphaComponent(light ? 0.07 : 0.05)
-            layer?.backgroundColor = fill.cgColor
-            glyph.contentTintColor = enabled ? (light ? .white : .black) : ink.withAlphaComponent(light ? 0.35 : 0.4)
-            alphaValue = enabled && pressed ? 0.78 : enabled && hovered ? 0.9 : 1
-        case .go:
-            label.font = .systemFont(ofSize: 15, weight: .semibold)
-            if enabled {
-                // Dia's grey on both appearances: #4C4C4C on light, #D5D5D5 on dark.
-                let fill = light ? NSColor(srgbRed: 76 / 255, green: 76 / 255, blue: 76 / 255, alpha: 1) : NSColor(srgbRed: 213 / 255, green: 213 / 255, blue: 213 / 255, alpha: 1)
-                let on = light ? NSColor.white : NSColor.black
-                layer?.backgroundColor = fill.cgColor
-                label.textColor = on
-                glyph.contentTintColor = on.withAlphaComponent(0.6)
-                alphaValue = pressed ? 0.78 : hovered ? 0.9 : 1
-            } else {
-                layer?.backgroundColor = ink.withAlphaComponent(raised ? (light ? 0.05 : 0.15) : (light ? 0.06 : 0.08)).cgColor
-                layer?.borderWidth = raised ? 1 : 0
-                layer?.borderColor = ink.withAlphaComponent(light ? 0.08 : 0.1).cgColor
-                let quiet = raised ? ink.withAlphaComponent(light ? 0.4 : 0.45)
-                    : light ? NSColor(white: 0, alpha: 0.48) : NSColor(white: 1, alpha: 0.35)
-                label.textColor = quiet
-                glyph.contentTintColor = quiet
-                alphaValue = 1
-            }
-        }
-        needsLayout = true
-    }
-
-    /// A raised button's fill: a step lighter than the bar in the dark, a touch darker in the light.
-    private static func raisedFill(_ ink: NSColor, light: Bool, hovered: Bool, pressed: Bool) -> NSColor {
-        ink.withAlphaComponent((light ? 0.05 : 0.15) + (hovered ? 0.04 : 0) + (pressed ? 0.05 : 0))
+        // Dia's disc: a step over the box and quiet while there is nothing to open, then its grey.
+        let fill: NSColor = enabled ? NSColor(white: light ? 76 / 255 : 213 / 255, alpha: 1) : ink.withAlphaComponent(light ? 0.07 : 0.05)
+        layer?.backgroundColor = fill.cgColor
+        glyph.contentTintColor = enabled ? (light ? .white : .black) : ink.withAlphaComponent(light ? 0.35 : 0.4)
+        alphaValue = enabled && pressed ? 0.78 : enabled && hovered ? 0.9 : 1
     }
 
     override func layout() {
         super.layout()
-        layer?.cornerRadius = kind == .symbol && !raised ? 7 : bounds.height / 2
-        let h = bounds.height
-        let lh = ceil(label.intrinsicContentSize.height)
-        let lw = ceil(label.attributedStringValue.size().width) + 4
-        if textOnly && kind != .symbol {
-            label.frame = NSRect(x: (bounds.width - lw) / 2, y: (h - lh) / 2, width: lw, height: lh)
-            return
-        }
-        switch kind {
-        case .words:
-            glyph.frame = NSRect(x: 9, y: (h - 14) / 2, width: 14, height: 14)
-            label.frame = NSRect(x: 9 + 14 + 5 - 2, y: (h - lh) / 2, width: lw, height: lh)
-        case .symbol, .send:
-            glyph.frame = bounds
-            label.isHidden = true
-        case .go:
-            let total = lw - 4 + 6 + 14
-            let x = (bounds.width - total) / 2
-            label.frame = NSRect(x: x - 2, y: (h - lh) / 2, width: lw, height: lh)
-            glyph.frame = NSRect(x: x + lw - 4 + 6, y: (h - 14) / 2, width: 14, height: 14)
-        }
+        layer?.cornerRadius = bounds.height / 2
+        glyph.frame = bounds
     }
 
     override func updateTrackingAreas() {
@@ -830,17 +690,13 @@ final class RiseCapsule: NSView {
     }
     override func mouseEntered(with event: NSEvent) { hovered = true }
     override func mouseExited(with event: NSEvent) { hovered = false; pressed = false }
-    override func mouseDown(with event: NSEvent) {
-        guard kind != .go && kind != .send || enabled else { return }
-        pressed = true
-    }
+    override func mouseDown(with event: NSEvent) { if enabled { pressed = true } }
     override func mouseUp(with event: NSEvent) {
         guard pressed else { return }
         pressed = false
         if bounds.contains(convert(event.locationInWindow, from: nil)) { onPress?() }
     }
     override func accessibilityPerformPress() -> Bool { onPress?(); return true }
-    override func accessibilityLabel() -> String? { title.isEmpty ? toolTip : title }
 }
 
 /// The mark's clip: its bottom is the bar's top, and it lets every click but the mark's through to the page.
@@ -862,7 +718,7 @@ final class HomePestoMark: NSView {
     var light = true { didSet { if light != oldValue { draw() } } }
     /// Room round the arch in its picture, for the light along its edge.
     private static let margin: CGFloat = 4
-    var onMenu: (() -> NSMenu?)?
+    var onMenu: ((NSEvent) -> Void)?
     var onClick: (() -> Void)?
     private let body = CALayer()
     private var restRect = CGRect.zero
@@ -933,7 +789,10 @@ final class HomePestoMark: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         restRect.contains(convert(point, from: superview)) ? self : nil
     }
-    override func menu(for event: NSEvent) -> NSMenu? { onMenu?() }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        onMenu?(event)
+        return nil
+    }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) { onClick?() }
 
@@ -1106,6 +965,8 @@ final class RiseSiteTile: HomeSiteControl, HomeIconRefreshing {
 
 extension RiseHomeView {
     fileprivate func installExtras() {
+        clockLabel.font = .monospacedDigitSystemFont(ofSize: 52, weight: .semibold)
+        clockLabel.alignment = .center
         greetingLabel.font = .systemFont(ofSize: 26, weight: .semibold)
         greetingLabel.alignment = .center
         spaceLabel.font = .systemFont(ofSize: 13, weight: .medium)
@@ -1122,17 +983,9 @@ extension RiseHomeView {
             guard let self else { return }
             if case .trialEnded = self.extras.defaultBar { self.host?.designExtra(.keepDefault) } else { self.host?.designExtra(.dismissDefault) }
         }
-        themeButton.kind = .symbol
-        themeButton.raised = true
-        themeButton.symbol = "slider.vertical.3"
-        themeButton.toolTip = "Customize New Tab"
-        themeButton.title = "Customize New Tab"
-        themeButton.onPress = { [weak self] in self?.customizeMenu() }
-        themeButton.wantsLayer = true
-        addSubview(themeButton, positioned: .below, relativeTo: shadowA)
-        for v in [greetingLabel, spaceLabel, tipLabel, defaultBar, noteTile] as [NSView] {
+        for v in [clockLabel, greetingLabel, spaceLabel, tipLabel, defaultBar, noteTile, customizeButton] as [NSView] {
             v.wantsLayer = true
-            v.isHidden = true
+            v.isHidden = v !== customizeButton
             addSubview(v, positioned: .below, relativeTo: shadowA)
         }
     }
@@ -1141,44 +994,48 @@ extension RiseHomeView {
     fileprivate func gatherExtras() {
         extras = host?.designExtras() ?? HomeExtrasData()
         let on = extras.choices
+        clockLabel.stringValue = extras.clock
         greetingLabel.stringValue = extras.greeting
         spaceLabel.stringValue = extras.spaceTitle
-        greetingLabel.isHidden = !on.greeting
-        spaceLabel.isHidden = !on.greeting || extras.spaceTitle.isEmpty
         defaultBar.show(extras.defaultBar)
         defaultBar.isHidden = extras.defaultBar == .none
         if let t = extras.tip { tipLabel.show(keys: t.keys, text: t.text) }
         tipLabel.isHidden = extras.tip == nil || !defaultBar.isHidden
         restyleExtras()
+        windClock()
         for v in extraViews where shows(v) && v.layer?.opacity == 0 && v.layer?.animationKeys()?.isEmpty != false { v.layer?.opacity = 1 }
         needsLayout = true
     }
 
     fileprivate func restyleExtras() {
         let ink: NSColor = light ? .black : .white
+        clockLabel.textColor = ink.withAlphaComponent(0.85)
         greetingLabel.textColor = ink.withAlphaComponent(0.8)
         spaceLabel.textColor = ink.withAlphaComponent(0.45)
         tipLabel.light = light
         defaultBar.light = light
-        themeButton.light = light
+        customizeButton.tint = ink.withAlphaComponent(0.75)
+        // The page's own light or dark, a picture's included, for the fill under the pointer.
+        customizeButton.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
     }
 
     /// The greeting over the mark, the widgets under the sites (PestoCore HomeWidgetGrid) and, at the page's foot, the
     /// Default Browser bar or the tip, with the corner button.
     fileprivate func layoutExtras(bar f: NSRect, sitesAt: [NSRect]) {
         let w = bounds.width, h = bounds.height
-        // Over the mark: the space's name, the greeting over it.
-        let markTop = f.minY - HomeMark.gapToBar - HomeMark.height
-        let sh = spaceLabel.isHidden ? 0 : ceil(spaceLabel.intrinsicContentSize.height)
-        let gh = ceil(greetingLabel.intrinsicContentSize.height)
-        let spaceY = markTop - 16 - sh
-        spaceLabel.frame = NSRect(x: 24, y: spaceY, width: max(0, w - 48), height: sh)
-        greetingLabel.frame = NSRect(x: 24, y: spaceY - (sh > 0 ? 2 : 0) - gh, width: max(0, w - 48), height: gh)
-        if greetingLabel.frame.minY < 8 { greetingLabel.frame.size.height = 0; spaceLabel.frame.size.height = 0 }
+        // Over the mark: the space's name, the greeting over it, the clock over both.
+        func height(_ v: NSTextField, _ on: Bool) -> CGFloat { on ? ceil(v.intrinsicContentSize.height) : 0 }
+        let on = extras.choices
+        let heights = (name: height(spaceLabel, on.greeting && !extras.spaceTitle.isEmpty), greeting: height(greetingLabel, on.greeting), clock: height(clockLabel, on.clock))
+        let tops = HomeHeader.tops(barTop: f.minY, logo: on.logo, name: heights.name, greeting: heights.greeting, clock: heights.clock)
+        for (v, top, height) in [(spaceLabel, tops.name, heights.name), (greetingLabel, tops.greeting, heights.greeting), (clockLabel, tops.clock, heights.clock)] {
+            v.isHidden = top == nil
+            if let top { v.frame = NSRect(x: 24, y: top, width: max(0, w - 48), height: height) }
+        }
         // The foot, clear of the corner's button on both sides: the tip, or the bar as wide as it wants.
         let inset: CGFloat = 18 + 32 + 10
         // An incognito window keeps no notes.
-        let note = extras.isPrivate ? nil : RiseLayout.noteTile(cardWidth: w, cardHeight: h, sites: sitesAt.count)
+        let note = extras.isPrivate || !on.note ? nil : RiseLayout.noteTile(cardWidth: w, cardHeight: h, sites: sitesAt.count)
         noteTile.isHidden = note == nil
         if let note { noteTile.frame = note }
         let foot = RiseLayout.footBar(cardWidth: w, cardHeight: h, wants: defaultBar.fittingWidth, least: defaultBar.fittingWidth,
@@ -1191,8 +1048,11 @@ extension RiseHomeView {
         let tipH: CGFloat = tipLabel.isHidden ? 0 : 24
         let tipW = min(tipLabel.fittingWidth, max(0, w - inset * 2))
         tipLabel.frame = NSRect(x: floor((w - tipW) / 2), y: h - 18 - 16 - tipH / 2, width: tipW, height: tipH)
-        themeButton.frame = NSRect(x: w - 18 - 32, y: h - 18 - 32, width: 32, height: 32)
+        customizeButton.frame = NSRect(x: w - 18 - 30, y: h - 18 - 30, width: 28, height: 28)
     }
 
-    override func menu(for event: NSEvent) -> NSMenu? { pageMenu() }
+    override func menu(for event: NSEvent) -> NSMenu? {
+        customize(at: event)
+        return nil
+    }
 }

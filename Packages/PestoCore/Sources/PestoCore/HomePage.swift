@@ -33,8 +33,13 @@ public enum NewTabPage {
 /// picks of 10 Dec 2026: the greeting and the site cards off until turned on, What's New on; the Default Browser bar and
 /// the shortcut tip always show.
 public struct HomePageChoices: Codable, Equatable, Sendable {
+    public var logo = true
+    public var clock = false
     /// "Good afternoon" and the space's name over the mark.
     public var greeting = false
+    public var note = true
+    /// Not "tip": an older version wrote that and never read it again.
+    public var shortcutTips = true
     /// The row of site cards under the search: the sites added (Add Website…), nothing else (HomeSites.row).
     public var sites = false
     /// Added with Add Website… (or a card's Edit…), in that order; eight at most (`canAdd`).
@@ -51,6 +56,10 @@ public struct HomePageChoices: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = HomePageChoices()
+        logo = (try? c.decodeIfPresent(Bool.self, forKey: .logo)) ?? d.logo
+        clock = (try? c.decodeIfPresent(Bool.self, forKey: .clock)) ?? d.clock
+        note = (try? c.decodeIfPresent(Bool.self, forKey: .note)) ?? d.note
+        shortcutTips = (try? c.decodeIfPresent(Bool.self, forKey: .shortcutTips)) ?? d.shortcutTips
         greeting = (try? c.decodeIfPresent(Bool.self, forKey: .greeting)) ?? d.greeting
         sites = (try? c.decodeIfPresent(Bool.self, forKey: .sites)) ?? d.sites
         // Site by site: one that doesn't read is dropped, not every card with it.
@@ -63,15 +72,35 @@ public struct HomePageChoices: Codable, Equatable, Sendable {
     /// Whether `extra` is switched on.
     public func shows(_ extra: HomeExtra) -> Bool {
         switch extra {
+        case .logo: logo
+        case .clock: clock
         case .greeting: greeting
+        case .note: note
+        case .tips: shortcutTips
         case .sites: sites
         }
     }
 
     public mutating func set(_ extra: HomeExtra, _ on: Bool) {
         switch extra {
+        case .logo: logo = on
+        case .clock: clock = on
         case .greeting: greeting = on
+        case .note: note = on
+        case .tips: shortcutTips = on
         case .sites: sites = on
+        }
+    }
+
+    /// The switches Customize New Tab has: no sites or notes in an incognito or Blank Window, and no New Note while the
+    /// sites have its place.
+    public func offered(isPrivate: Bool) -> [HomeExtra] {
+        HomeExtra.allCases.filter { extra in
+            switch extra {
+            case .sites: !isPrivate
+            case .note: !isPrivate && !(sites && !pinnedSites.isEmpty)
+            default: true
+            }
         }
     }
 

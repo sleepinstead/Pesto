@@ -85,29 +85,21 @@ final class LittleShellView: NSView {
             }
         })
     }
-    /// ⌥⌘N's card (bug-337): no page, Little Arc's own background where the bar doesn't reach.
+    /// ⌥⌘N's card (bug-337): no page, the strip's colour where the bar doesn't reach.
     var isCard = false {
         didSet {
-            cardBackground.isHidden = !isCard
             page.isHidden = isCard
             needsLayout = true
         }
     }
-    private let cardBackground = CAGradientLayer()
     private var trackingArea: NSTrackingArea?
-    /// Behind the strip and around the page: the strip's left colour.
+    /// Behind the strip and around the page: the strip's colour.
     var stripColor = LittlePalette.barNS { didSet { layer?.backgroundColor = stripColor.cgColor } }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = stripColor.cgColor
-        // Top left to bottom right (the layer's y runs up).
-        cardBackground.colors = [LittlePalette.cardTopLeft.cgColor, LittlePalette.cardBottomRight.cgColor]
-        cardBackground.startPoint = CGPoint(x: 0, y: 1)
-        cardBackground.endPoint = CGPoint(x: 1, y: 0)
-        cardBackground.isHidden = true
-        layer?.addSublayer(cardBackground)
         addSubview(toolbarHost)
         page.wantsLayer = true
         page.layer?.cornerCurve = .continuous
@@ -127,6 +119,8 @@ final class LittleShellView: NSView {
         needsLayout = true
     }
 
+
+    var toolbar: LittleToolbarView? { toolbarHost as? LittleToolbarView }
 
     func setToolbar(_ toolbar: LittleToolbarView) {
         toolbar.isOverControl = { [weak self] p in
@@ -205,12 +199,6 @@ final class LittleShellView: NSView {
         super.layout()
         let b = layoutBounds
         let fullscreen = window?.styleMask.contains(.fullScreen) ?? false
-        if isCard {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            cardBackground.frame = bounds
-            CATransaction.commit()
-        }
         toolbarHost.frame = barFrame(in: b)
         let inset = fullscreen || isPeek ? 0 : LittleMetrics.edgeInset
         // A floating bar takes no room: the page reaches the rim at the top as on the other sides.
@@ -517,7 +505,7 @@ final class LittleTooltipPanel: NSPanel {
     }
 }
 
-/// Arc's hover tip: 28pt navy pill, 14pt semibold text, 20pt key caps.
+/// The hover tip: a 28pt pill, 14pt semibold text, 20pt key caps.
 final class LittleTooltipView: NSView {
     init(text: String, caps: [String]) {
         super.init(frame: .zero)
@@ -559,80 +547,4 @@ final class LittleTooltipView: NSView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
-}
-
-/// Borderless child panel for the spaces menu; takes the keyboard for filtering.
-final class LittlePopupPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-    override var canBecomeMain: Bool { false }
-    /// Room round the menu for its shadow. Arc draws the menu in a transparent window with a soft shadow and no
-    /// rim; the window server's shadow drew a grey rim round Arc's light menu.
-    static let shadowMargin: CGFloat = 12
-    private let menuShadow = CALayer()
-    /// The menu, inset by the shadow's margin.
-    var spaces: LittleSpacesPopup? {
-        didSet {
-            oldValue?.removeFromSuperview()
-            guard let spaces, let host = contentView else { return }
-            spaces.frame = host.bounds.insetBy(dx: Self.shadowMargin, dy: Self.shadowMargin)
-            spaces.autoresizingMask = [.width, .height]
-            host.addSubview(spaces)
-        }
-    }
-    /// The menu's own frame on screen (the window is larger by the shadow's margin).
-    var menuFrame: NSRect {
-        get { frame.insetBy(dx: Self.shadowMargin, dy: Self.shadowMargin) }
-        set { setFrame(newValue.insetBy(dx: -Self.shadowMargin, dy: -Self.shadowMargin), display: true) }
-    }
-
-    init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: LittleMoveMenu.width, height: 150),
-                   styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
-        isFloatingPanel = true
-        level = .floating
-        backgroundColor = .clear
-        isOpaque = false
-        hasShadow = false
-        let host = LittlePopupShadowView(shadowLayer: menuShadow)
-        host.wantsLayer = true
-        menuShadow.shadowColor = NSColor.black.cgColor
-        menuShadow.shadowOpacity = 0.2
-        menuShadow.shadowRadius = 5
-        menuShadow.shadowOffset = CGSize(width: 0, height: -2)
-        host.layer?.addSublayer(menuShadow)
-        contentView = host
-        hidesOnDeactivate = false
-        // Arc's menu is whole in the first frame after the click (bug-331): no system fade.
-        animationBehavior = .none
-        collectionBehavior = [.fullScreenAuxiliary, .moveToActiveSpace]
-    }
-}
-
-/// The menu's window behind it: transparent, with the menu's shadow, which follows its size.
-private final class LittlePopupShadowView: NSView {
-    private let shadowLayer: CALayer
-
-    init(shadowLayer: CALayer) {
-        self.shadowLayer = shadowLayer
-        super.init(frame: .zero)
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    override func layout() {
-        super.layout()
-        let menu = bounds.insetBy(dx: LittlePopupPanel.shadowMargin, dy: LittlePopupPanel.shadowMargin)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        shadowLayer.frame = bounds
-        shadowLayer.shadowPath = CGPath(roundedRect: menu, cornerWidth: LittleMoveMenu.cornerRadius, cornerHeight: LittleMoveMenu.cornerRadius,
-                                   transform: nil)
-        CATransaction.commit()
-    }
-
-    /// Only the menu takes clicks; its shadow doesn't.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        return hit === self ? nil : hit
-    }
 }

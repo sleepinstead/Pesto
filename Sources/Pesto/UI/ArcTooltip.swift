@@ -403,10 +403,10 @@ final class ArcTooltipLabel: NSView {
                       capEdge: NSColor(t.badge.mixed(with: t.ink, 0.5)))
         }
 
-        /// Little Arc's tip, whatever space is focused.
+        /// The tip of a window without a space of its own.
         static let little = Colors(fill: NSColor(LittlePalette.tooltip), title: NSColor(LittlePalette.tooltipText),
                                    cap: NSColor(LittlePalette.tooltipCap), capGlyph: NSColor(LittlePalette.tooltipCapGlyph),
-                                   capEdge: NSColor(red: 119 / 255, green: 122 / 255, blue: 211 / 255, alpha: 1))
+                                   capEdge: NSColor(LittlePalette.tooltipBorder))
     }
 
     static func width(of text: String) -> CGFloat {

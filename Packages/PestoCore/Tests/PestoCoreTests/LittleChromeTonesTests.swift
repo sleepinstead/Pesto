@@ -1,87 +1,29 @@
 import PestoCore
 import Testing
 
-/// The Little Window's strip in the page's colour, and its controls and menu for a light or a dark strip.
+/// The Little Window's strip and its controls.
 struct LittleChromeTonesTests {
-    static let space = SpaceTheme(colors: ["#D9F2E8"], intensity: 0.8, noise: 0, appearance: "auto", accent: "#D9F2E8")
-
     static func bytes(_ c: RGB) -> [Int] { [c.r, c.g, c.b].map { Int(($0 * 255).rounded()) } }
     static func contrast(_ a: RGB, _ b: RGB) -> Double { ColorContrast.contrast((a.r, a.g, a.b), (b.r, b.g, b.b)) }
 
-    /// A page's colour fills the strip, as it fills a browser window's toolbar and Peek's bar.
-    @Test
-    func thePagesColourFillsTheStrip() {
-        let navy = LittleChromeTones(page: "#1E2A44", target: Self.space, systemDark: false)
-        #expect(Self.bytes(navy.left) == [0x1E, 0x2A, 0x44] && navy.left == navy.right)
-        #expect(!navy.light)
-        let white = LittleChromeTones(page: "#FFFFFF", target: Self.space, systemDark: true)
-        #expect(Self.bytes(white.left) == [255, 255, 255] && white.light)
+    /// The dialogs' graphite, white in Light, and their grey button: it was Little Arc's purple and navy.
+    @Test(.bug(id: "bug-2280"), .bug(id: "bug-1178"), arguments: [true, false])
+    func theStripIsTheDialogsCard(dark: Bool) {
+        let tones = LittleChromeTones(dark: dark), palette = DialogPalette(dark: dark)
+        #expect(Self.bytes(tones.strip) == (dark ? [0x1F, 0x20, 0x22] : [255, 255, 255]))
+        #expect(tones.light == !dark)
+        #expect(tones.button == palette.button(.grey).rest && tones.buttonHover == palette.button(.grey).hover)
     }
 
-    /// Before the page reports one, Little Arc's own strip for the Mac's appearance (Arc 1.174.3 follows macOS).
-    @Test
-    func withoutAPageColourTheStripFollowsMacOS() {
-        let dark = LittleChromeTones(page: nil, target: Self.space, systemDark: true)
-        #expect(dark.left == LittleStripTones.stripLeft && dark.right == LittleStripTones.stripRight && !dark.light)
-        let light = LittleChromeTones(page: "", target: Self.space, systemDark: false)
-        #expect(Self.bytes(light.left) == [0xEB, 0xEC, 0xFE] && Self.bytes(light.right) == [0xFE, 0xF5, 0xF5] && light.light)
-    }
-
-    /// On its own strips the controls keep Arc's measured colours: the dark Little Arc's, and 1.174.3's light one.
-    @Test
-    func arcsOwnStripsKeepArcsColours() {
-        let dark = LittleChromeTones(page: nil, target: Self.space, systemDark: true)
-        #expect(Self.bytes(dark.text) == [163, 161, 169] && Self.bytes(dark.button) == [5, 6, 37])
-        #expect(Self.bytes(dark.label) == [130, 131, 146] && Self.bytes(dark.menuGlyph) == [80, 81, 102])
-        #expect(dark.spaceName == LittleStripTones(target: Self.space, systemDark: true).spaceName)
-        let light = LittleChromeTones(page: nil, target: Self.space, systemDark: false)
-        #expect(Self.bytes(light.text) == [0x2F, 0x30, 0x33] && Self.bytes(light.button) == [0xFD, 0xFD, 0xFF])
-        #expect(Self.bytes(light.label) == [0x91, 0x91, 0x91] && Self.bytes(light.menuTitle) == [0x31, 0x33, 0x34])
-    }
-
-    /// The address reads on any page's colour: 4.5:1, or as far as white or black can on a strip the browser window's
-    /// toolbar also calls dark or light (white on #FF0000 is 4:1).
-    @Test(arguments: ["#FF0000", "#8C8C8C", "#1E2A44", "#2E7D32", "#FFFFFF", "#F8D558", "#000000", "#6C2BD9"])
-    func theAddressReadsOnThePagesColour(page: String) {
-        let tones = LittleChromeTones(page: page, target: Self.space, systemDark: false)
-        #expect(tones.light == ToolbarColor.isLight(hex: page))
-        let best = min(4.5, Self.contrast(tones.light ? .black : .white, tones.left)) - 0.01
-        #expect(Self.contrast(tones.text, tones.left) >= best, "address on \(page)")
-        #expect(Self.contrast(tones.icon, tones.left) >= best, "icons on \(page)")
-    }
-
-    /// The space's name reads on the light button in a dark shade of its colour, as Arc 1.174.3 draws it.
-    @Test
-    func theSpaceNameIsDarkenedOnALightButton() {
-        let tones = LittleChromeTones(page: "#FFFFFF", target: Self.space, systemDark: false)
-        #expect(Self.contrast(tones.spaceName, tones.button) >= 4.5)
-        let mint = SpaceTheme.hsb(0xD9 / 255, 0xF2 / 255, 0xE8 / 255).h
-        #expect(abs(SpaceTheme.hsb(tones.spaceName.r, tones.spaceName.g, tones.spaceName.b).h - mint) < 0.02)
-    }
-
-    /// The padlock reads on any page's colour, a red one included (Arc's orange on #D32F2F was lost), and keeps
-    /// Arc's orange where it already reads.
-    @Test(arguments: ["#D32F2F", "#E93700", "#FF6A00", "#FFFFFF", "#1E2A44", "#000000", "#8C8C8C"])
-    func thePadlockReadsOnThePagesColour(page: String) {
-        let tones = LittleChromeTones(page: page, target: Self.space, systemDark: false)
-        #expect(Self.contrast(tones.padlock, tones.left) >= 3 - 0.01, "padlock on \(page)")
-    }
-
-    @Test
-    func thePadlockIsArcsOrangeWhereItReads() {
-        #expect(Self.bytes(LittleChromeTones(page: "#FFFFFF", target: Self.space, systemDark: false).padlock) == [233, 55, 0])
-        #expect(Self.bytes(LittleChromeTones(page: nil, target: Self.space, systemDark: true).padlock) == [233, 55, 0])
-    }
-
-    /// Little Arc takes the browser's appearance as it opens, View ▸ Appearance included, and never the page: a white
-    /// page gave Pesto a light strip under Dark (bug-1178), where Arc's is its dark one. The strip is Arc's own for the
-    /// appearance the window opened in, whatever the page reports.
-    @Test(.bug(id: "bug-1178"))
-    func theStripTakesTheAppearanceItOpenedIn() {
-        let dark = LittleChromeTones(openedDark: true, target: Self.space)
-        #expect(!dark.light && dark.left == LittleStripTones.stripLeft && dark.right == LittleStripTones.stripRight)
-        #expect(dark == LittleChromeTones(page: nil, target: Self.space, systemDark: true))
-        let light = LittleChromeTones(openedDark: false, target: Self.space)
-        #expect(light.light && Self.bytes(light.left) == [0xEB, 0xEC, 0xFE] && Self.bytes(light.right) == [0xFE, 0xF5, 0xF5])
+    /// Words reach 4.5:1 and the icons and the padlock 3:1, on the strip and on what lies under them while hovered.
+    @Test(.bug(id: "bug-2280"), .bug(id: "bug-330"), arguments: [true, false])
+    func everythingReadsOnTheStrip(dark: Bool) {
+        let t = LittleChromeTones(dark: dark), strip = t.strip
+        #expect(Self.contrast(t.text, strip) >= 4.5 && Self.contrast(t.text, t.addressHover.over(strip)) >= 4.5)
+        #expect(Self.contrast(t.text, t.chipHover.over(strip)) >= 4.5)
+        #expect(Self.contrast(t.buttonText, t.button.over(strip)) >= 4.5 && Self.contrast(t.buttonText, t.buttonHover.over(strip)) >= 4.5)
+        #expect(Self.contrast(t.keyText, t.key.over(t.buttonHover.over(strip))) >= 4.5)
+        #expect(Self.contrast(t.icon, t.iconHover.over(strip)) >= 3)
+        #expect(Self.contrast(t.padlock, strip) >= 3)
     }
 }

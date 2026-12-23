@@ -10,33 +10,28 @@ import SwiftUI
 /// on a group that shows the folder picked.
 @MainActor
 enum TabIconPicker {
-    /// The picker on screen, for tests.
-    private(set) static weak var shown: NSPopover?
-
     static func show(for id: UUID, store: SidebarStore, favicons: FaviconCache, anchor: NSView, rect: NSRect) {
         guard let item = store.item(id), let content = anchor.window?.contentView,
               item.tab != nil || GroupIcon.picksLikeATab(item, item: { store.item($0) }, cards: store.settings.folderCards,
                                                                       siteIcons: store.settings.siteIconsOnFolders)
         else { return }
-        weak var popover: NSPopover?
+        weak var popover: ListPopover?
         let set: (SpaceIcon) -> Void = { icon in
             apply(icon, to: id, store: store, favicons: favicons)
-            popover?.performClose(nil)
+            popover?.dismiss()
         }
         let look: GroupLookPicker? = item.isFolder ? GroupLookPicker(
             look: item.groupShowsFolder == true ? .folder : item.groupIconKey == nil ? .logo : nil
         ) { choice in
             choose(choice, for: id, store: store, favicons: favicons)
-            popover?.performClose(nil)
+            popover?.dismiss()
         } : nil
         let picker = SpaceIconPicker(current: "", currentSymbol: nil,
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) },
                                      onPickImage: { set(.image($0)) }, onRemove: { set(.none) },
                                      footer: look.map { AnyView($0) })
-        // Arc hangs it under the tile or the icon, its arrow pointing up at it.
-        popover = IconPickerPopover.show(picker, size: NSSize(width: SpaceIconPicker.size.width, height: SpaceIconPicker.size.height + (look == nil ? 0 : SpaceIconPicker.footerHeight)),
-                                         relativeTo: anchor.convert(rect, to: content), of: content)
-        shown = popover
+        // Arc hangs it under the tile or the icon, centred.
+        popover = IconPickerPanel.show(picker, footer: look != nil, relativeTo: anchor.convert(rect, to: content), of: content)
     }
 
     /// A pick: the tab's custom icon, or the group's, the one it had before thrown away.

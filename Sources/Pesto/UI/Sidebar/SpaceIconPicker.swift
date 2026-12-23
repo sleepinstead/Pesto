@@ -26,7 +26,8 @@ struct SpaceIconPicker: View {
     /// Under both tabs: a folder's Inside Folder | Replace Folder (More folder icons).
     var footer: AnyView? = nil
 
-    static let size = NSSize(width: 296, height: 312)
+    /// Inside the panel's own inset.
+    static let size = NSSize(width: 284, height: 300)
     /// What a footer adds to the picker's height.
     static let footerHeight: CGFloat = 42
 
@@ -53,7 +54,7 @@ struct SpaceIconPicker: View {
             }
             if let footer { footer.frame(height: Self.footerHeight - 10) }
         }
-        .padding(12)
+        .padding(6)
         .frame(width: Self.size.width, height: Self.size.height + (footer == nil ? 0 : Self.footerHeight))
         .background(IconPickerEscapeWatch(searchText: tab == 0 ? query : tab == 1 ? symbolQuery : "") {
             query = ""
@@ -250,31 +251,28 @@ private struct PickerEmpty: View {
     var body: some View { Text("No icons found").font(.system(size: 13)).foregroundStyle(Color(palette.faint)) }
 }
 
-/// A picker under what it changes: on the dialogs' card, its arrow too, and a fixed size. (NSPopover placed itself for a
-/// hosting view's first, larger size and then shrank toward its bottom-left corner, which left the picker 52 pt low.)
+/// A picker beside what it changes, in the menus' own panel. (An NSPopover near the screen's edge moved in without its
+/// content, which was left cut off at the left with a second ground under it.)
 @MainActor
-final class IconPickerPopover: NSPopover, NSPopoverDelegate {
-    var onClose: (() -> Void)?
-
-    static func show<Picker: View>(_ picker: Picker, size: NSSize = SpaceIconPicker.size, relativeTo rect: NSRect, of view: NSView, above: Bool = false,
-                                   onClose: (() -> Void)? = nil) -> IconPickerPopover {
-        let popover = IconPickerPopover()
-        popover.behavior = .transient
-        popover.hasFullSizeContent = true
-        popover.appearance = NSApp.effectiveAppearance
-        popover.onClose = onClose
-        popover.delegate = popover
-        let host = NSHostingController(rootView: ZStack { Color(ReduceTransparency.shared.isOn ? .init(DialogPalette.app.card) : DialogPalette.app.glass).ignoresSafeArea(); picker })
+enum IconPickerPanel {
+    @discardableResult
+    static func show<Picker: View>(_ picker: Picker, footer: Bool = false, relativeTo rect: NSRect, of view: NSView, above: Bool = false,
+                                   onClose: @escaping () -> Void = {}) -> ListPopover {
+        let height = SpaceIconPicker.size.height + (footer ? SpaceIconPicker.footerHeight : 0)
+        let host = NSHostingView(rootView: picker)
         host.sizingOptions = []
-        host.preferredContentSize = size
-        popover.contentViewController = host
-        popover.contentSize = size
-        let under: NSRectEdge = view.isFlipped ? .maxY : .minY, over: NSRectEdge = view.isFlipped ? .minY : .maxY
-        popover.show(relativeTo: rect, of: view, preferredEdge: above ? over : under)
-        return popover
+        var side: PopoverPlacement.Side = above ? .above : .below
+        if let window = view.window, let screen = window.screen {
+            side = PopoverPlacement.side(preferring: side, height: height + 2 * ListPopover.Metrics.inset,
+                                         anchor: window.convertToScreen(view.convert(rect, to: nil)), screen: screen.visibleFrame)
+        }
+        let panel = ListPopover(kind: "icons", anchor: view, anchorRect: rect, side: side, alignedRight: false, search: nil,
+                                width: SpaceIconPicker.size.width + 2 * ListPopover.Metrics.inset) { _ in
+            [ListPopover.Row(view: host, viewHeight: height)]
+        } onClose: { onClose() }
+        panel.show()
+        return panel
     }
-
-    func popoverDidClose(_ notification: Notification) { onClose?() }
 }
 
 /// Esc closes the icon picker it sits in, as Arc's does (IconPickerEscape): a space's, a split's, a tab's or a folder's.
@@ -291,11 +289,8 @@ struct IconPickerEscapeWatch: NSViewRepresentable {
     }
 }
 
-/// NSPopover makes its own window key only when the window it hangs from can't become key (AppKit's
-/// showRelativeToRect:ofView:preferredEdge:, read on macOS 26). A browser window can, so it stays key under the picker
-/// and Esc is that window's press: it never reached the popover's window, whose cancelOperation: is what closes a
-/// popover on Esc. While this view is in a picker's window it sees the app's key presses first, and takes an Esc pressed
-/// there or in a window the picker hangs from.
+/// While this view is in a picker's window it sees the app's key presses first, and takes an Esc pressed there or in a
+/// window the picker hangs from, whichever of them is key.
 final class IconPickerEscapeView: NSView {
     var searchText = ""
     var clearSearch: () -> Void = {}
@@ -336,8 +331,7 @@ final class IconPickerEscapeView: NSView {
         switch outcome {
         case .close:
             PestoLog.note("icon picker escape \(place): closes it")
-            // The popover's window closes its popover (performClose:) on cancelOperation:, as a transient one does on Esc.
-            picker.cancelOperation(nil)
+            (picker as? ListPopover)?.dismiss()
         case .clearSearch:
             PestoLog.note("icon picker escape \(place): clears the search")
             clearSearch()

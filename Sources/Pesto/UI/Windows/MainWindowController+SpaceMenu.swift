@@ -6,18 +6,18 @@ extension MainWindowController {
     /// Change Space Icon…: Arc's picker in a popover pointing up at the header's icon.
     func showSpaceIconPicker(space: Space, anchor: NSView) {
         guard let content = anchor.window?.contentView else { return }
-        weak var popover: NSPopover?
+        weak var popover: ListPopover?
         let id = space.id, store = self.store
         let set: (SpaceIcon) -> Void = { icon in
             guard var s = store.space(id) else { return }
             s.icon = icon
             store.updateSpace(s)
-            popover?.performClose(nil)
+            popover?.dismiss()
         }
         // A new picture of one colour takes the theme's ink (Space.iconImageTinted); the Image tab's switch changes it.
         let pickImage: (Data) -> Void = { data in
             SpaceIconImage.setPicture(data, space: id, in: store)
-            popover?.performClose(nil)
+            popover?.dismiss()
         }
         let picker = SpaceIconPicker(current: space.emoji, currentSymbol: space.symbol, currentImage: space.iconImage,
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) },
@@ -33,7 +33,7 @@ extension MainWindowController {
         // tip sits a point higher, at the icon box's last row.
         let above = anchor is SpaceCellView
         if !above { rect.origin.y += content.isFlipped ? -1 : 1 }
-        popover = IconPickerPopover.show(picker, relativeTo: rect, of: content, above: above)
+        popover = IconPickerPanel.show(picker, relativeTo: rect, of: content, above: above)
     }
 
     /// Rename Space… from the list's empty part, the top bar, the dock, the Library and the menu bar: Arc 1.176.0's
@@ -68,14 +68,14 @@ extension MainWindowController {
 
     /// The icon picker under the tile in Create Space.
     private static func showIcons(under tile: NSView, current: SpaceIcon, onPick: @escaping (SpaceIcon) -> Void, onClose: @escaping () -> Void) {
-        weak var popover: NSPopover?
+        weak var popover: ListPopover?
         let set: (SpaceIcon) -> Void = { icon in
             onPick(icon)
-            popover?.performClose(nil)
+            popover?.dismiss()
         }
         let picker = SpaceIconPicker(current: current.emoji, currentSymbol: current.symbol, currentImage: current.image,
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) }, onPickImage: { set(.image($0)) }, onRemove: { set(.none) })
-        popover = IconPickerPopover.show(picker, relativeTo: tile.bounds, of: tile, onClose: onClose)
+        popover = IconPickerPanel.show(picker, relativeTo: tile.bounds, of: tile, onClose: onClose)
     }
 
     /// The + in the sidebar's bottom row and New Space…: the space's icon, name and colour. It is on the profile of the one it

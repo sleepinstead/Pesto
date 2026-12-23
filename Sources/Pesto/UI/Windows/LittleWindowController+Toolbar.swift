@@ -95,7 +95,7 @@ extension LittleWindowController {
         sampleBar(at: p ?? pointerInShell)
     }
 
-    /// Something that held the bar out closed (the "Open in" list, the command bar): one more look,
+    /// Something that held the bar out closed (a menu, the command bar): one more look,
     /// since the pointer may be away by now without moving again.
     func barHoldEnded() {
         guard shell.floatsBar, barTracker.shown else { return }
@@ -116,9 +116,9 @@ extension LittleWindowController {
         apply(barTracker.sample(where_, held: barHeld, at: ProcessInfo.processInfo.systemUptime))
     }
 
-    /// A button held down (a drag begun on the bar), the "Open in" list or the command bar keeps the bar out.
+    /// A button held down (a drag begun on the bar), a menu or the command bar keeps the bar out.
     private var barHeld: Bool {
-        barTracker.shown && (NSEvent.pressedMouseButtons != 0 || state.popupOpen || commandBar.isOpen)
+        barTracker.shown && (NSEvent.pressedMouseButtons != 0 || popup != nil || commandBar.isOpen)
     }
 
     /// The bar shows what the tracker says; `due` is when the tracker wants another look.
