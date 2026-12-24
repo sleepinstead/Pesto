@@ -17,9 +17,9 @@ struct PageInfoBarTests {
 
     @Test func aButtonThatStopsSomethingIsRed() {
         let sharing = PageInfoBar(id: 1, message: "Sharing this tab", ok: "Stop sharing", cancel: "Share this tab instead")
-        #expect(sharing.kind(of: "Stop sharing") == .hue(.red) && sharing.kind(of: "Share this tab instead") == .grey)
+        #expect(sharing.kind(of: "Stop sharing") == .red && sharing.kind(of: "Share this tab instead") == .grey)
         let ask = PageInfoBar(id: 2, message: "Allow?", ok: "Allow", cancel: "Cancel")
-        #expect(ask.kind(of: "Allow") == .hue(.blue) && ask.kind(of: "Cancel") == .grey)
+        #expect(ask.kind(of: "Allow") == .main && ask.kind(of: "Cancel") == .grey)
     }
 
     @Test func refusesBarsWithoutIdOrMessageAndDropsEmptyTitles() {

@@ -247,7 +247,7 @@ struct ProfileDetailPane: View {
         guard let window = AppDialog.parentWindow else { return }
         let dialog = AppDialog(title: "Rename your Profile",
                                message: "This won’t affect the names of any of the Spaces associated with this Profile.",
-                               actions: [DialogAction("Save"), .cancel], input: store.profileName(id), placeholder: "Profile name", requiresInput: true, icon: .tile("pencil", .blue))
+                               actions: [DialogAction("Save"), .cancel], input: store.profileName(id), placeholder: "Profile name", requiresInput: true, icon: .tile("pencil", .main))
         dialog.present(over: window) { response in
             guard response == .alertFirstButtonReturn, let name = dialog.input else { return }
             store.renameProfile(id, to: name)

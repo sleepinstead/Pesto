@@ -32,7 +32,7 @@ class ImportColumnPage: ImportPageView {
 final class WelcomePage: ImportColumnPage {
     override init(model: ImportFlowModel) {
         super.init(model: model)
-        buttons.show([.init(title: "Get Started", key: "↩", kind: .hue(.blue)) { model.proceed() }])
+        buttons.show([.init(title: "Get Started", key: "↩", kind: .main) { model.proceed() }])
         let under = FlippedView()
         under.addSubview(buttons)
         buttons.frame = NSRect(x: 0, y: 6, width: 200, height: 36)
@@ -72,7 +72,7 @@ final class SetupPage: ImportColumnPage {
             view.show(detail: error ?? detail, value: "", failed: error != nil)
             (view.control as? SettingsSwitch)?.isOn = isOn()
         }
-        buttons.show([.init(title: "Continue", key: "↩", kind: .hue(.blue), enabled: !model.applyingSetup) { [model] in model.proceed() }])
+        buttons.show([.init(title: "Continue", key: "↩", kind: .main, enabled: !model.applyingSetup) { [model] in model.proceed() }])
     }
 }
 
@@ -100,7 +100,7 @@ final class ImportRunPage: ImportColumnPage {
         func button(_ b: ImportRun.Button?, _ key: String, _ kind: ButtonKind) -> [ImportButtons.Button] {
             b.map { b in [.init(title: b.title, key: key, kind: kind) { [model] in model.perform(b.action) }] } ?? []
         }
-        buttons.show(button(run.leave, "esc", .grey) + button(run.main, "↩", .hue(.blue)))
+        buttons.show(button(run.leave, "esc", .grey) + button(run.main, "↩", .main))
     }
 }
 
@@ -117,7 +117,7 @@ final class PinsPage: ImportColumnPage {
         let picked = model.pickedPins
         grid.show(model.pinCandidates, icon: model.pinIcon, picked: picked) { [model] in model.toggle(pin: $0) }
         buttons.show([.init(title: "Skip", key: "esc") { [model] in model.leave() },
-                      .init(title: picked.isEmpty ? "Pin" : "Pin \(picked.count)", key: "↩", kind: .hue(.blue), enabled: !picked.isEmpty) { [model] in model.proceed() }])
+                      .init(title: picked.isEmpty ? "Pin" : "Pin \(picked.count)", key: "↩", kind: .main, enabled: !picked.isEmpty) { [model] in model.proceed() }])
     }
 
     private final class PinGrid: NSView {
@@ -158,7 +158,7 @@ final class PinsPage: ImportColumnPage {
         override func draw(_ dirtyRect: NSRect) {
             Draw.box(bounds, corner: 10, SettingsPalette.card)
             if hovered { Draw.box(bounds, corner: 10, SettingsPalette.hoveredRow) }
-            if isOn { Draw.edge(bounds, corner: 10, SettingsPalette.blue, width: 2) } else { Draw.edge(bounds, corner: 10, SettingsPalette.hairline) }
+            if isOn { Draw.edge(bounds, corner: 10, SettingsPalette.main, width: 2) } else { Draw.edge(bounds, corner: 10, SettingsPalette.hairline) }
             let tile = NSRect(x: bounds.midX - 14, y: 14, width: 28, height: 28)
             if let icon {
                 icon.draw(in: tile, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
@@ -204,7 +204,7 @@ final class LookPage: ImportColumnPage {
             picture.tint = NSColor(hex: (model.color ?? .graphite).hex)
             picture.isChosen = picture.place == model.addressBar
         }
-        buttons.show([.init(title: model.endTitle, key: "↩", kind: .hue(.blue)) { [model] in model.proceed() }])
+        buttons.show([.init(title: model.endTitle, key: "↩", kind: .main) { [model] in model.proceed() }])
     }
 
     private final class Swatch: PressView {
@@ -221,7 +221,7 @@ final class LookPage: ImportColumnPage {
         override var ringCorner: CGFloat { 18 }
         override func draw(_ dirtyRect: NSRect) {
             Draw.box(bounds.insetBy(dx: 4, dy: 4), corner: 14, NSColor(hex: color.hex))
-            if isChosen { Draw.edge(bounds, corner: 18, SettingsPalette.blue, width: 2) } else if hovered { Draw.edge(bounds, corner: 18, SettingsPalette.switchOff, width: 2) }
+            if isChosen { Draw.edge(bounds, corner: 18, SettingsPalette.main, width: 2) } else if hovered { Draw.edge(bounds, corner: 18, SettingsPalette.switchOff, width: 2) }
         }
         override func press() { action() }
         override func accessibilityRole() -> NSAccessibility.Role? { .radioButton }
@@ -260,7 +260,7 @@ final class LookPage: ImportColumnPage {
             }
             for (i, width) in [100, 84, 94, 52].enumerated() { box(70, (toolbar ? 38 : 20) + CGFloat(i) * 13, CGFloat(width), 5, soft, 2.5) }
             let ring = NSRect(x: 0, y: 0, width: 203, height: 116)
-            if isChosen { Draw.edge(ring, corner: 14, SettingsPalette.blue, width: 2) } else if hovered { Draw.edge(ring, corner: 14, SettingsPalette.switchOff, width: 2) }
+            if isChosen { Draw.edge(ring, corner: 14, SettingsPalette.main, width: 2) } else if hovered { Draw.edge(ring, corner: 14, SettingsPalette.switchOff, width: 2) }
             Draw.text(place.title, .systemFont(ofSize: 13, weight: .medium), SettingsPalette.title, in: NSRect(x: 0, y: 121, width: bounds.width, height: 18), alignment: .center)
         }
         override func press() { action() }

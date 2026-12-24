@@ -4,10 +4,10 @@ import Testing
 struct ToastMessageTests {
     /// The tile says how it went before the words are read.
     @Test func theTilesColourSaysHowItWent() {
-        for done in [ToastMessage.copiedURL, .copiedLinks, .copiedMarkdown, .screenshotCopied] { #expect(done.look.hue == .green) }
-        for failed in [ToastMessage.captureFailed, .cannotAddPane, .pageNotSaved] { #expect(failed.look.hue == .red) }
-        for hint in [ToastMessage.openPageFirst, .nothingToCast, .sidebarKey("⌘S"), .exitFullScreen("⎋")] { #expect(hint.look.hue == nil) }
-        for opens in [ToastMessage.Look.newTab, .restored, .archive] { #expect(opens.hue == .blue) }
+        for done in [ToastMessage.copiedURL, .copiedLinks, .copiedMarkdown, .screenshotCopied] { #expect(done.look.tile == .main) }
+        for failed in [ToastMessage.captureFailed, .cannotAddPane, .pageNotSaved] { #expect(failed.look.tile == .red) }
+        for hint in [ToastMessage.openPageFirst, .nothingToCast, .sidebarKey("⌘S"), .exitFullScreen("⎋")] { #expect(hint.look.tile == .grey) }
+        for opens in [ToastMessage.Look.newTab, .restored, .archive] { #expect(opens.tile == .main) }
         #expect(ToastMessage.Look.pesto.symbol == nil)
     }
 
@@ -23,9 +23,9 @@ struct ToastMessageTests {
 
     @Test func aZoomLevelChangesInPlaceAndAnythingElseRises() {
         let zoom = ToastMessage("110%", .zoom)
-        #expect(ToastChange.from(nil, to: zoom) == .rise)
+        #expect(ToastChange.from(nil, to: zoom) == .drop)
         #expect(ToastChange.from(zoom, to: .init("125%", .zoom)) == .inPlace)
         #expect(ToastChange.from(zoom, to: zoom) == .hop)
-        #expect(ToastChange.from(zoom, to: .copiedURL) == .rise)
+        #expect(ToastChange.from(zoom, to: .copiedURL) == .drop)
     }
 }

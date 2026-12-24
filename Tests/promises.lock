@@ -1260,7 +1260,7 @@ bug-870  Packages/PestoCore/Tests/PestoCoreTests/CloseSuccessorTests.swift::theW
 bug-876  Packages/PestoCore/Tests/PestoCoreTests/SidebarBackdropTests.swift::activeOneColourOnMacOSDarkUsesTheDarkMaterial  445eecda6e72
 bug-876  Packages/PestoCore/Tests/PestoCoreTests/SidebarBackdropTests.swift::inactiveDarkThemesGoDarkOnMacOSDark  9135455cd60f
 bug-876  Packages/PestoCore/Tests/PestoCoreTests/TrafficLightLayoutTests.swift::onlyTheSystemsOwnButtonsAreItsLook  3bf7986928d0
-bug-876  Tests/DialogTests.swift::checkButtons  eb1bd4295007
+bug-876  Tests/DialogTests.swift::checkButtons  ebe201a537cd
 bug-883  Packages/PestoCore/Tests/PestoCoreTests/SidebarReorderHapticsTests.swift::eachNewPlaceTicks  0534d4415934
 bug-883  Packages/PestoCore/Tests/PestoCoreTests/SidebarReorderHapticsTests.swift::nowhereIsSilentAndComingBackTicks  84134084a881
 bug-883  Packages/PestoCore/Tests/PestoCoreTests/SidebarReorderHapticsTests.swift::theSamePlaceTicksOnce  735d0c63ac9a
@@ -1382,7 +1382,7 @@ bug-988  Packages/PestoCore/Tests/PestoCoreTests/NarrowSidebarTests.swift::tooMa
 bug-989  Packages/PestoCore/Tests/PestoCoreTests/PeekScreenshotTests.swift::aPeekAsksChromiumForAJPEGNotAPNG  0a579a0211be
 bug-989  Packages/PestoCore/Tests/PestoCoreTests/PeekScreenshotTests.swift::itTakesTheWholeViewportWithoutAClip  a1c8dc8a0172
 bug-990  Packages/PestoCore/Tests/PestoCoreTests/DialogPaletteTests.swift::inLightModeTheCardIsLight  bfdd0214a627
-bug-990  Tests/DialogTests.swift::checkLightSheet  fef4dc6a7610
+bug-990  Tests/DialogTests.swift::checkLightSheet  a2389e5beda8
 bug-992  Packages/PestoCore/Tests/PestoCoreTests/FavoritePreviewTonesTests.swift::darkModeKeepsTheCardAsItWas  f18ba730ef2e
 bug-992  Packages/PestoCore/Tests/PestoCoreTests/FavoritePreviewTonesTests.swift::everyInkDiffersBetweenTheAppearances  928177d9eaa3
 bug-992  Packages/PestoCore/Tests/PestoCoreTests/FavoritePreviewTonesTests.swift::lightModeIsArcsLightCard  64e98084d888
@@ -1399,7 +1399,7 @@ bug-998  Packages/PestoCore/Tests/PestoCoreTests/ExtensionInstallAskTests.swift:
 bug-998  Packages/PestoCore/Tests/PestoCoreTests/ExtensionInstallAskTests.swift::theEnginesDictionaryReads  dc4dfee6a135
 bug-998  Packages/PestoCore/Tests/PestoCoreTests/ExtensionInstallAskTests.swift::withNoPermissionsItSaysArcsLine  74cca823352a
 bug-998  Packages/PestoCore/Tests/PestoCoreTests/ExtensionInstallAskTests.swift::withPermissionsItListsThemUnderItCan  485cd7e21170
-bug-998  Tests/DialogTests.swift::checkExtensionInstallSheet  8d32217f5fef
+bug-998  Tests/DialogTests.swift::checkExtensionInstallSheet  ff6e117278c8
 bug-999  Packages/PestoCore/Tests/PestoCoreTests/LinkGroupFolderTests.swift::aPinnedTabOrFavoritesSecondLinkGathersTheFirst  39d643aed50c
 bug-999  Packages/PestoCore/Tests/PestoCoreTests/LinkGroupFolderTests.swift::aPinnedTabsNextLinksJoinItsGroup  87a242ed900c
 bug-999  Packages/PestoCore/Tests/PestoCoreTests/LinkGroupNamesTests.swift::aNewGroupIsNamedAfterItsSite  05a6d74c49d6

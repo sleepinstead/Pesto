@@ -1,6 +1,6 @@
 import AppKit
 
-/// A choice made by picking a picture: 72 × 46 pt pictures 14 pt apart with their names under them, the chosen one in a blue
+/// A choice made by picking a picture: 72 × 46 pt pictures 14 pt apart with their names under them, the chosen one in an ink
 /// ring.
 @MainActor
 final class SettingsPictureChoice: NSView {
@@ -53,7 +53,7 @@ final class SettingsPictureChoice: NSView {
             let frame = NSRect(origin: NSPoint(x: 4, y: 4), size: SettingsPictureArt.size)
             SettingsPictureArt.image(picture, dark: palette.isDark).draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
             if isChosen {
-                Draw.edge(frame.insetBy(dx: -4, dy: -4), corner: 11, SettingsPalette.blue, width: 2)
+                Draw.edge(frame.insetBy(dx: -4, dy: -4), corner: 11, SettingsPalette.main, width: 2)
             } else {
                 Draw.edge(frame, corner: 7, hovered ? SettingsPalette.edge : SettingsPalette.hairline)
             }
@@ -70,7 +70,7 @@ final class SettingsPictureChoice: NSView {
     }
 }
 
-/// The pictures: a window in a few flat boxes, with what the choice changes in blue.
+/// The pictures: a window in a few flat boxes, with what the choice changes in colour.
 @MainActor
 enum SettingsPictureArt {
     static let size = NSSize(width: 72, height: 46)
@@ -96,11 +96,11 @@ enum SettingsPictureArt {
     private struct Look {
         /// Behind the page, the page, a tab's name, a line on the page, and what the choice changes.
         let side, page, bar, soft, accent: NSColor
-        static let dark = Look(side: NSColor(hex: "#43464C"), page: NSColor(hex: "#1B1C1E"), bar: NSColor(hex: "#6B6F77"), soft: NSColor(hex: "#33363B"), accent: NSColor(hex: "#4B86FF"))
-        static let light = Look(side: NSColor(hex: "#C9CED6"), page: .white, bar: NSColor(hex: "#9CA3AE"), soft: NSColor(hex: "#E4E7EB"), accent: NSColor(hex: "#2466FF"))
+        static let dark = Look(side: NSColor(hex: "#43464C"), page: NSColor(hex: "#1B1C1E"), bar: NSColor(hex: "#6B6F77"), soft: NSColor(hex: "#33363B"), accent: NSColor(hex: "#3D94FF"))
+        static let light = Look(side: NSColor(hex: "#C9CED6"), page: .white, bar: NSColor(hex: "#9CA3AE"), soft: NSColor(hex: "#E4E7EB"), accent: NSColor(hex: "#0A74FF"))
         /// The Light and Dark pictures, which look alike in either.
-        static let lightTheme = Look(side: NSColor(hex: "#D5DAE1"), page: .white, bar: NSColor(hex: "#A3AAB5"), soft: NSColor(hex: "#D5DAE1"), accent: NSColor(hex: "#2466FF"))
-        static let darkTheme = Look(side: NSColor(hex: "#34373C"), page: NSColor(hex: "#17181A"), bar: NSColor(hex: "#6B6F77"), soft: NSColor(hex: "#34373C"), accent: NSColor(hex: "#4B86FF"))
+        static let lightTheme = Look(side: NSColor(hex: "#D5DAE1"), page: .white, bar: NSColor(hex: "#A3AAB5"), soft: NSColor(hex: "#D5DAE1"), accent: NSColor(hex: "#0A74FF"))
+        static let darkTheme = Look(side: NSColor(hex: "#34373C"), page: NSColor(hex: "#17181A"), bar: NSColor(hex: "#6B6F77"), soft: NSColor(hex: "#34373C"), accent: NSColor(hex: "#3D94FF"))
     }
 
     // MARK: Pieces

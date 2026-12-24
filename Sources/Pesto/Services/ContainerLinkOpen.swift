@@ -28,7 +28,7 @@ enum ContainerLinkOpen {
             ?? "Another app asked to open \(parsed.url) in a new container named “\(parsed.name)”. Pesto makes it for this page."
         PestoLog.note("container link from \(source) offers \(site) in \(existing == nil ? "new" : "existing") container")
         AppDialog(title: "Open \(site) in “\(existing?.name ?? parsed.name)”?", message: message,
-                  actions: [DialogAction("Open"), .cancel], icon: .tile("square.stack.3d.up", .blue)).present(over: window) { response in
+                  actions: [DialogAction("Open"), .cancel], icon: .tile("square.stack.3d.up", .main)).present(over: window) { response in
             guard response == .alertFirstButtonReturn else {
                 PestoLog.note("container link: cancelled, \(store.tabContainers.count) containers")
                 return

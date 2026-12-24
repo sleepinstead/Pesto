@@ -7,7 +7,7 @@ class SiteTile: PressView {
     private var glyphSize: CGFloat?
     private let name: String
     var onPress: () -> Void = {}
-    /// Its edge in blue: ⌘E's picker is on it (bug-709).
+    /// Its edge ringed: ⌘E's picker is on it (bug-709).
     var ringed = false { didSet { if ringed != oldValue { needsDisplay = true } } }
 
     init(name: String, symbol: String? = nil, help: String? = nil) {
@@ -44,7 +44,7 @@ class SiteTile: PressView {
         CATransaction.setDisableActions(true)
         layer?.backgroundColor = NSColor(palette.ink).withAlphaComponent(pressed ? 0.18 : hovered ? 0.13 : 0.08).cgColor
         layer?.borderWidth = ringed ? 2 : 0
-        layer?.borderColor = NSColor(PestoHue.blue.rest).cgColor
+        layer?.borderColor = NSColor(palette.main).cgColor
         CATransaction.commit()
     }
 
@@ -89,7 +89,7 @@ final class SiteExtensionTile: SiteTile {
     }
 }
 
-/// The pin at a tile's corner: blue on the toolbar, grey while the pointer is on the tile.
+/// The pin at a tile's corner: ink on the toolbar, grey while the pointer is on the tile.
 final class SitePin: PressView {
     static let size: CGFloat = 16
     let pinned: Bool
@@ -112,10 +112,10 @@ final class SitePin: PressView {
 
     override func draw(_ dirtyRect: NSRect) {
         let grey = palette.isDark ? NSColor(white: hovered ? 0.52 : 0.42, alpha: 1) : NSColor(white: hovered ? 0.42 : 0.52, alpha: 1)
-        (pinned ? NSColor(PestoHue.blue.rest) : grey).setFill()
+        (pinned ? NSColor(palette.main) : grey).setFill()
         NSBezierPath(ovalIn: bounds).fill()
         guard let glyph = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 8, weight: .semibold).applying(.init(paletteColors: [.white]))) else { return }
+            .withSymbolConfiguration(.init(pointSize: 8, weight: .semibold).applying(.init(paletteColors: [pinned ? NSColor(palette.mainInk) : .white]))) else { return }
         glyph.draw(in: NSRect(x: (bounds.midX - glyph.size.width / 2), y: bounds.midY - glyph.size.height / 2, width: glyph.size.width, height: glyph.size.height),
                    from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     }

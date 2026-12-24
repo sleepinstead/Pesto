@@ -212,7 +212,7 @@ enum DialogTests {
         }
         let window = deletion().prepareWindow()
         window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
-        guard let red = box(of: PestoHue.red.rest, in: bitmap(of: window.contentView!)) else { fatalError("Delete isn't red") }
+        guard let red = box(of: DialogPalette.dark.button(.red).rest.color, in: bitmap(of: window.contentView!)) else { fatalError("Delete isn't red") }
         expect(red.midX > DialogMetrics.width / 2, "the red button is at the right")
         window.close()
     }
@@ -225,16 +225,19 @@ enum DialogTests {
         let window = AppDialog(title: "Quit Pesto?", actions: [DialogAction("Quit"), .cancel], icon: .delete).prepareWindow()
         window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
         let image = bitmap(of: window.contentView!)
-        let blue = PestoHue.blue.rest, grey = DialogPalette.dark.button(.grey).rest.over(DialogPalette.dark.card)
-        guard let quit = box(of: blue, in: image), let cancel = box(of: grey, in: image) else { fatalError("Quit's and Cancel's buttons are missing") }
+        let main = DialogPalette.dark.main, grey = DialogPalette.dark.button(.grey).rest.over(DialogPalette.dark.card)
+        // The title is in the main button's colour too, so Quit is looked for in the buttons' row.
+        guard let cancel = box(of: grey, in: image),
+              let quit = area(of: main, in: NSRect(x: cancel.maxX, y: cancel.minY - 4, width: DialogMetrics.width - cancel.maxX, height: cancel.height + 8), of: image) else { fatalError("Quit's and Cancel's buttons are missing") }
         expect(abs(quit.height - 36) <= 1 && abs(cancel.height - 36) <= 1 && abs(quit.width - cancel.width) <= 1 && abs(quit.midY - cancel.midY) <= 0.5, "both buttons are 36 pt tall, as wide as each other and on one line, not \(quit) and \(cancel)")
         expect(abs(cancel.minX - DialogMetrics.inset) <= 1 && abs(quit.maxX - (DialogMetrics.width - DialogMetrics.inset)) <= 1,
                "Cancel is at the card's left inset and Quit at its right, not \(cancel) and \(quit)")
         // The caps are a wash over the button, so what stands out in its last part is a cap.
-        for (button, fill, key) in [(quit, blue, "↩"), (cancel, grey, "esc")] {
-            let cap = PestoHue.blue.rest == fill ? fill.mixed(with: .black, 0.20) : fill.mixed(with: .white, DialogPalette.dark.keyOpacity)
-            let end = NSRect(x: button.midX, y: button.minY, width: button.width / 2, height: button.height)
-            guard let found = area(of: cap, in: end, of: image) else { fatalError("The \(key) is missing") }
+        for (button, fill, key) in [(quit, main, "↩"), (cancel, grey, "esc")] {
+            let cap = main == fill ? fill.mixed(with: .black, 0.10) : fill.mixed(with: .white, DialogPalette.dark.keyOpacity)
+            // By its runs of colour: the words' and the corners' soft pixels pass through a cap's colour too.
+            let end = NSRect(x: button.midX, y: button.minY + 2, width: button.width / 2, height: button.height - 4)
+            guard let found = box(of: cap, in: image, within: end) else { fatalError("The \(key) is missing") }
             expect(abs(found.midY - button.midY) <= 1 && abs(found.height - 18) <= 1, "the \(key) is level with its button's middle, not \(found) in \(button)")
         }
         window.close()
@@ -264,7 +267,7 @@ enum DialogTests {
     private static func checkDisabledButton() {
         for dark in [true, false] {
             let palette = DialogPalette(dark: dark)
-            let host = NSHostingView(rootView: DialogButton(title: "Create Space", key: "", enabled: false, kind: .hue(.blue)) {}
+            let host = NSHostingView(rootView: DialogButton(title: "Create Space", key: "", enabled: false, kind: .main) {}
                 .environment(\.dialogPalette, palette))
             let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: host.fittingSize), styleMask: .borderless,
                                   backing: .buffered, defer: false)
@@ -324,7 +327,7 @@ enum DialogTests {
             window.close()
             let enough = image.pixelsWide * image.pixelsHigh / 100
             expect(count(palette.card, in: image) > enough * 50, "\(name.rawValue): the card is \(palette.card)")
-            expect(count(PestoHue.blue.rest, in: image) > enough, "\(name.rawValue): the main button is blue")
+            expect(count(palette.main, in: image) > enough, "\(name.rawValue): the main button is ink")
             expect(count(palette.button(.grey).rest.over(palette.card), in: image) > enough, "\(name.rawValue): Cancel is grey")
             // The heading is hosted in a scroll view of its own, which drew it in the dark card's white on the white one.
             expect(count(palette.title, in: image, within: 24) > 100, "\(name.rawValue): the title is \(palette.title)")
@@ -346,10 +349,11 @@ enum DialogTests {
     }
 
     /// The box round a button of this fill, in points from the top left: the rows and columns with at least 10 pt of it.
-    private static func box(of rgb: RGB, in image: NSBitmapImageRep) -> NSRect? {
+    private static func box(of rgb: RGB, in image: NSBitmapImageRep, within area: NSRect? = nil) -> NSRect? {
         let scale = CGFloat(image.pixelsWide) / image.size.width, run = Int(10 * scale)
         var rows = [Int](repeating: 0, count: image.pixelsHigh), columns = [Int](repeating: 0, count: image.pixelsWide)
-        for y in 0..<image.pixelsHigh { for x in 0..<image.pixelsWide where image.colorAt(x: x, y: y).map({ near($0, rgb, 3) }) == true { rows[y] += 1; columns[x] += 1 } }
+        let area = area ?? NSRect(origin: .zero, size: image.size)
+        for y in Int(area.minY * scale)..<Int(area.maxY * scale) { for x in Int(area.minX * scale)..<Int(area.maxX * scale) where image.colorAt(x: x, y: y).map({ near($0, rgb, 3) }) == true { rows[y] += 1; columns[x] += 1 } }
         let ys = rows.indices.filter { rows[$0] >= run }, xs = columns.indices.filter { columns[$0] >= run }
         guard let y0 = ys.first, let y1 = ys.last, let x0 = xs.first, let x1 = xs.last else { return nil }
         return NSRect(x: CGFloat(x0) / scale, y: CGFloat(y0) / scale, width: CGFloat(x1 - x0 + 1) / scale, height: CGFloat(y1 - y0 + 1) / scale)
@@ -484,7 +488,7 @@ enum DialogTests {
         }
         let boxed = pixels(install(lines), DialogPalette.dark.box.over(DialogPalette.dark.card)), plain = pixels(install([]), DialogPalette.dark.box.over(DialogPalette.dark.card))
         expect(boxed > plain + 10_000, "three permissions draw the box: \(boxed) pixels of its fill against \(plain)")
-        expect(pixels(install([]), PestoHue.green.rest) > 1000, "Add Extension is green")
+        expect(pixels(install([]), DialogPalette.dark.main) > 1000, "Add Extension is the main button")
     }
 
     // promise: bug-1513
@@ -535,12 +539,12 @@ enum DialogTests {
         let examples: [(String, AppDialog)] = [
             ("delete-space", AppDialog(title: "Delete your “Work main” Space?", message: "This closes all the tabs and folders inside it.",
                                        actions: [DialogAction("Delete Space", role: .destructive), .cancel], icon: .delete)),
-            ("update", AppDialog(title: "Pesto 0.2.0 is available", actions: [DialogAction("Update", role: .adding), DialogAction("Later", role: .cancel)],
+            ("update", AppDialog(title: "Pesto 0.2.0 is available", actions: [DialogAction("Update"), DialogAction("Later", role: .cancel)],
                                  icon: .app(NSApp.applicationIconImage), link: .init(title: "Release notes") {})),
             ("three-stacked", AppDialog(title: "Use the sidebar from your other Mac?", message: "Using it replaces this Mac’s sidebar, settings and shortcuts.",
-                                        actions: [DialogAction("Use That Sidebar"), DialogAction("Replace It with This Mac’s", role: .secondary), .cancel], icon: .tile("icloud", .blue))),
+                                        actions: [DialogAction("Use That Sidebar"), DialogAction("Replace It with This Mac’s", role: .secondary), .cancel], icon: .tile("icloud", .main))),
             ("rename-profile", AppDialog(title: "Rename your Profile", message: "This won’t affect the names of any of the Spaces associated with this Profile.",
-                                         actions: [DialogAction("Save"), .cancel], input: "Work", requiresInput: true, icon: .tile("pencil", .blue))),
+                                         actions: [DialogAction("Save"), .cancel], input: "Work", requiresInput: true, icon: .tile("pencil", .main))),
             ("quit", .quit(tabs: 24)),
             ("stacked", AppDialog(title: "Quit Pesto?", actions: [DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)])),
             ("long-message", AppDialog(title: "Move these spaces to their Arc profiles?", message: Array(repeating: "Work → Work Profile", count: 80).joined(separator: "\n"),

@@ -8,7 +8,7 @@ final class SettingsRootView: SettingsLayerView, BrowserCard {
     private let sidebar: SettingsSidebarView
     private let header: SettingsHeaderView
     private let search = SettingsTextField(label: "Search settings", placeholder: "Search", size: NSSize(width: 190, height: 30), symbol: "magnifyingglass",
-                                           fill: SettingsPalette.searchFill, corner: 8)
+                                           fill: SettingsPalette.searchFill, corner: 10)
     private let area = SettingsLayerView()
     private let results: SettingsResultsView
     private var pages: [SettingsPage: SettingsFormView] = [:]

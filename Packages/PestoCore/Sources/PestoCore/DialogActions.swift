@@ -3,8 +3,6 @@ import Foundation
 public struct DialogAction: Equatable, Sendable {
     public enum Role: Sendable {
         case primary
-        /// The main button when it adds or updates something.
-        case adding
         case secondary, destructive, cancel
     }
 
@@ -28,7 +26,7 @@ public struct DialogActions: Equatable, Sendable {
     }
 
     public var defaultIndex: Int? {
-        buttons.firstIndex { [.primary, .adding, .destructive].contains($0.role) }
+        buttons.firstIndex { [.primary, .destructive].contains($0.role) }
     }
 
     public var cancelIndex: Int? {
@@ -56,9 +54,8 @@ public struct DialogActions: Equatable, Sendable {
     /// How the button at `index` looks.
     public func kind(at index: Int) -> ButtonKind {
         switch buttons[index].role {
-        case .primary: return .hue(.blue)
-        case .adding: return .hue(.green)
-        case .destructive: return index == defaultIndex ? .hue(.red) : .greyRed
+        case .primary: return .main
+        case .destructive: return index == defaultIndex ? .red : .greyRed
         case .secondary, .cancel: return .grey
         }
     }

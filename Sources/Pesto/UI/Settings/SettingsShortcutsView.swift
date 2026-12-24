@@ -146,13 +146,13 @@ final class SettingsShortcutTools: NSView {
     var moved: (Int) -> Void = { _ in }
     var openFilter: (GlyphButton) -> Void = { _ in }
     var openMore: (GlyphButton) -> Void = { _ in }
-    var filtered = false { didSet { if filtered != oldValue { filter.tint = filtered ? SettingsPalette.link : nil } } }
+    var filtered = false { didSet { if filtered != oldValue { filter.tint = filtered ? SettingsPalette.main : nil } } }
     var isTight = false { didSet { if isTight != oldValue { changed() } } }
     private(set) var isSearching = false
 
     private var search, filter, more: GlyphButton!
     private let field = SettingsTextField(label: "Search shortcuts", placeholder: "Name, or keys like ⇧⌘T", size: NSSize(width: 210, height: 30), symbol: "magnifyingglass",
-                                          fill: SettingsPalette.card, corner: 8)
+                                          fill: SettingsPalette.card, corner: 10)
 
     init() {
         super.init(frame: .zero)
@@ -339,7 +339,7 @@ private final class SettingsShortcutList: SettingsLayerView, NSTableViewDataSour
             NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill(using: .sourceOver)
         }
         override func drawSelection(in dirtyRect: NSRect) {
-            SettingsPalette.blue.setFill()
+            SettingsPalette.main.setFill()
             bounds.fill()
         }
     }
@@ -375,10 +375,10 @@ private final class SettingsShortcutList: SettingsLayerView, NSTableViewDataSour
         override func draw(_ dirtyRect: NSRect) {
             let on = (superview as? NSTableRowView)?.isSelected == true
             let caps = row.keys.first?.caps ?? [], keys = caps.isEmpty ? 0 : SettingsKeyCaps.width(caps)
-            Draw.text(row.name, .systemFont(ofSize: 13, weight: .medium), on ? .white : SettingsPalette.title,
+            Draw.text(row.name, .systemFont(ofSize: 13, weight: .medium), on ? SettingsPalette.mainInk : SettingsPalette.title,
                       in: NSRect(x: 12, y: 0, width: bounds.width - 24 - (keys == 0 ? 0 : keys + 10), height: bounds.height))
-            SettingsKeyCaps.draw(caps, at: NSPoint(x: bounds.width - 12 - keys, y: (bounds.height - 22) / 2), fill: on ? .white.withAlphaComponent(0.2) : SettingsPalette.chosenRow,
-                                 ink: on ? .white : SettingsPalette.title)
+            SettingsKeyCaps.draw(caps, at: NSPoint(x: bounds.width - 12 - keys, y: (bounds.height - 22) / 2), fill: on ? DialogPalette.dynamic { NSColor($0.button(.main).keyCap) } : SettingsPalette.chosenRow,
+                                 ink: on ? SettingsPalette.mainInk : SettingsPalette.title)
         }
     }
 }
@@ -507,19 +507,19 @@ private final class SettingsKeyField: PressView {
     }
 
     private var field: NSRect { bounds.insetBy(dx: Self.glow, dy: Self.glow) }
-    override var ringCorner: CGFloat { 8 }
-    override func drawFocusRingMask() { NSBezierPath(roundedRect: field, xRadius: 8, yRadius: 8).fill() }
+    override var ringCorner: CGFloat { 10 }
+    override func drawFocusRingMask() { NSBezierPath(roundedRect: field, xRadius: 10, yRadius: 10).fill() }
     override func layout() {
         super.layout()
         clear.frame = NSRect(x: field.maxX - 32, y: field.minY + 8, width: 24, height: 24)
     }
     override func draw(_ dirtyRect: NSRect) {
         if recording {
-            Draw.edge(bounds, corner: 14, NSColor(palette.focusRing, alpha: 0.24), width: 4)
-            Draw.edge(bounds.insetBy(dx: 4, dy: 4), corner: 10, SettingsPalette.link, width: 2)
+            Draw.edge(bounds, corner: 14, NSColor(palette.main, alpha: 0.24), width: 4)
+            Draw.edge(bounds.insetBy(dx: 4, dy: 4), corner: 10, SettingsPalette.main, width: 2)
         }
-        Draw.box(field, corner: 8, SettingsPalette.card)
-        if !recording { Draw.edge(field, corner: 8, SettingsPalette.fieldEdge) }
+        Draw.box(field, corner: 10, SettingsPalette.card)
+        if !recording { Draw.edge(field, corner: 10, SettingsPalette.fieldEdge) }
         guard !recording, !shortcuts.isEmpty else {
             return Draw.text(recording ? "Type the new keys" : "Click to add keys", .systemFont(ofSize: 13, weight: .medium), SettingsPalette.faint, in: field, alignment: .center)
         }

@@ -128,7 +128,7 @@ struct PestoSegments: View {
                     }
                         .fixedSize().padding(.horizontal, 8)
                         .frame(maxWidth: .infinity).frame(height: 26)
-                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(i == selection ? Color(palette.button(.grey).hover) : .clear))
+                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(i == selection ? Color(palette.button(.grey).hover) : .clear))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -136,8 +136,8 @@ struct PestoSegments: View {
             }
         }
         .padding(3)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(palette.box)))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(palette.line, lineWidth: 1).allowsHitTesting(false))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(palette.box)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.line, lineWidth: 1).allowsHitTesting(false))
     }
 }
 
@@ -196,7 +196,7 @@ private struct PickerGlyphStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(Color(palette.title))
             .frame(width: 32, height: 32)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(configuration.isPressed ? palette.pressed : hovered ? palette.hover : .clear))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(configuration.isPressed ? palette.pressed : hovered ? palette.hover : .clear))
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
     }
@@ -233,7 +233,7 @@ private struct PickerCell<Glyph: View>: View {
     var body: some View {
         glyph
             .frame(width: 34, height: 34)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(isCurrent ? Color(palette.button(.grey).hover) : hovered ? palette.hover : .clear))
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
@@ -348,7 +348,7 @@ struct IconPickerSearchField: View {
     @Environment(\.dialogPalette) private var palette
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous), on = focused.wrappedValue
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous), on = focused.wrappedValue
         HStack(spacing: 8) {
             PestoSymbol(name: "magnifyingglass", size: 12).foregroundStyle(Color(palette.faint))
             TextField("", text: $text, prompt: Text("Search").foregroundStyle(Color(palette.placeholder)))
@@ -358,7 +358,7 @@ struct IconPickerSearchField: View {
         .padding(.horizontal, 10)
         .frame(height: 32)
         .background(shape.fill(Color(palette.box)))
-        .overlay(shape.strokeBorder(on ? Color(palette.focusRing) : Color(palette.fieldEdge), lineWidth: on ? 2 : 1).allowsHitTesting(false))
+        .overlay(shape.strokeBorder(on ? Color(palette.main) : Color(palette.fieldEdge), lineWidth: on ? 2 : 1).allowsHitTesting(false))
     }
 }
 
@@ -528,7 +528,7 @@ struct SpaceImageTab: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(palette.focusRing), lineWidth: targeted ? 2 : 0))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(palette.main), lineWidth: targeted ? 2 : 0))
         .contentShape(Rectangle())
         .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
             guard let provider = providers.first else { return false }

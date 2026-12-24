@@ -58,7 +58,7 @@ final class EnginePageDialog {
         let removes = dialog.removesExtension
         let alert = AppDialog(title: dialog.title, message: removes ? ExtensionRemoval.message(isShared: false, isPestoCopy: false, profileCount: 1) : dialog.message,
                               actions: [DialogAction(dialog.accept, role: removes ? .destructive : .primary)] + (dialog.cancel.map { [DialogAction($0, role: .cancel)] } ?? []),
-                              suppressionTitle: dialog.tick, icon: .tile("puzzlepiece.extension", removes ? .red : .blue))
+                              suppressionTitle: dialog.tick, icon: .tile("puzzlepiece.extension", removes ? .red : .main))
         let ticked = dialog.tickIndex.map { (elements[$0].accessibilityValue() as? NSNumber)?.boolValue ?? false } ?? false
         alert.isSuppressed = ticked
         self.alert = alert
@@ -94,7 +94,7 @@ final class EnginePageDialog {
         let width = PageDialog.width(usual: DialogMetrics.width, pageWidth: anchor.frame.width)
         guard !dialog.fields.isEmpty else {
             let card = AppDialog(title: dialog.title, message: dialog.message,
-                                 actions: PageDialog.actions(accept: dialog.accept, cancel: dialog.cancel).buttons, icon: .tile("arrow.clockwise", .blue), width: width)
+                                 actions: PageDialog.actions(accept: dialog.accept, cancel: dialog.cancel).buttons, icon: .tile("arrow.clockwise", .main), width: width)
             card.present(over: anchor, completion: answer)
             panel = card.window
             return

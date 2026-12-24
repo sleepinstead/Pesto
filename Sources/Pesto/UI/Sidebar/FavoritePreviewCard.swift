@@ -508,7 +508,7 @@ private struct SignInCard: View {
         CardStyle.card(
             VStack(spacing: 8) {
                 Text(text).font(.system(size: 13)).multilineTextAlignment(.center).foregroundStyle(CardStyle.muted)
-                Button("Sign In", action: signIn).buttonStyle(PestoButtonStyle(kind: .hue(.blue), size: .medium))
+                Button("Sign In", action: signIn).buttonStyle(PestoButtonStyle(kind: .main, size: .medium))
             }
             .padding(.vertical, 14).padding(.horizontal, 16)
             .frame(width: FavoritePreviewMetrics.width))
@@ -738,7 +738,7 @@ struct CalendarPreviewView: View {
             VStack(spacing: 8) {
                 Text("Sign in to \(service) to see today's meetings here.")
                     .font(.system(size: 13)).multilineTextAlignment(.center).foregroundStyle(CardStyle.muted)
-                Button("Sign In", action: actions.signIn).buttonStyle(PestoButtonStyle(kind: .hue(.blue), size: .medium))
+                Button("Sign In", action: actions.signIn).buttonStyle(PestoButtonStyle(kind: .main, size: .medium))
             }
             .padding(.vertical, 14).padding(.horizontal, 16)
             .frame(width: FavoritePreviewMetrics.width))

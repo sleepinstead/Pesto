@@ -72,7 +72,7 @@ final class LittleToolbarView: NSView {
         pill.addSubview(link)
         pill.addSubview(profileChip)
         openButton.wantsLayer = true
-        openButton.layer?.cornerRadius = 8
+        openButton.layer?.cornerRadius = ButtonSize.medium.corner
         openButton.layer?.cornerCurve = .continuous
         openButton.layer?.masksToBounds = true
         addSubview(openButton)
@@ -355,7 +355,7 @@ private final class LittleIconView: NSView {
         self.weight = weight
         super.init(frame: NSRect(x: 0, y: 0, width: 26, height: 26))
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = ButtonSize.medium.corner
         layer?.cornerCurve = .continuous
         glyph.image = SidebarSymbols.image(symbol, size: size, weight: weight.nsWeight)
         glyph.imageScaling = .scaleNone

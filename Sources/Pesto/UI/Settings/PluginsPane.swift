@@ -78,7 +78,7 @@ struct PluginsPane: View {
                             + "and can send what it reads to any of them:\n\n" + permissions.joined(separator: "\n")
                             + "\n\nOnly add plugins from people you trust."
                     AppDialog(title: "Add “\(package.manifest.name)”?", message: message,
-                        actions: [DialogAction("Add Plugin", role: .adding), .cancel], icon: .tile("puzzlepiece.extension", .green)).present(over: window) { result in
+                        actions: [DialogAction("Add Plugin"), .cancel], icon: .tile("puzzlepiece.extension", .main)).present(over: window) { result in
                         guard result == .alertFirstButtonReturn else { return }
                         Task {
                             do { try await registry.install(archive.package.directory); error = nil }

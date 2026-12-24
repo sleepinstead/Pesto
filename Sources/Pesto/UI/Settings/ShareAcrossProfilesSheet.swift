@@ -43,7 +43,7 @@ struct ShareAcrossProfilesSheet: View {
                     Spacer()
                     Button("Cancel") { done(nil) }
                     Button("Share") { done(ordered.map(\.folder).filter { $0 == home || picked.contains($0) }) }
-                        .buttonStyle(PestoButtonStyle(kind: .hue(.blue), size: .small))
+                        .buttonStyle(PestoButtonStyle(kind: .main, size: .small))
                         .keyboardShortcut(.defaultAction)
                         .disabled(picked.isEmpty)
                 }

@@ -81,7 +81,7 @@ extension AppDialog {
     /// What the dialog is about, at its top left.
     enum Icon: Equatable {
         /// An SF Symbol on a tile of colour, grey without one.
-        case tile(String, PestoHue?)
+        case tile(String, TileKind)
         /// An app's icon: Pesto's own, or the app a page becomes (Install Page as App…).
         case app(NSImage)
         /// Pesto's icon over the title, everything in the middle ("Quit Pesto?").
@@ -90,7 +90,7 @@ extension AppDialog {
         case extensionInstall(NSImage?)
 
         /// Something Pesto says, with nothing to choose.
-        static let note = Icon.tile("questionmark", nil)
+        static let note = Icon.tile("questionmark", .grey)
         static let delete = Icon.tile("trash", .red)
 
         /// The title and what is under it stand in the middle of the card.
@@ -123,7 +123,7 @@ extension AppDialog {
     static func shareLink(kind: String = "Folder") -> AppDialog {
         AppDialog(title: "Share this \(kind) with another Pesto user?",
                   message: "Anyone with the link can view this \(kind). The link holds a snapshot and won’t receive future updates.",
-                  actions: [DialogAction("Copy Link"), .cancel], suppressionTitle: "Don’t show this again", icon: .tile("square.and.arrow.up", .blue))
+                  actions: [DialogAction("Copy Link"), .cancel], suppressionTitle: "Don’t show this again", icon: .tile("square.and.arrow.up", .main))
     }
 
     /// "Quit Pesto?" (General ▸ Warn before quitting). `tabs`: how many wait for the next start.
@@ -307,7 +307,7 @@ private struct AppDialogDetails: View {
 
     @ViewBuilder private var lead: some View {
         switch dialog.icon {
-        case .tile(let symbol, let hue): DialogTile(symbol: symbol, hue: hue)
+        case .tile(let symbol, let kind): DialogTile(symbol: symbol, kind: kind)
         case .app(let image): DialogAppIcon(image: image)
         case .centredApp, .extensionInstall: EmptyView()
         }
@@ -357,7 +357,7 @@ struct ExtensionInstallIcons: View {
                 Image(nsImage: extensionIcon).resizable().interpolation(.high).frame(width: 56, height: 56)
             } else {
                 // Chromium gives every extension an icon, its puzzle piece when it has none; a made-up prompt has none.
-                DialogTile(symbol: "puzzlepiece.extension", hue: .purple, size: 56)
+                DialogTile(symbol: "puzzlepiece.extension", kind: .purple, size: 56)
             }
             PestoSymbol(name: "arrow.right", size: 17, weight: .semibold).foregroundStyle(Color(palette.faint))
             DialogAppIcon(size: 56)

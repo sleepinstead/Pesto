@@ -1031,6 +1031,13 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
     }
 
+    /// The page's part a toast may cover, under the bar and the find bar (window coordinates).
+    var toastPage: NSRect {
+        guard let window, let page = findPage else { return window?.contentView.map { $0.convert($0.bounds, to: nil) } ?? .zero }
+        return ToastPlacement.clear(page: window.convertFromScreen(page.rect), toolbar: page.cover,
+                                    findBar: finder.overlay.findVisible ? PestoMetrics.findBarSize.height + PestoMetrics.findBarInset : 0)
+    }
+
     private var findPage: (rect: NSRect, cover: CGFloat)? {
         guard let window, !shell.page.frame.isEmpty else { return nil }
         let page = shell.page.frame

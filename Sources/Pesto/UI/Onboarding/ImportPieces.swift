@@ -227,8 +227,8 @@ final class ImportCheckRow: PressView {
         }
         let box = NSRect(x: bounds.maxX - 12 - 18, y: middle - 9, width: 18, height: 18)
         if isOn {
-            Draw.box(box, corner: 5, SettingsPalette.blue)
-            Draw.symbol("checkmark", 10, .bold, .white, in: box)
+            Draw.box(box, corner: 5, SettingsPalette.main)
+            Draw.symbol("checkmark", 10, .bold, SettingsPalette.mainInk, in: box)
         } else {
             Draw.edge(box, corner: 5, SettingsPalette.switchOff, width: 1.5)
         }
@@ -364,7 +364,7 @@ final class ImportTrack: NSView {
         CATransaction.setAnimationDuration(0.4)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             track.backgroundColor = SettingsPalette.switchOff.cgColor
-            fill.backgroundColor = SettingsPalette.blue.cgColor
+            fill.backgroundColor = SettingsPalette.main.cgColor
         }
         track.frame = line
         fill.frame = NSRect(x: line.minX, y: line.minY, width: line.width * progress, height: 4)
@@ -425,9 +425,9 @@ final class ImportProgressRow: PressView {
         }
         let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular), width = Draw.width(step.value, font)
         let value = NSRect(x: mark.minX - 10 - width, y: 0, width: width, height: bounds.height)
-        Draw.text(step.value, font, failed ? SettingsPalette.error : step.hasLeftOut ? SettingsPalette.link : SettingsPalette.faint, in: value, alignment: .right)
+        Draw.text(step.value, font, failed ? SettingsPalette.error : step.hasLeftOut ? SettingsPalette.main : SettingsPalette.faint, in: value, alignment: .right)
         if step.hasLeftOut, hovered {
-            SettingsPalette.link.setFill()
+            SettingsPalette.main.setFill()
             NSRect(x: value.minX, y: bounds.midY + 7, width: value.width, height: 1).fill()
         }
         let waits = step.state == .waiting || step.state == .skipped

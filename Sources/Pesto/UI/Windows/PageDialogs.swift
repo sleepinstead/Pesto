@@ -17,7 +17,7 @@ enum PageDialogs {
 
     fileprivate static func dialog(for alert: NSAlert, pageWidth: CGFloat, leaving: Bool = false) -> AppDialog {
         let actions = PageDialog.actions(accept: alert.buttons.first?.title ?? "OK", cancel: alert.buttons.dropFirst().first?.title)
-        let icon: AppDialog.Icon = leaving ? .tile("rectangle.portrait.and.arrow.right", .blue) : .tile("globe", actions.buttons.count == 1 ? nil : .blue)
+        let icon: AppDialog.Icon = leaving ? .tile("rectangle.portrait.and.arrow.right", .main) : .tile("globe", actions.buttons.count == 1 ? .grey : .main)
         return AppDialog(title: alert.messageText, message: alert.informativeText, actions: actions.buttons,
                          input: (alert.accessoryView as? NSTextField)?.stringValue,
                          suppressionTitle: alert.showsSuppressionButton ? alert.suppressionButton?.title : nil, icon: icon,

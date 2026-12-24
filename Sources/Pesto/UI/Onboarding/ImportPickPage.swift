@@ -126,7 +126,7 @@ class ImportPane: NSView {
         buttons.frame = NSRect(x: 20, y: bounds.height - 56, width: bounds.width - 40, height: 36)
     }
 
-    func refresh() { buttons.show([leave, .init(title: "Import", key: "↩", kind: .hue(.blue), enabled: !model.parts.isEmpty) { [model] in model.start() }]) }
+    func refresh() { buttons.show([leave, .init(title: "Import", key: "↩", kind: .main, enabled: !model.parts.isEmpty) { [model] in model.start() }]) }
     fileprivate var leave: ImportButtons.Button { .init(title: model.mode.leaveTitle, key: "esc") { [model] in model.leave() } }
 }
 
@@ -213,9 +213,9 @@ private final class ImportListPane: ImportPane {
 
     private static func icon(_ space: ImportedSpace) -> ImportCheckRow.Icon {
         if let symbol = space.symbol {
-            return .symbol(symbol, (space.theme?.accent ?? space.theme?.colors.first).map { NSColor(hex: $0) } ?? SettingsPalette.blue)
+            return .symbol(symbol, (space.theme?.accent ?? space.theme?.colors.first).map { NSColor(hex: $0) } ?? SettingsPalette.main)
         }
-        return space.emoji.isEmpty ? .symbol("square.stack.3d.up.fill", SettingsPalette.blue) : .emoji(space.emoji)
+        return space.emoji.isEmpty ? .symbol("square.stack.3d.up.fill", SettingsPalette.main) : .emoji(space.emoji)
     }
 
     override func layout() {
@@ -226,7 +226,7 @@ private final class ImportListPane: ImportPane {
         for (row, on) in zip(box.rows, isOn()) { (row as? ImportCheckRow)?.isOn = on }
         let all = model.allOfListPicked
         buttons.show([.init(title: all ? "Select None" : "Select All") { [model] in model.pickList(all: !all) },
-                      .init(title: "Done", key: "↩", kind: .hue(.blue)) { [model] in model.leave() }])
+                      .init(title: "Done", key: "↩", kind: .main) { [model] in model.leave() }])
     }
 }
 
@@ -265,7 +265,7 @@ private final class ImportMessagePane: ImportPane {
     }
     override func refresh() {
         guard let button else { return super.refresh() }
-        buttons.show([leave, .init(title: button, key: "↩", kind: .hue(.blue)) { [model] in model.openFullDiskAccessSettings() }])
+        buttons.show([leave, .init(title: button, key: "↩", kind: .main) { [model] in model.openFullDiskAccessSettings() }])
     }
 }
 
@@ -353,7 +353,7 @@ private final class ImportDropBox: PressView {
         let edge = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.75, dy: 0.75), xRadius: 9.25, yRadius: 9.25)
         edge.lineWidth = 1.5
         edge.setLineDash([5, 4], count: 2, phase: 0)
-        (targeted ? SettingsPalette.blue : SettingsPalette.switchOff).setStroke()
+        (targeted ? SettingsPalette.main : SettingsPalette.switchOff).setStroke()
         edge.stroke()
         let top = bounds.midY - (error == nil ? 25 : 33)
         Draw.symbol("square.and.arrow.down", 17, .medium, SettingsPalette.body, in: NSRect(x: 0, y: top, width: bounds.width, height: 22))
@@ -361,7 +361,7 @@ private final class ImportDropBox: PressView {
         if reading { return Draw.text("Reading…", font, SettingsPalette.title, in: line, alignment: .center) }
         let lead = "Drop the file here, or ", link = "choose it", width = Draw.width(lead, font), all = width + Draw.width(link, font), x = (bounds.width - all) / 2
         Draw.text(lead, font, SettingsPalette.title, in: NSRect(x: x, y: line.minY, width: width + 4, height: 18))
-        Draw.text(link, font, SettingsPalette.link, in: NSRect(x: x + width, y: line.minY, width: all - width + 4, height: 18))
+        Draw.text(link, font, SettingsPalette.main, in: NSRect(x: x + width, y: line.minY, width: all - width + 4, height: 18))
         if let error { Draw.text(error, .systemFont(ofSize: 12), SettingsPalette.error, in: NSRect(x: 12, y: line.maxY + 1, width: bounds.width - 24, height: 16), alignment: .center) }
     }
     override func press() { ImportFile.choose(for: model) }

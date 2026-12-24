@@ -34,7 +34,7 @@ struct DialogPaletteTests {
     func wordsReadOnTheCardAndInAField(_ p: DialogPalette) {
         for card in grounds(p) {
             for ground in [card, p.box.over(card), p.settingsList.over(card)] {
-                for words in [p.title, p.body, p.faint, p.link, p.error] { #expect(contrast(words, ground) >= 4.5, "\(hex(words)) on \(hex(ground))") }
+                for words in [p.title, p.body, p.faint, p.main, p.error] { #expect(contrast(words, ground) >= 4.5, "\(hex(words)) on \(hex(ground))") }
             }
         }
     }
@@ -45,22 +45,52 @@ struct DialogPaletteTests {
 
     @Test(arguments: [DialogPalette.dark, .light])
     func aButtonsTitleReadsInEachState(_ p: DialogPalette) {
-        for kind in PestoHue.allCases.map(ButtonKind.hue) + [.grey, .greyRed] {
+        // The red the owner picked is brighter than 4.5 allows: its semibold title stays over 3.
+        for (kind, least) in [(ButtonKind.main, 4.5), (.grey, 4.5), (.greyRed, 4.5), (.red, 3)] {
             let c = p.button(kind)
             for card in grounds(p) {
-                for fill in [c.rest, c.hover, c.press].map({ $0.over(card) }) { #expect(contrast(c.label, fill) >= 4.5, "\(kind) on \(hex(fill))") }
+                for fill in [c.rest, c.hover, c.press].map({ $0.over(card) }) { #expect(contrast(c.label, fill) >= least, "\(kind) on \(hex(fill))") }
             }
         }
     }
 
     @Test func aButtonIsFlatAndAnswersThePointer() {
-        let blue = DialogPalette.dark.button(.hue(.blue))
-        #expect(blue.fill(hovered: false, pressed: false) == .init(PestoHue.blue.rest))
-        #expect(blue.fill(hovered: true, pressed: false) == .init(PestoHue.blue.hover))
-        #expect(blue.fill(hovered: true, pressed: true) == .init(PestoHue.blue.press))
+        for p in [DialogPalette.dark, .light] {
+            for c in [p.button(.main), p.button(.red)] {
+                #expect(c.fill(hovered: false, pressed: false) == c.rest && c.fill(hovered: true, pressed: false) == c.hover && c.fill(hovered: true, pressed: true) == c.press)
+                #expect(c.rest != c.hover && c.hover != c.press && c.rest != c.press)
+            }
+        }
         #expect(DialogPalette.dark.button(.quiet).rest.opacity == 0)
         let off = DialogPalette.dark.offButton
         #expect(off.rest == off.hover && off.rest == off.press)
+    }
+
+    /// Ink: the main button is white in the dark and black in the light, and red only deletes. No other colour is a button's.
+    @Test func theMainButtonIsInkAndRedDeletes() {
+        let dark = DialogPalette.dark.button(.main), light = DialogPalette.light.button(.main)
+        #expect(hex(dark.rest.color) == "#F5F6F7" && hex(dark.label) == "#17181A" && dark.keyLabel == dark.label)
+        #expect(hex(light.rest.color) == "#1A1B1E" && hex(light.label) == "#FFFFFF" && light.keyLabel == light.label)
+        for p in [DialogPalette.dark, .light] {
+            #expect(p.button(.main).rest == .init(p.main) && p.button(.main).label == p.mainInk)
+            #expect(hex(p.button(.red).rest.color) == "#F0483E" && p.button(.red).label == .white)
+        }
+    }
+
+    /// A dialog's tile is its main button's colour, so its glyph is the button's ink: white on white was the risk.
+    @Test(arguments: [DialogPalette.dark, .light])
+    func aTilesGlyphReadsOnIt(_ p: DialogPalette) {
+        #expect(p.tile(.main).fill == .init(p.main) && p.tile(.red).fill == p.button(.red).rest && p.tile(.grey).fill == p.button(.grey).rest)
+        for kind in TileKind.allCases {
+            let tile = p.tile(kind)
+            #expect(contrast(tile.glyph, tile.fill.over(p.card)) >= 3, "\(kind)")
+        }
+    }
+
+    @Test func aButtonsCornersFollowItsSize() {
+        #expect([ButtonSize.large, .medium, .small].map(\.corner) == [10, 9, 8])
+        for size in [ButtonSize.large, .medium, .small] { #expect(ButtonSize.corner(height: size.height) == size.corner) }
+        #expect([32, 26, 22, 18, 12].map { ButtonSize.corner(height: $0) } == [10, 9, 7, 6, 4])
     }
 
     /// The command bar shows more of the page than a dialog, and its addresses still read over a white page or a black one

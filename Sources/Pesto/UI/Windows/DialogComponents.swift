@@ -9,7 +9,7 @@ enum DialogMetrics {
     /// Between a dialog's parts: its heading, what it asks and its buttons.
     static let gap: CGFloat = 18
     static let fieldHeight: CGFloat = 36
-    static let fieldCorner: CGFloat = 8
+    static let fieldCorner: CGFloat = 10
     static let boxCorner: CGFloat = 10
     static let tile: CGFloat = 40
 }
@@ -76,18 +76,18 @@ struct DialogSurface: ViewModifier {
     }
 }
 
-/// The square of colour at a dialog's top left, with what it is about on it. Grey without a hue.
+/// The square of colour at a dialog's top left, with what it is about on it. In its main button's colours.
 struct DialogTile: View {
     let symbol: String
-    var hue: PestoHue? = .blue
+    var kind = TileKind.main
     var size: CGFloat = DialogMetrics.tile
     @Environment(\.dialogPalette) private var palette
 
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.275, style: .continuous)
-            .fill(hue.map { Color($0.rest) } ?? Color(palette.button(.grey).rest))
+            .fill(Color(palette.tile(kind).fill))
             .frame(width: size, height: size)
-            .overlay(PestoSymbol(name: symbol, size: size * 0.44).foregroundStyle(hue == nil ? Color(palette.title) : .white))
+            .overlay(PestoSymbol(name: symbol, size: size * 0.44).foregroundStyle(Color(palette.tile(kind).glyph)))
             .accessibilityHidden(true)
     }
 }
@@ -163,7 +163,7 @@ struct DialogForm<Lead: View, Content: View>: View {
             content
             HStack(spacing: 10) {
                 DialogButton(title: "Cancel", key: "esc", fills: true, action: onCancel).keyboardShortcut(.cancelAction)
-                DialogButton(title: action, key: "↩", enabled: enabled, kind: .hue(.blue), fills: true, action: onAction).keyboardShortcut(.defaultAction)
+                DialogButton(title: action, key: "↩", enabled: enabled, kind: .main, fills: true, action: onAction).keyboardShortcut(.defaultAction)
             }
         }
         .padding(DialogMetrics.inset)
@@ -215,7 +215,7 @@ struct DialogLabeled<Content: View>: View {
     }
 }
 
-/// A dialog's text field, with a blue ring while it has the keys and a red one while its text can't be used. The first
+/// A dialog's text field, ringed while it has the keys and a red one while its text can't be used. The first
 /// takes the keys as the dialog opens.
 struct DialogTextField: View {
     @Binding var text: String
@@ -232,7 +232,7 @@ struct DialogTextField: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: DialogMetrics.fieldCorner, style: .continuous)
         let ringed = isError || focused ?? opensFocused
-        let ring = isError ? palette.errorRing : palette.focusRing
+        let ring = isError ? palette.errorRing : palette.main
         DialogInputField(text: $text, placeholder: placeholder, width: width, ink: NSColor(palette.title), placeholderInk: NSColor(palette.placeholder), kind: kind,
                          opensFocused: opensFocused, onFocus: { focused = $0 }, onSubmit: onSubmit)
             .frame(width: width, height: DialogMetrics.fieldHeight)
@@ -267,7 +267,7 @@ struct DialogBox: View {
     }
 }
 
-/// Pesto's switch: blue while it is on.
+/// Pesto's switch: ink while it is on, its knob the other way round.
 struct PestoSwitchStyle: ToggleStyle {
     var size = CGSize(width: 34, height: 20)
     /// Off where the row says it already: a style draws its label under `labelsHidden()` too.
@@ -279,10 +279,10 @@ struct PestoSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 10) {
             if showsLabel { configuration.label }
-            Capsule().fill(configuration.isOn ? Color(PestoHue.blue.rest) : Color(palette.switchOff))
+            Capsule().fill(configuration.isOn ? Color(palette.main) : Color(palette.switchOff))
                 .frame(width: size.width, height: size.height)
                 .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                    Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.25), radius: 1, y: 1)
+                    Circle().fill(configuration.isOn ? Color(palette.mainInk) : .white).padding(2).shadow(color: .black.opacity(0.25), radius: 1, y: 1)
                 }
                 .opacity(enabled ? 1 : 0.45)
         }
@@ -373,7 +373,7 @@ struct PestoButtonStyle: ButtonStyle {
             .background(shape.fill(Color(colors.fill(hovered: hovered, pressed: configuration.isPressed))))
             .overlay {
                 if focused {
-                    RoundedRectangle(cornerRadius: size.corner + 4, style: .continuous).strokeBorder(Color(palette.link), lineWidth: 2).padding(-4)
+                    RoundedRectangle(cornerRadius: size.corner + 4, style: .continuous).strokeBorder(Color(palette.main), lineWidth: 2).padding(-4)
                 }
             }
             .contentShape(shape)

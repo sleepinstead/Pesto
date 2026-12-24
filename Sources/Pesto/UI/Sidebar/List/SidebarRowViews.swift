@@ -418,7 +418,7 @@ final class SidebarGlyphButton: NSView {
         self.action = action
         super.init(frame: NSRect(origin: .zero, size: self.size))
         wantsLayer = true
-        layer?.cornerRadius = 7
+        layer?.cornerRadius = ButtonSize.corner(height: self.size.height)
         layer?.cornerCurve = .continuous
         pressFill = SidebarPressFill(in: self)
         glyph.animations = [#keyPath(NSImageView.contentTintColor): CABasicAnimation()]
@@ -625,7 +625,7 @@ final class SidebarGlyphButton: NSView {
     override func layout() {
         super.layout()
         // The fill takes the corners the button is given (7 pt, or the dock's 6).
-        pressFill.place(in: hoverFillFrame ?? bounds, corner: layer?.cornerRadius ?? 7)
+        pressFill.place(in: hoverFillFrame ?? bounds, corner: layer?.cornerRadius ?? CGFloat(ButtonSize.medium.corner))
         glyph.frame = bounds.offsetBy(dx: 0, dy: isFlipped ? glyphDrop : -glyphDrop)
         // The centre on a whole point of the window: a dragged sidebar width is fractional.
         let mid = convert(CGPoint(x: bounds.midX, y: bounds.midY - (isFlipped ? -glyphDrop : glyphDrop)), to: nil)

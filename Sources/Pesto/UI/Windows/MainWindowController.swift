@@ -473,7 +473,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         shell.onPaneFrames = { [weak self] frames in self?.positionPageWindows(frames) }
         // The find bar hangs under the floating toolbar and keeps it while the pointer is on it.
-        shell.onFloatingToolbarChange = { [weak self] animated in self?.refitFindPanel(followingToolbar: animated) }
+        shell.onFloatingToolbarChange = { [weak self] animated in
+            self?.refitFindPanel(followingToolbar: animated)
+            self?.followToastPage()
+        }
         shell.toolbarFollowers = { [weak self] in
             guard let self, let find = findPanel, overlay.findVisible else { return [] }
             return [find]
@@ -1461,6 +1464,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         if focus { overlay.findFocusToken += 1 }
         shell.findVisible = true
         shell.layoutContentChildren()
+        followToastPage()
         if let window, let find = findPanel {
             find.attach(to: window)
             refitFindPanel()
@@ -1475,6 +1479,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.findVisible = false
         browsers.stopFinding(true)
         shell.layoutContentChildren()
+        followToastPage()
         if let find = findPanel, let window {
             // Typing goes back to the page, unless focus already moved elsewhere.
             let hadKeys = find.holdsFirstResponder, drawnHere = find.inWindowHost != nil

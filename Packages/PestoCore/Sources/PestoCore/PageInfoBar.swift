@@ -38,10 +38,10 @@ public struct PageInfoBar: Equatable, Sendable {
     /// What the bars take from the top of the page.
     public static func inset(for bars: [PageInfoBar]) -> Double { bars.isEmpty ? 0 : Double(bars.count) * (height + gap) + gap }
 
-    /// The look of the button titled `title`: red for one that stops something (Stop Sharing), blue for the bar's OK, grey
+    /// The look of the button titled `title`: red for one that stops something (Stop Sharing), ink for the bar's OK, grey
     /// for the rest.
     public func kind(of title: String) -> ButtonKind {
-        if title.lowercased().hasPrefix("stop") { return .hue(.red) }
-        return title == ok ? .hue(.blue) : .grey
+        if title.lowercased().hasPrefix("stop") { return .red }
+        return title == ok ? .main : .grey
     }
 }

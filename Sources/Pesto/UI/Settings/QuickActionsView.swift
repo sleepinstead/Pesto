@@ -17,7 +17,7 @@ struct QuickActionsView: View {
                     SettingsField(placeholder: "https://example.com/team", text: $url, isError: error != nil, onSubmit: save).accessibilityLabel("URL")
                     if editing != nil { Button("Cancel") { edit(nil) } }
                     Button(editing == nil ? "Add" : "Save", action: save)
-                        .buttonStyle(PestoButtonStyle(kind: .hue(.blue), size: .small))
+                        .buttonStyle(PestoButtonStyle(kind: .main, size: .small))
                         .disabled(alias.isEmpty || url.isEmpty)
                 }
                 .padding(.horizontal, 20)

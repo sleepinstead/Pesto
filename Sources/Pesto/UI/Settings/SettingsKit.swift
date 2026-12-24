@@ -23,7 +23,7 @@ private struct SettingsLook: ViewModifier {
 extension View {
     func settingsLook() -> some View { modifier(SettingsLook()) }
 
-    /// Pesto's switch, blue while it is on.
+    /// Pesto's switch, ink while it is on.
     func settingsSwitch() -> some View { toggleStyle(PestoSwitchStyle(showsLabel: false)) }
 
     func settingsCardLook() -> some View {
@@ -216,7 +216,7 @@ struct SettingsField: View {
     @Environment(\.dialogPalette) private var palette
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: ButtonSize.medium.corner, style: .continuous)
         TextField("", text: $text)
             // Drawn here: the system's own prompt pales whatever colour it is given.
             .background(alignment: .leading) {
@@ -226,7 +226,7 @@ struct SettingsField: View {
             .focused($focused).onSubmit(onSubmit)
             .padding(.horizontal, 9).frame(height: 28)
             .background(shape.fill(onCard ? Color(palette.box) : Color(palette.card).opacity(0.6)))
-            .overlay(shape.strokeBorder(isError ? Color(palette.errorRing) : focused ? Color(palette.focusRing) : Color(palette.fieldEdge), lineWidth: focused || isError ? 2 : 1)
+            .overlay(shape.strokeBorder(isError ? Color(palette.errorRing) : focused ? Color(palette.main) : Color(palette.fieldEdge), lineWidth: focused || isError ? 2 : 1)
                 .allowsHitTesting(false))
             .accessibilityLabel(placeholder)
     }
@@ -250,7 +250,7 @@ struct SettingsIconButton: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 12, weight: .semibold)).foregroundStyle(Color(palette.faint))
                 .frame(width: 28, height: 28)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(hovered && enabled ? palette.hover : .clear))
+                .background(RoundedRectangle(cornerRadius: ButtonSize.medium.corner, style: .continuous).fill(hovered && enabled ? palette.hover : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

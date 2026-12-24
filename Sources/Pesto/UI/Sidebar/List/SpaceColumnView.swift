@@ -232,7 +232,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
         moveTo.stringValue = "Move to…"
         moveTo.isHidden = true
         moveToPill.wantsLayer = true
-        moveToPill.layer?.cornerRadius = 8
+        moveToPill.layer?.cornerRadius = ButtonSize.medium.corner
         moveToPill.isHidden = true
         for v in [emoji, symbol, title, chevronBox, more, done, moveToPill, moveTo] { addSubview(v) }
         dropBand.actions = ["bounds": NSNull(), "position": NSNull(), "backgroundColor": NSNull(), "hidden": NSNull()]

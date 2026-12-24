@@ -95,7 +95,7 @@ enum SettingsAppControls {
         let dns = SecureDNSSetting.shared
         let now = dns.prefs?.choice == .custom ? dns.prefs?.templates ?? "" : ""
         let dialog = AppDialog(title: "Use your own DNS provider", message: "Enter its DNS over HTTPS address.",
-                               actions: [DialogAction("Use Provider"), .cancel], input: now, placeholder: "https://dns.example/dns-query{?dns}", requiresInput: true, icon: .tile("network", .blue))
+                               actions: [DialogAction("Use Provider"), .cancel], input: now, placeholder: "https://dns.example/dns-query{?dns}", requiresInput: true, icon: .tile("network", .main))
         dialog.present(over: window) { [weak window] response in
             guard response == .alertFirstButtonReturn, let typed = dialog.input else { return }
             guard let prefs = SecureDNSPrefs(.custom, custom: typed) else {

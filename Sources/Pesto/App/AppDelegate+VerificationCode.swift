@@ -16,7 +16,7 @@ extension AppDelegate {
             guard let self, let browser, let url, !url.isEmpty else { return }
             self.watchVerificationFields(in: browser, initial: false)
             guard self.verificationBrowser === browser, browser.currentURL == url else { return }
-            let action = PestoToast.Action("AutoFill", kind: .hue(.blue)) { [weak self, weak browser] in
+            let action = PestoToast.Action("AutoFill", kind: .main) { [weak self, weak browser] in
                 guard let self, let browser, self.verificationBrowser === browser, browser.currentURL == url else { return }
                 self.autoFillVerificationCode()
             }
@@ -43,7 +43,7 @@ extension AppDelegate {
             let dialog = AppDialog(title: "Fill verification code for \(host)?",
                                    message: "Choose a suggested code or enter it here. Only use a code sent for this site.",
                                    actions: [DialogAction("Fill"), .cancel], input: "", placeholder: "Verification code",
-                                   requiresInput: true, inputKind: .oneTimeCode, icon: .tile("ellipsis.message", .blue))
+                                   requiresInput: true, inputKind: .oneTimeCode, icon: .tile("ellipsis.message", .main))
             dialog.present(over: window) { [weak self, weak browser] response in
                 let code = dialog.input ?? ""
                 dialog.input = ""

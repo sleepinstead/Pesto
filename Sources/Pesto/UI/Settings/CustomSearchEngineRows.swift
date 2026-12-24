@@ -53,7 +53,7 @@ struct CustomSearchEngineRows: View {
                 Text(verbatim: engine.address).textLine(12, 16).foregroundStyle(Color.settingsFaint).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 Button("Cancel") { stopEditing() }
-                Button("Save") { save(engine) }.buttonStyle(PestoButtonStyle(kind: .hue(.blue), size: .small))
+                Button("Save") { save(engine) }.buttonStyle(PestoButtonStyle(kind: .main, size: .small))
             }
         }
         .padding(SettingsMetrics.cardRowInset)

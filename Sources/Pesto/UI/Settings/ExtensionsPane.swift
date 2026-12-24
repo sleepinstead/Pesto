@@ -182,7 +182,7 @@ struct ExtensionsPane: View {
                   message: "Pesto installs it from the Chrome Web Store in each of your profiles, and in profiles you make later. "
                     + "Each profile keeps its own settings for it.\n\nChrome’s extension manager then shows it as managed by Pesto: "
                     + "choose its profiles or remove it here, in Settings.",
-                  actions: [DialogAction("Share"), .cancel], icon: .tile("puzzlepiece.extension", .blue)).present(over: window) { response in
+                  actions: [DialogAction("Share"), .cancel], icon: .tile("puzzlepiece.extension", .main)).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.share(e) }
         }
     }
@@ -201,7 +201,7 @@ struct ExtensionsPane: View {
                   message: "\(Self.joined(list)) \(list.count == 1 ? "has" : "have") “\(e.name)” already, with \(list.count == 1 ? "its" : "their") own "
                     + "settings and sign-in. While it’s shared, \(list.count == 1 ? "it uses" : "they use") \(homeName)’s instead. "
                     + "Websites’ cookies and logins stay each profile’s own.",
-                  actions: [DialogAction("Share"), .cancel], icon: .tile("puzzlepiece.extension", .blue)).present(over: window) { response in
+                  actions: [DialogAction("Share"), .cancel], icon: .tile("puzzlepiece.extension", .main)).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.share(e, from: home, with: picked) }
         }
     }
@@ -217,7 +217,7 @@ struct ExtensionsPane: View {
         AppDialog(title: "Use \(homeName)’s “\(e.name)” in \(profile.name)?",
                   message: "\(profile.name) has “\(e.name)” already, with its own settings and sign-in. While it’s shared, it uses "
                     + "\(homeName)’s instead.",
-                  actions: [DialogAction("Share"), .cancel], icon: .tile("puzzlepiece.extension", .blue)).present(over: window) { response in
+                  actions: [DialogAction("Share"), .cancel], icon: .tile("puzzlepiece.extension", .main)).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.setShared(e, profile: profile.folder, included: true) }
         }
     }

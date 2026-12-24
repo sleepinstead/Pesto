@@ -496,10 +496,22 @@ extension MainWindowController {
         return url?.isEmpty == false ? url : nil
     }
 
-    /// The page in window coordinates, which a toast keeps to beside a sidebar at the right.
-    var toastPage: NSRect { shell.webContainer.convert(shell.webContainer.bounds, to: nil) }
+    /// The focused page's part a toast may cover, under the toolbar, its bars and the find bar.
+    var toastPage: NSRect {
+        // With no tab open too: the card there has a page area, and `webContainer` is the parking view.
+        let area = shell.focusedCard?.webArea ?? shell.webContainer
+        return ToastPlacement.clear(page: area.convert(area.bounds, to: nil), toolbar: shell.floatingToolbarCover,
+                                    infoBars: shell.focusedCard?.infoBarStrip.height ?? 0,
+                                    findBar: overlay.findVisible ? PestoMetrics.findBarSize.height + PestoMetrics.findBarInset : 0)
+    }
 
-    /// Pesto's confirmations, at the window's bottom right.
+    /// What lies over the page's top came or went: a toast that stays moves with it.
+    func followToastPage() {
+        guard let window else { return }
+        toast.follow(page: toastPage, in: window)
+    }
+
+    /// Pesto's confirmations, at the window's top right.
     func showToast(_ message: ToastMessage, action: PestoToast.Action? = nil, onTap: (() -> Void)? = nil) {
         guard let window else { return }
         toast.show(message, action: action, page: toastPage, in: window, onTap: onTap)

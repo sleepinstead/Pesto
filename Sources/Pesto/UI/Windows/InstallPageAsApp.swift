@@ -44,8 +44,8 @@ extension PageCommands {
     private static func ask(name: String, icon: NSImage?, over window: NSWindow, done: @escaping (String?) -> Void) {
         let dialog = AppDialog(title: "Install Page as App",
                                message: "It opens in a window of its own, with its own icon in the Dock and in Applications ▸ Web Apps.",
-                               actions: [DialogAction("Install", role: .adding), .cancel], input: name, placeholder: "Name", requiresInput: true,
-                               icon: icon.map(AppDialog.Icon.app) ?? .tile("square.and.arrow.down", .green))
+                               actions: [DialogAction("Install"), .cancel], input: name, placeholder: "Name", requiresInput: true,
+                               icon: icon.map(AppDialog.Icon.app) ?? .tile("square.and.arrow.down", .main))
         dialog.present(over: window) { done($0 == .alertFirstButtonReturn ? WebAppName.cleaned(dialog.input ?? "") : nil) }
     }
 }

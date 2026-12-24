@@ -135,10 +135,10 @@ final class GlyphButton: PressView {
 
     override func enabledChanged() { alphaValue = isEnabled ? 1 : 0.35 }
     override var intrinsicContentSize: NSSize { NSSize(width: 28, height: 28) }
-    override var ringCorner: CGFloat { 7 }
+    override var ringCorner: CGFloat { ButtonSize.medium.corner }
     override func draw(_ dirtyRect: NSRect) {
         let colors = palette.button(.quiet)
-        Draw.box(bounds, corner: 7, NSColor(colors.fill(hovered: hovered && isEnabled, pressed: pressed || isHeld)))
+        Draw.box(bounds, corner: ringCorner, NSColor(colors.fill(hovered: hovered && isEnabled, pressed: pressed || isHeld)))
         Draw.symbol(symbol, points, .semibold, tint ?? NSColor(colors.label), in: bounds)
     }
     override func press() { action(self) }

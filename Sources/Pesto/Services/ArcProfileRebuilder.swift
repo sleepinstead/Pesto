@@ -25,7 +25,7 @@ enum ArcProfileRebuilder {
             + "Pesto brings over the sign-ins, passwords and extensions these Arc profiles have, so the spaces work as they did in Arc. "
             + "Sign-ins and passwords you added in Pesto since the import stay with Default. macOS asks for your password to unlock Arc's data, then Pesto restarts."
         let a = AppDialog(title: "Move \(moves.count == 1 ? "this space" : "these spaces") to \(moves.count == 1 ? "its" : "their") Arc profile\(moves.count == 1 ? "" : "s")?",
-                          message: message, actions: [DialogAction("Move and Restart"), .cancel], icon: .tile("person.2", .blue))
+                          message: message, actions: [DialogAction("Move and Restart"), .cancel], icon: .tile("person.2", .main))
         guard a.runModal() == .alertFirstButtonReturn else { return }
 
         let folders = Set(moves.map(\.folder))
@@ -43,7 +43,7 @@ enum ArcProfileRebuilder {
                     PestoLog.note("rebuild from Arc: sign-ins not read: \(error.localizedDescription)")
                     let b = AppDialog(title: "Move the spaces without their sign-ins?",
                                       message: "\(error.localizedDescription) The spaces would start signed out of every site. Cancel changes nothing.",
-                                      actions: [DialogAction("Move Without Sign-ins"), .cancel], icon: .tile("person.2", .blue))
+                                      actions: [DialogAction("Move Without Sign-ins"), .cancel], icon: .tile("person.2", .main))
                     guard b.runModal() == .alertFirstButtonReturn else { return }
                 }
             }

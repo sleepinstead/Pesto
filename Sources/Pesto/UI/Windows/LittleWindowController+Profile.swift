@@ -113,7 +113,7 @@ extension LittleWindowController {
         if UserDefaults.standard.bool(forKey: Self.bypassProfileDialogKey) { reload(inProfile: id); return }
         let alert = AppDialog(title: "Open this page in \(store.profileName(id))?",
                               message: "Each Profile has different browser data, so this webpage might look a little different.",
-                              actions: [DialogAction("Change Profile"), .cancel], suppressionTitle: "Don’t ask again", icon: .tile("person.2", .blue))
+                              actions: [DialogAction("Change Profile"), .cancel], suppressionTitle: "Don’t ask again", icon: .tile("person.2", .main))
         alert.present(over: window) { [weak self, weak alert] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
             if alert?.isSuppressed == true { UserDefaults.standard.set(true, forKey: Self.bypassProfileDialogKey) }
@@ -275,8 +275,8 @@ extension LittleWindowController {
     }
 
     func showToast(_ message: ToastMessage, action: PestoToast.Action? = nil) {
-        guard let window, let content = window.contentView else { return }
-        toast.show(message, action: action, page: content.convert(content.bounds, to: nil), in: window)
+        guard let window else { return }
+        toast.show(message, action: action, page: toastPage, in: window)
     }
 
     /// The Peek's user closes (its Close button, ⌘W, Esc, a click outside) go through here. A Peek on

@@ -2,7 +2,7 @@ import Foundation
 
 /// Arc's Rename Tab… dialog for a favorite (bug-1372, the reporter's recording of Arc beside Pesto): a favorite's tile
 /// shows no name to edit in place, so its menu's Rename… asks in a card titled "Rename Tab" with a field holding the name,
-/// Cancel with its ESC key and a blue Rename with its ↩ key. The name stays with the tab: dragged from Favorites to Pinned
+/// Cancel with its ESC key and a main Rename with its ↩ key. The name stays with the tab: dragged from Favorites to Pinned
 /// it shows on the row. Rows (Today, Pinned, folders) keep renaming in place.
 public enum TabRenameDialog {
     public static let title = "Rename Tab"

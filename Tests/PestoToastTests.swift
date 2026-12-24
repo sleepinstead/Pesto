@@ -9,39 +9,39 @@ enum PestoToastTests {
     static func main() {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        restsAtTheBottomRightAndLeavesThePageItsClicks()
+        restsAtTheTopRightAndLeavesThePageItsClicks()
         aLongTextIsCutBeforeItsButtons()
         aTimedToastGoesAtOnceAsTheWindowLeavesFullScreen()
         theHintsButtonRunsItsAction()
         aToastThatStaysWaitsForItsAnswer()
         theWholeToastOpensItsTab()
-        twoFingersDownSendATimedToastAway()
-        aDragDownSendsATimedToastAwayAndPressesNothing()
+        twoFingersUpSendATimedToastAway()
+        aDragUpSendsATimedToastAwayAndPressesNothing()
         aToastShownWhileTheLastOneLeavesStays()
         voiceOverPressesItsButtons()
         if let dir = ProcessInfo.processInfo.environment["PESTO_TOAST_SNAPSHOTS"] { snapshots(dir) }
         print("Toast: \(checks) checks passed")
     }
 
-    /// 20 pt in from the window's right and bottom edges. What draws (with the shadow round it) never takes the mouse; what
+    /// 10 pt in from the page's right and top edges. What draws (with the shadow round it) never takes the mouse; what
     /// takes the mouse is the toast's own frame.
     @MainActor
-    private static func restsAtTheBottomRightAndLeavesThePageItsClicks() {
+    private static func restsAtTheTopRightAndLeavesThePageItsClicks() {
         let window = offscreenWindow(width: 1280)
         let toast = PestoToast()
         toast.show(.cannotAddPane, page: page(window), in: window)
         expect(toast.isShown && toast.message == .cannotAddPane, "the toast is up")
-        expect(toast.frame.maxX == window.frame.maxX - 20 && toast.frame.minY == window.frame.minY + 20, "20 pt in from the bottom right (\(toast.frame))")
+        expect(toast.frame.maxX == window.frame.maxX - 10 && toast.frame.maxY == window.frame.maxY - 10, "10 pt in from the top right (\(toast.frame))")
         expect(toast.frame.height == 44, "44 pt tall")
         let children = window.childWindows ?? []
         expect(children.count == 2, "one window draws, one takes the clicks")
         for child in children where child.frame != toast.frame {
             expect(child.ignoresMouseEvents, "the shadow's room lets the page's clicks through")
-            expect(child.frame.minY == window.frame.minY && child.frame.maxX == window.frame.maxX, "it rises out of the window's own edge")
+            expect(child.frame.maxY == window.frame.maxY && child.frame.maxX == window.frame.maxX, "it drops out of the window's own edge")
         }
         window.setFrame(NSRect(x: -10000, y: -10000, width: 900, height: 700), display: false)
         toast.follow(page: page(window), in: window)
-        expect(toast.frame.maxX == window.frame.maxX - 20, "it keeps its corner as the window changes size")
+        expect(toast.frame.maxX == window.frame.maxX - 10 && toast.frame.maxY == window.frame.maxY - 10, "it keeps its corner as the window changes size")
         toast.dismiss()
         window.close()
     }
@@ -55,7 +55,7 @@ enum PestoToastTests {
             let toast = PestoToast()
             toast.show(.init(text, .pesto), action: .init("Stop Loading"), page: page(window), in: window, onClose: {})
             let row = face(window).layoutNow
-            expect(toast.frame.width <= 520 && toast.frame.minX >= window.frame.minX + 20, "in a \(width) pt window the toast stays inside (\(toast.frame))")
+            expect(toast.frame.width <= 520 && toast.frame.minX >= window.frame.minX + 10, "in a \(width) pt window the toast stays inside (\(toast.frame))")
             expect(row.text.width < Draw.width(text, ToastFace.font), "in a \(width) pt window the text is cut")
             expect(row.buttons.count == 2 && row.text.maxX <= row.buttons[0].minX && row.buttons[1].maxX <= row.width, "in a \(width) pt window the buttons are whole")
             toast.dismiss()
@@ -118,7 +118,7 @@ enum PestoToastTests {
         let window = offscreenWindow(width: 1280)
         var ran = 0, closed = 0
         let toast = PestoToast()
-        toast.show(.init("Pesto 0.0.2 is available", .pesto), action: .init("Update", kind: .hue(.green), run: { ran += 1 }), page: page(window), in: window, onClose: { closed += 1 })
+        toast.show(.init("Pesto 0.0.2 is available", .pesto), action: .init("Update", kind: .main, run: { ran += 1 }), page: page(window), in: window, onClose: { closed += 1 })
         expect(toast.buttonTitles == ["Update", "Close"], "Update and ✕ (\(toast.buttonTitles))")
         click(window, at: face(window).layoutNow.buttons[0])
         expect(ran == 1 && toast.isShown, "Update runs and the toast stays")
@@ -151,11 +151,11 @@ enum PestoToastTests {
     }
 
     @MainActor
-    private static func twoFingersDownSendATimedToastAway() {
+    private static func twoFingersUpSendATimedToastAway() {
         let window = offscreenWindow(width: 1280)
-        func swipe(down: Bool) {
+        func swipe(up: Bool) {
             let inverted = TestGesture.trackpadScroll(.began, at: .zero)?.isDirectionInvertedFromDevice ?? true
-            let dy: Double = down == inverted ? 12 : -12
+            let dy: Double = up == inverted ? -12 : 12
             for phase in [TestGesture.TrackpadPhase.began, .changed, .changed, .ended] {
                 guard let e = TestGesture.trackpadScroll(phase, dy: phase == .changed ? dy : 0, at: .zero) else { fatalError("no scroll event") }
                 touch(window)?.scrollWheel(with: e)
@@ -163,42 +163,42 @@ enum PestoToastTests {
         }
         let toast = PestoToast()
         toast.show(.copiedURL, action: .share("https://example.com"), page: page(window), in: window)
-        swipe(down: false)
-        expect(toast.isShown, "two fingers up leave the toast up")
-        swipe(down: true)
-        expect(!toast.isShown, "two fingers down send it away")
+        swipe(up: false)
+        expect(toast.isShown, "two fingers down leave the toast up")
+        swipe(up: true)
+        expect(!toast.isShown, "two fingers up send it away")
         settle(window)
         expect(window.childWindows?.isEmpty ?? true, "and off the window")
         let stays = PestoToast()
         stays.show(.init("Pesto 0.0.2 is available", .pesto), page: page(window), in: window, onClose: {})
-        swipe(down: true)
+        swipe(up: true)
         expect(stays.isShown, "a toast that stays until its ✕ stays")
         stays.dismiss()
         settle(window)
         window.close()
     }
 
-    /// Dragged down from its button, the toast goes and the button isn't pressed; a press that barely moves still presses it.
+    /// Dragged up from its button, the toast goes and the button isn't pressed; a press that barely moves still presses it.
     @MainActor
-    private static func aDragDownSendsATimedToastAwayAndPressesNothing() {
+    private static func aDragUpSendsATimedToastAwayAndPressesNothing() {
         let window = offscreenWindow(width: 1280)
         var ran = 0
-        func drag(down: CGFloat) -> PestoToast {
+        func drag(up: CGFloat) -> PestoToast {
             let toast = PestoToast()
             toast.show(.screenshotCopied, action: .init("Save", run: { ran += 1 }), page: page(window), in: window)
             guard let view = touch(window) else { fatalError("no toast") }
             let button = face(window).layoutNow.buttons[0]
             view.mouseDown(with: event(.leftMouseDown, view, button.midX, button.midY))
-            view.mouseDragged(with: event(.leftMouseDragged, view, button.midX, button.midY + down / 2))
-            view.mouseDragged(with: event(.leftMouseDragged, view, button.midX, button.midY + down))
+            view.mouseDragged(with: event(.leftMouseDragged, view, button.midX, button.midY - up / 2))
+            view.mouseDragged(with: event(.leftMouseDragged, view, button.midX, button.midY - up))
             // Let go back over the button, still leaving: the press must not count.
             view.mouseUp(with: event(.leftMouseUp, view, button.midX, button.midY))
             return toast
         }
-        let away = drag(down: 20)
-        expect(!away.isShown && ran == 0, "a drag down sends the toast away and presses nothing")
+        let away = drag(up: 20)
+        expect(!away.isShown && ran == 0, "a drag up sends the toast away and presses nothing")
         settle(window)
-        let pressed = drag(down: 2)
+        let pressed = drag(up: 2)
         expect(ran == 1 && !pressed.isShown, "a press that moves 2 pt still presses Save")
         settle(window)
         window.close()
@@ -243,8 +243,8 @@ enum PestoToastTests {
             ("pin", .init("Pinned Tab to Work", .pin), [], false), ("pause", .init("Paused 2 Tabs, 1 Kept Playing", .pause), [ButtonFace(title: "Show")], false),
             ("page", .pageNotSaved, [], false), ("pane", .cannotAddPane, [], false), ("tab", .init("New Tab Created in Work", .newTab), [], true),
             ("restored", .init("Tab restored to Work", .restored), [], true), ("archive", .init("Auto archived 3 tabs", .archive), [], true),
-            ("update", .init("Pesto 0.0.2 is available", .pesto), [ButtonFace(title: "Update", kind: .hue(.green)), ButtonFace(symbol: "xmark", kind: .quiet)], false),
-            ("code", .verificationCode, [ButtonFace(title: "AutoFill", kind: .hue(.blue))], false),
+            ("update", .init("Pesto 0.0.2 is available", .pesto), [ButtonFace(title: "Update", kind: .main), ButtonFace(symbol: "xmark", kind: .quiet)], false),
+            ("code", .verificationCode, [ButtonFace(title: "AutoFill", kind: .main)], false),
             ("escape", .again("⎋", "again to exit full screen", .fullScreen), [ButtonFace(title: "Edit Shortcut")], false),
             ("sidebar", .sidebarKey("⌘S"), [], false), ("zoom", .init("110%", .zoom), [], false),
         ]

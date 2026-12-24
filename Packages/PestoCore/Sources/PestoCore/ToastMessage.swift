@@ -1,27 +1,27 @@
-/// What a toast says, and the tile in front of it: green for done, red for what didn't work, blue for what a click opens
-/// or a button fills in, graphite for a key or a value.
+/// What a toast says, and the tile in front of it: ink for what was done or what a click opens,
+/// red for what didn't work, graphite for a key or a value.
 public struct ToastMessage: Equatable, Sendable {
     public struct Look: Equatable, Sendable {
         /// An SF Symbol, or nil for Pesto's own icon.
         public let symbol: String?
-        public let hue: PestoHue?
-        init(_ symbol: String?, _ hue: PestoHue? = nil) {
+        public let tile: TileKind
+        init(_ symbol: String?, _ tile: TileKind = .grey) {
             self.symbol = symbol
-            self.hue = hue
+            self.tile = tile
         }
 
-        public static let link = Look("link", .green)
-        public static let copied = Look("doc.on.doc", .green)
-        public static let screenshot = Look("camera.viewfinder", .green)
-        public static let pin = Look("pin.fill", .green)
+        public static let link = Look("link", .main)
+        public static let copied = Look("doc.on.doc", .main)
+        public static let screenshot = Look("camera.viewfinder", .main)
+        public static let pin = Look("pin.fill", .main)
         public static let unpin = Look("pin.slash.fill")
-        public static let pause = Look("pause.fill", .green)
-        public static let saved = Look("doc.fill", .green)
-        public static let installed = Look("arrow.down.app.fill", .green)
-        public static let newTab = Look("plus.square.on.square", .blue)
-        public static let restored = Look("arrow.uturn.backward", .blue)
-        public static let archive = Look("archivebox.fill", .blue)
-        public static let code = Look("key.fill", .blue)
+        public static let pause = Look("pause.fill", .main)
+        public static let saved = Look("doc.fill", .main)
+        public static let installed = Look("arrow.down.app.fill", .main)
+        public static let newTab = Look("plus.square.on.square", .main)
+        public static let restored = Look("arrow.uturn.backward", .main)
+        public static let archive = Look("archivebox.fill", .main)
+        public static let code = Look("key.fill", .main)
         public static let pesto = Look(nil)
         public static let key = Look("command")
         public static let fullScreen = Look("arrow.up.left.and.arrow.down.right")
@@ -81,15 +81,15 @@ extension ExclusiveAccessNotice.Toast {
 
 /// What a toast does when another message takes its place.
 public enum ToastChange: Equatable, Sendable {
-    /// Rises from the window's edge: nothing was up, or something about another thing.
-    case rise
+    /// Drops from the window's edge: nothing was up, or something about another thing.
+    case drop
     /// The same words again: a small hop says it happened again.
     case hop
     /// The same thing with other words (a zoom level): changes where it is.
     case inPlace
 
     public static func from(_ old: ToastMessage?, to new: ToastMessage) -> ToastChange {
-        guard let old, old.look == new.look else { return .rise }
+        guard let old, old.look == new.look else { return .drop }
         return old == new ? .hop : .inPlace
     }
 }

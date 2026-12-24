@@ -61,7 +61,7 @@ private struct SpaceIconTile: View {
                 .foregroundStyle(.white)
                 .frame(width: DialogMetrics.tile, height: DialogMetrics.tile)
                 .background(shape.fill(Color(hex: color.hex)))
-                .overlay { if isOpen { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color(palette.focusRing), lineWidth: 2).padding(-4) } }
+                .overlay { if isOpen { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color(palette.main), lineWidth: 2).padding(-4) } }
                 .overlay(alignment: .bottomTrailing) {
                     PestoSymbol(name: "pencil", size: 8, weight: .bold).foregroundStyle(Color(palette.title))
                         .frame(width: 14, height: 14)
@@ -194,7 +194,7 @@ private struct ProfileRow: View {
             Circle().fill(Color(dot)).frame(width: 10, height: 10).padding(.horizontal, 2)
             Text(name).textLine(13, 18, weight: .medium)
             Spacer(minLength: 0)
-            if ticked { PestoSymbol(name: "checkmark", size: 11, weight: .bold).foregroundStyle(Color(palette.link)) }
+            if ticked { PestoSymbol(name: "checkmark", size: 11, weight: .bold).foregroundStyle(Color(palette.main)) }
         }
         .contentShape(Rectangle())
     }

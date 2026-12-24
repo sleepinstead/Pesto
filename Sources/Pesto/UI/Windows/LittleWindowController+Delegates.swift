@@ -182,7 +182,7 @@ extension LittleWindowController {
         if commandBar.isOpen { positionCommandPanel() }
         if popup != nil { closePopup() }
         // A toast that stays (the slow-response notice) keeps to the top right.
-        if let content = window.contentView { toast.follow(page: content.convert(content.bounds, to: nil), in: window) }
+        toast.follow(page: toastPage, in: window)
     }
 
     /// Only a drag by the user sets the remembered size, not placement clamping

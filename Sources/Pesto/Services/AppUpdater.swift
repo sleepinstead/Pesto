@@ -122,7 +122,7 @@ final class AppUpdater {
 
     private func show(_ release: AppRelease) {
         let d = AppDialog(title: "Pesto \(release.version) is available",
-                          actions: [DialogAction("Update", role: .adding), DialogAction("Later", role: .cancel)],
+                          actions: [DialogAction("Update"), DialogAction("Later", role: .cancel)],
                           icon: .app(NSApp.applicationIconImage), link: .init(title: "Release notes") { [weak self] in
                               self?.dialog?.close()
                               self?.app?.openReleases(release.page.absoluteString)

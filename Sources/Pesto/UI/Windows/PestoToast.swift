@@ -1,11 +1,11 @@
 import AppKit
 import QuartzCore
 
-/// Pesto's toast: every short confirmation, one at a time at the bottom right of its window. A card like a dialog's with a
-/// tile that says how it went (PestoCore `ToastMessage`), a key or a button where there is one. It rises from the window's
-/// bottom edge, stays 5 s (as long as the pointer is on it) and leaves the way it came; a swipe or a drag down sends it away.
+/// Pesto's toast: every short confirmation, one at a time at the top right of its window. A card like a dialog's with a
+/// tile that says how it went (PestoCore `ToastMessage`), a key or a button where there is one. It drops from the window's
+/// top edge, stays 5 s (as long as the pointer is on it) and leaves the way it came; a swipe or a drag up sends it away.
 ///
-/// Two child windows: `panel` draws and never takes the mouse, so its shadow and the room it rises through don't catch a
+/// Two child windows: `panel` draws and never takes the mouse, so its shadow and the room it drops through don't catch a
 /// click meant for the page; `touch`, just the toast's own frame, takes the clicks.
 @MainActor
 final class PestoToast {
@@ -43,15 +43,15 @@ final class PestoToast {
 
     /// How long a toast stays after its last message.
     static let visibleFor: TimeInterval = 5
-    static let rise: TimeInterval = 0.42
+    static let drop: TimeInterval = 0.42
     static let leave: TimeInterval = 0.2
     static let close = "Close"
-    /// Room over the toast and at its left for its shadow.
-    static let room: CGFloat = 36
+    /// Room at the toast's left and under it for its shadow.
+    static let room: CGFloat = 36, under: CGFloat = 48
 
     private let panel = PestoToast.child(takesMouse: false)
     private let touch = PestoToast.child(takesMouse: true)
-    /// Rises and leaves, inside the panel, which ends at the window's edges.
+    /// Drops and leaves, inside the panel, which ends at the window's edges.
     private let mover = NSView()
     private let shadow = ToastShadow()
     private let ground = GlassGround(corner: ToastLayout.corner)
@@ -62,6 +62,8 @@ final class PestoToast {
     /// Which showing this is: a toast shown again while the last one leaves isn't taken away with it.
     private var turn = 0
     private var swipe = ToastSwipe()
+    /// From its place to past the window's top edge.
+    private var travel: CGFloat = 0
     private var buttons: [Action] = []
     private var onClose: (() -> Void)?
     private var onTap: (() -> Void)?
@@ -88,7 +90,7 @@ final class PestoToast {
         hits.partAt = { [weak self] in self?.face.part(at: $0) }
         hits.onHover = { [weak self] part, pressed in self?.hovered(part, pressed: pressed) }
         hits.onPress = { [weak self] in self?.swipe.begin() }
-        hits.onDrag = { [weak self] right, down in self?.dragged(right: right, down: down) ?? false }
+        hits.onDrag = { [weak self] right, up in self?.dragged(right: right, up: up) ?? false }
         hits.onClick = { [weak self] in self?.clicked($0) }
         hits.onScroll = { [weak self] in self?.scrolled($0) }
     }
@@ -105,12 +107,12 @@ final class PestoToast {
         return panel
     }
 
-    /// Shows `message` at the bottom right of `window`, beside `page` when a sidebar is at the right (window coordinates).
+    /// Shows `message` at the top right of `window`, beside `page` when a sidebar is at the right (window coordinates).
     /// `onClose`: the toast stays until its ✕ is pressed (which tells this) or an answering button is: something Pesto has
     /// to be sure the user saw. `onTap`: a click anywhere on it runs this, and it goes.
     func show(_ message: ToastMessage, action: Action? = nil, page: NSRect, in window: NSWindow, onClose: (() -> Void)? = nil,
               onTap: (() -> Void)? = nil) {
-        let change = isShown && touch.parent === window ? ToastChange.from(face.message, to: message) : .rise
+        let change = isShown && touch.parent === window ? ToastChange.from(face.message, to: message) : .drop
         self.onClose = onClose
         self.onTap = action == nil ? onTap : nil
         buttons = [action, onClose == nil ? nil : Action(Self.close, symbol: "xmark", kind: .quiet)].compactMap { $0 }
@@ -145,11 +147,13 @@ final class PestoToast {
         face.limit = ToastPlacement.limit(page: page, window: bounds)
         let size = NSSize(width: face.layoutNow.width, height: ToastLayout.height)
         let rest = ToastPlacement.frame(size: size, page: page, window: bounds)
-        // From the window's bottom edge up, and to its right edge: the toast rises out of the window's own edge.
-        let area = NSRect(x: rest.minX - Self.room, y: 0, width: bounds.maxX - rest.minX + Self.room, height: rest.maxY + Self.room)
+        travel = ToastPlacement.travel(from: rest, window: bounds)
+        // From the window's top edge down, and to its right edge: the toast drops out of the window's own edge.
+        let bottom = max(0, rest.minY - Self.under)
+        let area = NSRect(x: rest.minX - Self.room, y: bottom, width: bounds.maxX - rest.minX + Self.room, height: bounds.maxY - bottom)
         panel.setFrame(window.convertToScreen(area), display: false)
         touch.setFrame(window.convertToScreen(rest), display: false)
-        mover.frame = NSRect(x: Self.room, y: rest.minY, width: size.width, height: size.height)
+        mover.frame = NSRect(x: Self.room, y: rest.minY - bottom, width: size.width, height: size.height)
         face.frame = mover.bounds
         shadow.frame = mover.bounds
         ground.frame = mover.bounds
@@ -160,7 +164,7 @@ final class PestoToast {
         // The window's rounded corner, so the shadow doesn't show outside it.
         let square = window.styleMask.contains(.fullScreen) || !window.styleMask.contains(.titled)
         panel.contentView?.layer?.cornerRadius = square ? 0 : 10
-        panel.contentView?.layer?.maskedCorners = .layerMaxXMinYCorner
+        panel.contentView?.layer?.maskedCorners = .layerMaxXMaxYCorner
         panel.contentView?.layer?.masksToBounds = true
         CATransaction.commit()
         face.needsDisplay = true
@@ -176,14 +180,14 @@ final class PestoToast {
         guard !still, change != .inPlace else { return }
         let animation = CAKeyframeAnimation(keyPath: "transform.translation.y")
         if change == .hop {
-            animation.values = [0, 4, 0]
+            animation.values = [0, -4, 0]
             animation.duration = 0.22
             animation.timingFunctions = [.init(name: .easeOut), .init(name: .easeInEaseOut)]
         } else {
             let curve = CAMediaTimingFunction(controlPoints: 0.22, 0.8, 0.3, 1)
-            animation.values = [-ToastPlacement.travel, 3, 0]
+            animation.values = [travel, -3, 0]
             animation.keyTimes = [0, 0.62, 1]
-            animation.duration = Self.rise
+            animation.duration = Self.drop
             animation.timingFunctions = [curve, curve]
             // A new child window reaches the screen a frame or two late: it starts then.
             animation.beginTime = CACurrentMediaTime() + 0.03
@@ -203,7 +207,7 @@ final class PestoToast {
         CATransaction.setCompletionBlock { [weak self] in MainActor.assumeIsolated { self?.remove(leaving) } }
         let animation = CABasicAnimation(keyPath: "transform.translation.y")
         animation.fromValue = layer.presentation()?.value(forKeyPath: "transform.translation.y") ?? 0
-        animation.toValue = -ToastPlacement.travel
+        animation.toValue = travel
         animation.duration = Self.leave
         animation.timingFunction = CAMediaTimingFunction(controlPoints: 0.5, 0, 0.8, 0.4)
         animation.fillMode = .forwards
@@ -259,8 +263,8 @@ final class PestoToast {
         if part != nil { hide?.cancel() } else { scheduleHide() }
     }
 
-    private func dragged(right: CGFloat, down: CGFloat) -> Bool {
-        guard isShown, onClose == nil, swipe.move(right: right, down: down) else { return false }
+    private func dragged(right: CGFloat, up: CGFloat) -> Bool {
+        guard isShown, onClose == nil, swipe.move(right: right, up: up) else { return false }
         dismiss()
         return true
     }
@@ -274,7 +278,7 @@ final class PestoToast {
         default: return swipe.end()
         }
         let way = ToastSwipe.fingers(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, inverted: event.isDirectionInvertedFromDevice)
-        if swipe.move(right: way.right, down: way.down) { dismiss() }
+        if swipe.move(right: way.right, up: way.up) { dismiss() }
     }
 
     /// A click on `part`, or VoiceOver's press.
@@ -370,8 +374,7 @@ final class ToastFace: NSView {
         let lit = opens && hot == .whole
         if lit { Draw.box(bounds, corner: ToastLayout.corner, NSColor(palette.ink, alpha: pressed ? palette.keyOpacity : palette.hoverOpacity)) }
         if let symbol = message.look.symbol {
-            Draw.tile(symbol, message.look.hue.map { NSColor($0.rest) } ?? NSColor(palette.button(.grey).rest),
-                      message.look.hue == nil ? title : .white, in: ToastLayout.tileFrame)
+            Draw.tile(symbol, NSColor(palette.tile(message.look.tile).fill), NSColor(palette.tile(message.look.tile).glyph), in: ToastLayout.tileFrame)
         } else {
             Draw.appIcon(in: ToastLayout.tileFrame)
         }
@@ -394,7 +397,7 @@ final class ToastTouch: NSView {
     var onHover: (_ part: ToastFace.Part?, _ pressed: Bool) -> Void = { _, _ in }
     var onPress: () -> Void = {}
     /// True when the drag sent the toast away: letting go presses nothing.
-    var onDrag: (_ right: CGFloat, _ down: CGFloat) -> Bool = { _, _ in false }
+    var onDrag: (_ right: CGFloat, _ up: CGFloat) -> Bool = { _, _ in false }
     var onClick: (ToastFace.Part) -> Void = { _ in }
     var onScroll: (NSEvent) -> Void = { _ in }
     /// The whole toast is a button: the pointing hand is over it.
@@ -435,7 +438,7 @@ final class ToastTouch: NSView {
     override func mouseDragged(with event: NSEvent) {
         let p = event.locationInWindow
         defer { last = p }
-        if onDrag(p.x - last.x, last.y - p.y) { return down = nil }
+        if onDrag(p.x - last.x, p.y - last.y) { return down = nil }
         onHover(partAt(point(event)), partAt(point(event)) == down)
     }
     override func mouseUp(with event: NSEvent) {

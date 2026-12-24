@@ -145,7 +145,7 @@ final class PermissionCardView: NSView {
         // The button that leaves things as they are first.
         let order = actions.indices.sorted { (actions[$0].role == .cancel ? 0 : 1) < (actions[$1].role == .cancel ? 0 : 1) }
         buttons = order.map { i in
-            FlatButton(actions[i].title, kind: actions[i].role == .cancel ? .grey : .hue(.blue), size: .large) { press(i) }
+            FlatButton(actions[i].title, kind: actions[i].role == .cancel ? .grey : .main, size: .large) { press(i) }
         }
         buttons.forEach(addSubview)
         setAccessibilityElement(true)
@@ -181,7 +181,8 @@ final class PermissionCardView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        Draw.tile(symbol, NSColor(PestoHue.blue.rest), .white,
+        let palette = DialogPalette.of(effectiveAppearance)
+        Draw.tile(symbol, NSColor(palette.main), NSColor(palette.mainInk),
                   in: NSRect(x: DialogMetrics.inset, y: DialogMetrics.inset, width: DialogMetrics.tile, height: DialogMetrics.tile))
     }
 

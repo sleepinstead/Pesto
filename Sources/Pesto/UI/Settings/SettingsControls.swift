@@ -24,7 +24,8 @@ enum SettingsPalette {
     static let title = DialogPalette.dynamic { NSColor($0.title) }
     static let body = DialogPalette.dynamic { NSColor($0.body) }
     static let faint = DialogPalette.dynamic { NSColor($0.faint) }
-    static let link = DialogPalette.dynamic { NSColor($0.link) }
+    static let main = DialogPalette.dynamic { NSColor($0.main) }
+    static let mainInk = DialogPalette.dynamic { NSColor($0.mainInk) }
     static let error = DialogPalette.dynamic { NSColor($0.error) }
     /// A box of rows, and the lines round it and between them.
     static let card = DialogPalette.dynamic { NSColor($0.box) }
@@ -40,9 +41,8 @@ enum SettingsPalette {
     static let dim = DialogPalette.dynamic { NSColor(.black, alpha: $0.dimOpacity) }
     /// What a shortcut shares its keys with, said in amber.
     static let warning = DialogPalette.dynamic { $0.isDark ? NSColor(srgbRed: 0.941, green: 0.651, blue: 0.227, alpha: 1) : NSColor(srgbRed: 0.541, green: 0.322, blue: 0, alpha: 1) }
-    static let blue = NSColor(PestoHue.blue.rest)
     /// A row a search found.
-    static let found = NSColor(PestoHue.blue.rest, alpha: 0.28)
+    static let found = DialogPalette.dynamic { NSColor($0.ink, alpha: $0.isDark ? 0.18 : 0.12) }
 }
 
 extension SettingsRow.Tile.Color {
@@ -53,11 +53,11 @@ extension SettingsRow.Tile.Color {
         case .green: return NSColor(PestoHue.green.rest)
         case .red: return NSColor(PestoHue.red.rest)
         case .purple: return NSColor(PestoHue.purple.rest)
-        case .orange: return rgb("#C95A0B")
-        case .yellow: return rgb("#A67700")
-        case .indigo: return rgb("#4A55D9")
-        case .teal: return rgb("#0B7F92")
-        case .gray: return DialogPalette.dynamic { NSColor(hex: $0.isDark ? "#55585F" : "#7C8088") }
+        case .orange: return rgb("#FF6A13")
+        case .yellow: return rgb("#E09C00")
+        case .indigo: return rgb("#5663FF")
+        case .teal: return rgb("#00A5BF")
+        case .gray: return DialogPalette.dynamic { NSColor(hex: $0.isDark ? "#707279" : "#7C8088") }
         }
     }
 }
@@ -85,7 +85,7 @@ class SettingsLayerView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 }
 
-/// Pesto's switch: 34 × 20 pt, blue while it is on. PestoSwitchStyle's twin.
+/// Pesto's switch: 34 × 20 pt, ink while it is on. PestoSwitchStyle's twin.
 final class SettingsSwitch: PressView {
     static let size = NSSize(width: 34, height: 20)
     var changed: (Bool) -> Void = { _ in }
@@ -120,8 +120,8 @@ final class SettingsSwitch: PressView {
         CATransaction.setDisableActions(!animated || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         CATransaction.setAnimationDuration(0.14)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            track.backgroundColor = (isOn ? SettingsPalette.blue : SettingsPalette.switchOff).cgColor
-            knob.backgroundColor = NSColor.white.cgColor
+            track.backgroundColor = (isOn ? SettingsPalette.main : SettingsPalette.switchOff).cgColor
+            knob.backgroundColor = (isOn ? SettingsPalette.mainInk : .white).cgColor
             knob.shadowColor = NSColor.black.cgColor
         }
         track.frame = CGRect(origin: .zero, size: Self.size)
@@ -283,7 +283,7 @@ final class SettingsSlider: NSView {
         changed(min(max(v, slider.minValue), slider.maxValue))
     }
 
-    /// A 4 pt track, blue up to a 16 pt white knob.
+    /// A 4 pt track, ink up to a 16 pt white knob.
     private final class Cell: NSSliderCell {
         override var knobThickness: CGFloat { 16 }
         override func barRect(flipped: Bool) -> NSRect {
@@ -298,7 +298,7 @@ final class SettingsSlider: NSView {
         override func drawBar(inside rect: NSRect, flipped: Bool) {
             let bar = barRect(flipped: flipped), knob = knobRect(flipped: flipped)
             Draw.box(bar, corner: 2, SettingsPalette.switchOff)
-            Draw.box(NSRect(x: bar.minX, y: bar.minY, width: max(0, knob.midX - bar.minX), height: 4), corner: 2, SettingsPalette.blue)
+            Draw.box(NSRect(x: bar.minX, y: bar.minY, width: max(0, knob.midX - bar.minX), height: 4), corner: 2, SettingsPalette.main)
         }
         override func drawKnob(_ knobRect: NSRect) {
             NSGraphicsContext.saveGraphicsState()
@@ -313,7 +313,7 @@ final class SettingsSlider: NSView {
     }
 }
 
-/// A one-line field in a box, ringed in blue while it has the keys. Kept when it is left or Return is pressed.
+/// A one-line field in a box, ringed while it has the keys. Kept when it is left or Return is pressed.
 final class SettingsTextField: NSView, NSTextFieldDelegate {
     let field = Field()
     var committed: (String) -> Void = { _ in }
@@ -330,7 +330,7 @@ final class SettingsTextField: NSView, NSTextFieldDelegate {
     var clear: GlyphButton? { didSet { oldValue?.removeFromSuperview(); clear.map(addSubview); needsLayout = true } }
     private(set) var isFocused = false { didSet { if isFocused != oldValue { needsDisplay = true; focusChanged(isFocused) } } }
 
-    init(label: String, placeholder: String, size: NSSize = NSSize(width: 210, height: 28), symbol: String? = nil, fill: NSColor = SettingsPalette.window, corner: CGFloat = 7) {
+    init(label: String, placeholder: String, size: NSSize = NSSize(width: 210, height: 28), symbol: String? = nil, fill: NSColor = SettingsPalette.window, corner: CGFloat = 9) {
         self.symbol = symbol
         self.fill = fill
         self.corner = corner
@@ -369,7 +369,7 @@ final class SettingsTextField: NSView, NSTextFieldDelegate {
     }
     override func draw(_ dirtyRect: NSRect) {
         Draw.box(bounds, corner: corner, fill)
-        if isFocused { Draw.edge(bounds, corner: corner, SettingsPalette.link, width: 2) } else { Draw.edge(bounds, corner: corner, SettingsPalette.fieldEdge) }
+        if isFocused { Draw.edge(bounds, corner: corner, SettingsPalette.main, width: 2) } else { Draw.edge(bounds, corner: corner, SettingsPalette.fieldEdge) }
         if let symbol { Draw.symbol(symbol, 12, .semibold, SettingsPalette.faint, in: NSRect(x: 9, y: 0, width: 14, height: bounds.height)) }
     }
     override func layout() {

@@ -292,7 +292,6 @@ final class CommandBarIconButton: NSView {
     init(symbol: String, size: CGFloat, label: String) {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 6
         layer?.cornerCurve = .continuous
         image.image = SidebarSymbols.image(symbol, size: size, weight: .medium)
         image.imageScaling = .scaleNone
@@ -308,7 +307,7 @@ final class CommandBarIconButton: NSView {
 
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { layer?.backgroundColor = hovered ? ListPanelInk.ink(dark: 0.12, light: 0.07).cgColor : nil }
-    override func layout() { super.layout(); image.frame = bounds }
+    override func layout() { super.layout(); image.frame = bounds; layer?.cornerRadius = ButtonSize.corner(height: bounds.height) }
     override var isHidden: Bool { didSet { if isHidden { hovered = false } } }
 
     override func updateTrackingAreas() {

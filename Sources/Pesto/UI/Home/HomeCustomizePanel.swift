@@ -166,7 +166,7 @@ private final class HomeBackgroundTile: PressView {
         if isOn {
             let ring = NSBezierPath(roundedRect: box.insetBy(dx: 1, dy: 1), xRadius: Self.corner - 1, yRadius: Self.corner - 1)
             ring.lineWidth = 2
-            SettingsPalette.blue.setStroke()
+            SettingsPalette.main.setStroke()
             ring.stroke()
         } else {
             let edge = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: Self.corner - 0.5, yRadius: Self.corner - 0.5)

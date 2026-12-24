@@ -33,7 +33,7 @@ final class CrashedPageView: NSView {
 
     init(message text: String, onReload: @escaping () -> Void) {
         message = NSTextField(wrappingLabelWithString: text)
-        button = FlatButton(PageCrash.button, key: "⌘R", kind: .hue(.blue), size: .large, action: onReload)
+        button = FlatButton(PageCrash.button, key: "⌘R", kind: .main, size: .large, action: onReload)
         super.init(frame: .zero)
         wantsLayer = true
         title.font = .systemFont(ofSize: 20, weight: .title)

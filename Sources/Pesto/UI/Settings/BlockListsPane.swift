@@ -76,7 +76,7 @@ struct BlockListRows: View {
                                     store.settings.personalBlockFilters = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : draft
                                     editingRules = false
                                 }
-                                .buttonStyle(PestoButtonStyle(kind: .hue(.blue), size: .small))
+                                .buttonStyle(PestoButtonStyle(kind: .main, size: .small))
                                 .disabled(draft == (store.settings.personalBlockFilters ?? ""))
                             }
                         }
@@ -112,7 +112,7 @@ struct BlockListRows: View {
         } trailing: {
             Button("Choose File…", action: chooseFile)
             Button("Cancel") { adding = false; error = nil }
-            Button("Add", action: addTyped).buttonStyle(PestoButtonStyle(kind: .hue(.blue), size: .small))
+            Button("Add", action: addTyped).buttonStyle(PestoButtonStyle(kind: .main, size: .small))
                 .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
         }
     }

@@ -56,7 +56,7 @@ struct SearchEnginePicker: View {
         AppDialog(title: "“\(blocker.name)” sets your search engine",
                   message: "Turn it off to search with \(engine.name)" + (shared ? " in every profile it’s in." : ".")
                     + " You can turn it on again in Extensions.",
-                  actions: [DialogAction("Turn Off"), .cancel], icon: .tile("magnifyingglass", .blue)).present(over: window) { response in
+                  actions: [DialogAction("Turn Off"), .cancel], icon: .tile("magnifyingglass", .main)).present(over: window) { response in
             if response == .alertFirstButtonReturn {
                 SearchEngines.shared.turnOff(blocker, andPick: engine, profileID: profileID, store: store)
             }
@@ -72,7 +72,7 @@ struct SearchEnginePicker: View {
                                    + "spaces included, then use your Kagi account without signing in. Anyone with the link can search as you.",
                                actions: [DialogAction("Save"), .cancel] + (token == nil ? [] : [DialogAction("Remove", role: .secondary)]),
                                input: "", placeholder: token.map { "Set (\(KagiSessionLink.masked($0)))" } ?? "https://kagi.com/search?token=…",
-                               requiresInput: true, inputKind: .secure, icon: .tile("key", .blue))
+                               requiresInput: true, inputKind: .secure, icon: .tile("key", .main))
         dialog.present(over: window) { response in
             switch response {
             case .alertFirstButtonReturn:

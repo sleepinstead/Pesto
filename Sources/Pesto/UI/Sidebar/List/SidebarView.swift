@@ -1,8 +1,8 @@
 import AppKit
 
-/// The sidebar header and dock controls share a 6 pt continuous hover corner.
+/// The sidebar header and dock controls share a continuous hover corner.
 private func roundSidebarButton(_ layer: CALayer?) {
-    layer?.cornerRadius = 6
+    layer?.cornerRadius = ButtonSize.medium.corner
     layer?.cornerCurve = .continuous
 }
 
@@ -450,7 +450,6 @@ final class SidebarTopBarView: NSView {
         let toggle = narrowWidth
             ? button("toggleS", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 28, height: 28, iconSize: 13, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
             : button("toggle", symbol: store.settings.sidebarSide.toggleSymbol, help: help, size: 32, height: 32, iconSize: 13, weight: toggleWeight, active: active) { [weak self] in self?.actions.toggleSidebar() }
-        toggle.layer?.cornerRadius = 7
         toggle.tint = Self.toggleInk(dark: colors.isDark)
         var shown = narrow ? [] : [toggle]
         if narrow {
@@ -2089,7 +2088,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         if picture.superview == nil { picture.imageScaling = .scaleProportionallyDown; emojiHolder.addSubview(picture) }
     }
 
-    /// Arc's hovered/pressed cell on a dark space: white at ~7.8%, 6 pt corners.
+    /// Arc's hovered/pressed cell on a dark space: white at ~7.8%.
     private func refreshFill(_ on: Bool? = nil, fade: SidebarHoverFade? = nil) {
         let fill = colors.isDark ? NSColor.white.withAlphaComponent(0.078) : NSColor.black.withAlphaComponent(0.05)
         let show = targeted || (on ?? (lit && !selected))
@@ -2098,7 +2097,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
 
     override func layout() {
         super.layout()
-        pressFill.place(in: bounds, corner: 6)
+        pressFill.place(in: bounds, corner: ButtonSize.corner(height: min(bounds.width, bounds.height)))
         emojiHolder.frame = bounds
         // Arc's icon shows only in a cell of 22 pt or more (squeezed cells are dots), so it keeps its 13 pt there. A
         // narrow sidebar's dock (bug-988) keeps icons in narrower cells, drawn smaller, the emoji let out past the cell's

@@ -684,7 +684,7 @@ final class ListPopoverRowButton: NSView {
         self.run = run
         super.init(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = ButtonSize.small.corner
         glyph.image = SidebarSymbols.image(symbol, size: 12, weight: .medium)
         glyph.contentTintColor = .labelColor
         glyph.imageScaling = .scaleNone

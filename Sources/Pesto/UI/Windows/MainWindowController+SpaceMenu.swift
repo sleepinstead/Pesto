@@ -57,7 +57,7 @@ extension MainWindowController {
         guard let window, let item = store.item(id) else { return }
         let store = self.store, shown = item.displayTitle
         let dialog = AppDialog(title: TabRenameDialog.title, actions: TabRenameDialog.actions,
-                               input: shown, icon: .tile("pencil", .blue))
+                               input: shown, icon: .tile("pencil", .main))
         dialog.present(over: window) { response in
             guard response == .alertFirstButtonReturn, let now = store.item(id),
                   case .rename(let name) = TabRenameDialog.outcome(dialog.input ?? "", shown: shown, hasOwnName: now.title != nil)

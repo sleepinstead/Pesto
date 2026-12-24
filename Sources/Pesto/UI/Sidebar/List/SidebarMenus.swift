@@ -717,7 +717,7 @@ enum SidebarMenus {
         guard let setup = entry.presentation.setup else { create([:]); return }
         guard let window else { return }
         let dialog = AppDialog(title: setup.title, message: setup.message,
-            actions: [DialogAction("Add Folder"), .cancel], input: "", placeholder: setup.placeholder, icon: .tile("folder", .blue))
+            actions: [DialogAction("Add Folder"), .cancel], input: "", placeholder: setup.placeholder, icon: .tile("folder", .main))
         dialog.present(over: window) { response in
             guard response == .alertFirstButtonReturn else { return }
             let input = (dialog.input ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

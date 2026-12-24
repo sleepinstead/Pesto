@@ -45,14 +45,14 @@ enum HomeExtraAction {
     case newNote
 }
 
-/// The Default Browser bar at the page's foot: its two buttons, the quiet one grey and the main one blue, and a × at the end.
+/// The Default Browser bar at the page's foot: its two buttons, the quiet one grey and the main one ink, and a × at the end.
 final class HomeDefaultBar: NSView {
     var light = true { didSet { restyle() } }
     var onPrimary: (() -> Void)?
     var onSecondary: (() -> Void)?
     var onClose: (() -> Void)?
     private lazy var secondary = FlatButton("", size: .medium) { [weak self] in self?.onSecondary?() }
-    private lazy var primary = FlatButton("", kind: .hue(.blue), size: .medium) { [weak self] in self?.onPrimary?() }
+    private lazy var primary = FlatButton("", kind: .main, size: .medium) { [weak self] in self?.onPrimary?() }
     private lazy var close = GlyphButton("xmark", points: 11, label: "Close") { [weak self] _ in self?.onClose?() }
 
     override init(frame: NSRect) {

@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.0.7
+
+- Buttons have a new look everywhere: white on dark and black on light, with slightly rounder corners. Red is only for deleting.
+- Toasts drop in at the top right of the page, under the toolbar and the find bar.
+- Swipe or drag a toast up, or to the right, to send it away.
+- Switches, sliders and selected choices in Settings match the new buttons.
+
 ## 0.0.6
 
 - Pesto has a new logo: a ravioli that is also a browser window, with a basil leaf.

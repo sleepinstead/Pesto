@@ -37,13 +37,11 @@ struct DialogActionsTests {
     }
 
     @Test func theMainButtonsColourSaysWhatItDoes() {
-        #expect(DialogActions([DialogAction("Save"), .cancel]).kind(at: 0) == .hue(.blue))
-        #expect(DialogActions([DialogAction("Add", role: .adding), .cancel]).kind(at: 0) == .hue(.green))
-        #expect(DialogActions([DialogAction("Delete", role: .destructive), .cancel]).kind(at: 0) == .hue(.red))
+        #expect(DialogActions([DialogAction("Save"), .cancel]).kind(at: 0) == .main)
+        #expect(DialogActions([DialogAction("Delete", role: .destructive), .cancel]).kind(at: 0) == .red)
         #expect(DialogActions([DialogAction("Delete", role: .destructive), .cancel]).kind(at: 1) == .grey)
         // Force Quit beside Try Again: red words on grey, so one button stands out.
         #expect(DialogActions([DialogAction("Try Again"), DialogAction("Force Quit", role: .destructive), .cancel]).kind(at: 1) == .greyRed)
-        #expect(DialogActions([DialogAction("Update", role: .adding), .cancel]).defaultIndex == 0)
     }
 
     @Test func singleAcknowledgementAcceptsReturnAndEscape() {

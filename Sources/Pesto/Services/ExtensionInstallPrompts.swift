@@ -36,7 +36,7 @@ final class ExtensionInstallPrompts {
     /// The sheet for `ask`, not shown yet.
     static func sheet(for ask: ExtensionInstallAsk, icon: NSImage?) -> AppDialog {
         let text = ExtensionInstallDialogText(ask)
-        return AppDialog(title: text.title, message: text.message ?? "", actions: [DialogAction(ExtensionInstallDialogText.accept, role: .adding), .cancel],
+        return AppDialog(title: text.title, message: text.message ?? "", actions: [DialogAction(ExtensionInstallDialogText.accept), .cancel],
                          icon: .extensionInstall(icon), list: text.heading.map { AppDialog.ListBox(heading: $0, lines: text.lines) })
     }
 

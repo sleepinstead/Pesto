@@ -610,7 +610,7 @@ final class PaneToolbarView: NSView {
             case "reload": b.iconOffset = NSPoint(x: nudge, y: -nudge)
             default: break
             }
-            b.cornerRadius = key == "add" ? 14 : 7
+            b.cornerRadius = key == "add" ? 14 : ButtonSize.corner(height: bh)
             b.iconRowHeight = bh
         }
         // Right group, from the trailing edge, 5 pt in (Arc 1.171, captures and AX reads 8 Nov 2026):
@@ -1010,7 +1010,7 @@ final class ToolbarGlyphButton: NSView {
     private var hover = NSColor.white.withAlphaComponent(0.1)
     private var iconBox: NSSize?
     fileprivate var iconOffset = NSPoint.zero
-    var cornerRadius: CGFloat = 7 { didSet { layer?.cornerRadius = cornerRadius } }
+    var cornerRadius: CGFloat = ButtonSize.medium.corner { didSet { layer?.cornerRadius = cornerRadius } }
     /// Pinned extensions use the address field's press when they appear in the sidebar.
     var scalesOnPress = false
     /// The fill while not hovered (the sidebar's pinned extension grid draws its cells like tiles).
@@ -1022,7 +1022,7 @@ final class ToolbarGlyphButton: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = 7
+        layer?.cornerRadius = cornerRadius
         layer?.cornerCurve = .continuous
         imageView.imageScaling = .scaleNone
         imageView.setAccessibilityElement(false)

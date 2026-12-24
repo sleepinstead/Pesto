@@ -380,6 +380,7 @@ extension MainWindowController {
             // which tests read.
             PestoLog.note("page view: Chromium insets top=\(Int(card.infoBarStrip.height)) left=0 bottom=0 right=0")
         }
+        followToastPage()
     }
 
     /// For tests: where every page view is, for EmbeddedPages work.

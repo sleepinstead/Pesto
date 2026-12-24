@@ -1,26 +1,30 @@
 import CoreGraphics
 
-/// Where a toast rests: 20 pt in from the right and the bottom of the window. A sidebar at the window's right keeps its
-/// place, and the toast sits beside it, over the page. Frames are AppKit's (y up), in window coordinates.
+/// Where a toast rests: 10 pt in from the page's top right corner, where the find bar goes too, so under the toolbar and
+/// beside a sidebar at the window's right. Frames are AppKit's (y up), in window coordinates.
 public enum ToastPlacement {
-    public static let inset: CGFloat = 20
-    /// How far below its place a toast starts, and where it goes: past the window's bottom edge.
-    public static let travel: CGFloat = 80
-    /// More than this between the page and the window's right edge is a sidebar, not the page's margin.
-    static let sidebar: CGFloat = 60
+    public static let inset: CGFloat = 10
 
     /// The widest a toast gets in `window`: it starts no nearer than `inset` to the left edge, and a long text ends in "…".
     public static func limit(page: CGRect, window: CGRect) -> CGFloat {
-        min(ToastLayout.maxWidth, right(page, window) - window.minX - 2 * inset)
+        min(ToastLayout.maxWidth, min(page.maxX, window.maxX) - window.minX - 2 * inset)
     }
 
     public static func frame(size: CGSize, page: CGRect, window: CGRect) -> CGRect {
-        CGRect(x: right(page, window) - inset - size.width, y: window.minY + inset, width: size.width, height: size.height)
+        CGRect(x: min(page.maxX, window.maxX) - inset - size.width, y: max(window.minY + inset, min(page.maxY, window.maxY) - inset - size.height),
+               width: size.width, height: size.height)
     }
 
-    private static func right(_ page: CGRect, _ window: CGRect) -> CGFloat {
-        window.maxX - page.maxX > sidebar ? page.maxX : window.maxX
+    /// The part of `page` a toast may cover: under a toolbar that floats over it, and under its bars or the find bar
+    /// (`findBar`: how far that reaches down, 0 while it is away), which share the page's top.
+    public static func clear(page: CGRect, toolbar: CGFloat = 0, infoBars: CGFloat = 0, findBar: CGFloat = 0) -> CGRect {
+        var page = page
+        page.size.height = max(0, page.height - max(infoBars, toolbar + findBar))
+        return page
     }
+
+    /// How far above its place a toast starts, and where it goes: past the window's top edge, its shadow's line too.
+    public static func travel(from rest: CGRect, window: CGRect) -> CGFloat { window.maxY - rest.minY + 4 }
 }
 
 /// A toast's parts, left to right on one 44 pt row: its tile, words, a key's cap and the words after it, a chevron when
