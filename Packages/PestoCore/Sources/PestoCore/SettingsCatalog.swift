@@ -408,6 +408,8 @@ public enum SettingsCatalog {
         .downloads: [
             SettingsSection(.downloads),
             SettingsSection(rows: [
+                toggle("Show downloads when they finish", \.showsFinishedDownloads, "Your downloads open for a moment, then close by themselves.",
+                       keywords: "done complete list popup sidebar"),
                 choice("Downloads button", ToolbarOptions.Downloads.allCases.map { ($0.title, $0) }, \.toolbar.downloads, "When the toolbar shows it.",
                        enabled: { $0.toolbar.shows(.downloads) }),
             ]),

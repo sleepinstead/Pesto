@@ -110,7 +110,8 @@ extension MainWindowController {
                                                   fromWindow: FloatingSidebarController.inWindow ? Self.popoverFrames(self?.window) : [],
                                                   panelFrame: f?.panelWindow?.frame),
                                               // A sheet on the window (Delete Space's confirmation) keeps it under the dim (bug-1519).
-                                              sheetOpen: f?.sheetUp == true)
+                                              sheetOpen: f?.sheetUp == true,
+                                              downloadShowing: self.map { $0.downloadArriving || $0.downloadLeaving || $0.listPopover?.kind == "downloads" } ?? false)
             if keep.revealedByKey == false { self?.floatingRevealedAt = nil }
             if keep.popupArrived { self?.floatingSidebarPopupHold = nil }
             // And while ⌘E's Site Control Center is on its way, until it opens from the sidebar (bug-995).
@@ -543,7 +544,8 @@ extension MainWindowController {
     /// the + menu, bug-1981), for FloatingSidebarKeepOut.
     static func popoverFrames(_ window: NSWindow?) -> [CGRect] {
         (window?.childWindows ?? []).filter {
-            $0.isVisible && ($0 is ListPopover || $0 is SidebarCreationMenuWindow || NSStringFromClass(type(of: $0)) == "_NSPopoverWindow")
+            if let list = $0 as? ListPopover { return list.holdsSidebar }
+            return $0.isVisible && ($0 is SidebarCreationMenuWindow || NSStringFromClass(type(of: $0)) == "_NSPopoverWindow")
         }.map(\.frame)
     }
 }

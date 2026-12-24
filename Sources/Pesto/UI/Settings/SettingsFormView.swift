@@ -408,11 +408,11 @@ class SettingsRowView: NSView {
     override func layout() {
         super.layout()
         wash.frame = bounds
-        let middle = bounds.height / 2
-        tile?.frame = NSRect(x: SettingsMetrics.cardRowInset + lead, y: (middle - SettingsMetrics.tile / 2).rounded(), width: SettingsMetrics.tile, height: SettingsMetrics.tile)
         let size = controlSize
-        control?.frame = NSRect(x: bounds.width - SettingsMetrics.cardRowInset - size.width, y: (middle - size.height / 2).rounded(), width: size.width, height: size.height)
-        let needed = height(bounds.width), text = textWidth(bounds.width), words = 18 + helpHeight.height, top = (middle - words / 2).rounded()
+        control?.frame = NSRect(x: bounds.width - SettingsMetrics.cardRowInset - size.width, y: ((bounds.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+        let needed = height(bounds.width), text = textWidth(bounds.width), words = 18 + helpHeight.height
+        let middle = SettingsRowLayout.middle(row: bounds.height, words: words, pictures: !row.pictures.isEmpty), top = (middle - words / 2).rounded()
+        tile?.frame = NSRect(x: SettingsMetrics.cardRowInset + lead, y: (middle - SettingsMetrics.tile / 2).rounded(), width: SettingsMetrics.tile, height: SettingsMetrics.tile)
         label.frame = NSRect(x: textX - 2, y: top, width: text + 4, height: 18)
         help?.frame = NSRect(x: textX - 2, y: top + 18, width: text + 4, height: helpHeight.height)
         // A control that grew ("Confirm in the Dialog…") can leave its row's words one line more.

@@ -475,9 +475,10 @@ final class FloatingSidebarController {
     /// The sidebar would go on its own: the pointer moved away (the poll, or the shell's own tracking) or
     /// another app came to the front. It goes unless something keeps it out. The sidebar button and the
     /// window's own actions call `hide` and don't ask.
-    func requestAutomaticHide() {
+    /// `gently`: it came out by itself, for a download, and eases away (DownloadBin.Leaving, bug-2297).
+    func requestAutomaticHide(gently: Bool = false) {
         guard isShown, panel?.keepsSidebarForSpaceMenu(at: now()) != true, !staysShown(), !heldOut else { return }
-        hide(animated: true)
+        hide(animated: true, gently: gently)
     }
 
     /// When Pesto stops being the active app, a sidebar held open by the
@@ -859,7 +860,7 @@ final class FloatingSidebarController {
         usesWindowLights && side == .left && !windowFullScreen() && (window as? FloatingLightsWindow)?.lightsStandOnBar == true
     }
 
-    private func stepLights(shown: Bool) {
+    private func stepLights(shown: Bool, duration: TimeInterval) {
         let lights = windowLights
         let drawn = lights.map { ($0.layer?.presentation() ?? $0.layer)?.position }
         if shown { showWindowLights(true) } else { (window as? FloatingLightsWindow)?.floatingLightsShift = .zero }
@@ -869,7 +870,7 @@ final class FloatingSidebarController {
             step.isAdditive = true
             step.fromValue = NSValue(point: NSPoint(x: was.x - l.position.x, y: was.y - l.position.y))
             step.toValue = NSValue(point: .zero)
-            step.duration = Metrics.hideDuration
+            step.duration = duration
             step.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             l.add(step, forKey: Self.slideKey)
         }
@@ -884,7 +885,7 @@ final class FloatingSidebarController {
     /// `entering`: the sidebar comes out from tucked away; the spring starts from there a beat late,
     /// because its first frames reach the screen ~2–3 frames after the animation is added, and those
     /// frames of the spring were lost (it appeared 25–40 % out, Arc's first frame is at 1 %).
-    private func slide(shown: Bool, entering: Bool = false, completion: @escaping () -> Void) {
+    private func slide(shown: Bool, entering: Bool = false, gently: Bool = false, completion: @escaping () -> Void) {
         guard let layer = slider.layer else { completion(); return }
         let from = entering ? layer.position.x : (layer.presentation()?.position.x ?? layer.position.x)
         CATransaction.begin()
@@ -896,7 +897,16 @@ final class FloatingSidebarController {
         let stay = lightsStay
         if !stay { showWindowLights(true, back: shown ? 0 : abs(slideFrame(shown: true).minX - slideFrame(shown: false).minX)) }
         let animation: CABasicAnimation
-        if shown {
+        if gently {
+            animation = CABasicAnimation()
+            animation.duration = shown ? DownloadBin.Arriving.sidebarSlide : DownloadBin.Leaving.sidebarSlide
+            let c = shown ? DownloadBin.Arriving.curve : DownloadBin.Leaving.curve
+            animation.timingFunction = CAMediaTimingFunction(controlPoints: Float(c.x1), Float(c.y1), Float(c.x2), Float(c.y2))
+            if entering {
+                animation.beginTime = CACurrentMediaTime() + Metrics.firstFrameDelay
+                animation.fillMode = .backwards
+            }
+        } else if shown {
             // Arc's reveal (PestoCore's FloatingSidebarSpring): lands in ~0.115 s, swings ~4 pt past, settles by ~0.25 s.
             let arc = FloatingSidebarSpring.reveal(travel: Double(shell.sidebarWidth + FloatingSidebarGeometry.margin))
             let spring = CASpringAnimation()
@@ -923,7 +933,7 @@ final class FloatingSidebarController {
         CATransaction.begin()
         let lag = stay ? nil : startLightsReadout(shown: shown)
         CATransaction.setCompletionBlock { MainActor.assumeIsolated { lag?.end(); completion() } }
-        if stay { stepLights(shown: shown) } else { stopSlide() }
+        if stay { stepLights(shown: shown, duration: gently ? animation.duration : Metrics.hideDuration) } else { stopSlide() }
         // In full screen the lights are the system's, not in the sidebar's row.
         let lightsRide = !stay && (window as? FloatingLightsWindow)?.floatingLightsShift != nil
         for l in lightsRide ? slidingLayers : [layer, shadowView.layer].compactMap({ $0 }) { l.add(animation, forKey: Self.slideKey) }
@@ -1556,7 +1566,8 @@ final class FloatingSidebarController {
     /// `why`, for pesto.log: what brought it out (bug-679 asks what brought it back after a swipe out of the
     /// Library on a reporter's Mac, where no test made it come back).
     /// `then`: once it is out (at once when it already is), e.g. to hang a popover from it (bug-995); not when it can't come out.
-    func show(why: String = "asked", then: (() -> Void)? = nil) {
+    /// `gently`: for a download, not the pointer (DownloadBin.Arriving, bug-2297).
+    func show(why: String = "asked", gently: Bool = false, then: (() -> Void)? = nil) {
         if isShown, sidebarHidden() { then?(); return }
         guard !isShown, sidebarHidden() else { return }
         PestoLog.note("floating sidebar out: \(why)")
@@ -1586,7 +1597,7 @@ final class FloatingSidebarController {
         // Staged with it already; back from a hide in flight it is set here.
         setRevealRoom(ceil(FloatingSidebarGeometry.revealOvershoot(sidebarWidth: shell.sidebarWidth)) + 2)
         let generation = transitionGeneration
-        slide(shown: true, entering: tucked) { [weak self] in
+        slide(shown: true, entering: tucked, gently: gently) { [weak self] in
             guard let self, self.transitionGeneration == generation, self.isShown else { return }
             self.setRevealRoom(0)
             // Its buttons slid in under a resting pointer (bug-1546).
@@ -1684,7 +1695,7 @@ final class FloatingSidebarController {
         reattach(floating: false)
     }
 
-    func hide(animated: Bool) {
+    func hide(animated: Bool, gently: Bool = false) {
         // A synchronous hide also finishes a hide already in flight (for example,
         // before a traffic-light action). Repeated animated exits do not restart it.
         guard isShown || (!animated && shell.sidebarDetached), panel != nil else { return }
@@ -1707,7 +1718,7 @@ final class FloatingSidebarController {
             PointerHover.sweep(window: self.window)
         }
         guard animated else { finish(); return }
-        slide(shown: false) { finish() }
+        slide(shown: false, gently: gently) { finish() }
     }
 
     /// The sidebar is about to be anchored (⌘S while floating): put it back in the

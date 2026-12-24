@@ -862,6 +862,8 @@ public struct AppSettings: Codable, Equatable {
     /// between spaces and into the Library, as in Arc. Off, it scrolls nothing sideways and switches nothing; clicks,
     /// the space bar, shortcuts and a mouse's wheel still switch spaces (LibrarySwipe.pages).
     public var swipeBetweenSpaces: Bool = true
+    /// The Downloads menu opens for a moment as a download finishes (DownloadBin.showsFinished).
+    public var showsFinishedDownloads: Bool = true
     /// Arc's General ▸ "Warn before quitting" (shouldWarnBeforeQuitting), on by default as in Arc (bug-1999): ⌘Q asks
     /// "Quit Pesto?" first, so a ⌘Q meant as ⌘W doesn't close the browser. Its "Don't ask again" switch turns it off.
     public var warnBeforeQuitting: Bool = true
@@ -1431,6 +1433,7 @@ extension AppSettings {
         powerSavingLowBatteryOnly = try c.decodeIfPresent(Bool.self, forKey: .powerSavingLowBatteryOnly) ?? false
         keepInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .keepInMenuBar) ?? false
         autoArchiveEnabled = try c.decodeIfPresent(Bool.self, forKey: .autoArchiveEnabled) ?? true
+        showsFinishedDownloads = (try? c.decodeIfPresent(Bool.self, forKey: .showsFinishedDownloads)) ?? true
         autoArchiveToast = (try? c.decodeIfPresent(Bool.self, forKey: .autoArchiveToast)) ?? true
         tabSleepTimerEnabled = try c.decodeIfPresent(Bool.self, forKey: .tabSleepTimerEnabled) ?? true
         tabSleepAfter = (try? c.decodeIfPresent(TabSleepThreshold.self, forKey: .tabSleepAfter)) ?? .fourHours

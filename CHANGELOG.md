@@ -2,6 +2,14 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.0.9
+
+- Your downloads open for a moment when one finishes, and a closed sidebar comes out with them. Settings → Downloads turns it off.
+- The icon that flew across the page as a download started is gone.
+- The list and the sidebar leave quickly and smoothly, one right after the other.
+- Titles in Settings line up with the pictures beside them.
+- The search list no longer has a Downloads link. ⇧⌘J and the sidebar's button open your downloads.
+
 ## 0.0.8
 
 - Settings is reorganized, with fewer and shorter pages. Appearance, Spaces and Downloads have pages of their own, and it opens faster.

@@ -67,7 +67,7 @@ extension MainWindowController {
     private func searchRows(_ query: String) -> [ListPopover.Row] {
         let list = searchLists()
         let rows = SearchPanelList.rows(open: list.open, closed: list.closed, visited: list.visited, query: query, only: searchPanelSection,
-                                        links: isIncognito ? [.downloads, .bookmarks] : SearchPanelList.Link.allCases)
+                                        links: isIncognito ? [.bookmarks] : SearchPanelList.Link.allCases)
         return rows.map(searchRow)
     }
 
@@ -104,7 +104,6 @@ extension MainWindowController {
             return .init(title: link.title, symbol: link.symbol, trailing: .chevron) { [weak self] in
                 guard let self else { return false }
                 switch link {
-                case .downloads: DispatchQueue.main.async { self.showDownloadsPanel() }
                 case .history: self.app.perform(HistoryPage.action)
                 case .bookmarks: self.store.createTab(url: "chrome://bookmarks", window: self.windowID)
                 }
@@ -165,16 +164,44 @@ extension MainWindowController {
 
     func toggleDownloadsPanel() { if !closesOpenPanel("downloads") { showDownloadsPanel() } }
 
-    /// A starting download's glyph reached the Downloads button: the menu opens from it, without taking the keyboard, and
-    /// goes by itself.
-    func downloadLanded() {
-        guard !isTornDown, let window else { return }
-        if let open = listPopover, open.kind == "downloads" { return open.stay() }
-        let key = NSApp.keyWindow
-        guard DownloadBin.opensList(landed: true, panelOpen: listPopover != nil || siteControlCenter.isShown || PestoMenu.isOpen,
-                                    dialogOpen: window.attachedSheet != nil,
-                                    otherWindowInFront: key != nil && key !== window && key?.parent !== window) else { return }
-        showDownloadsPanel(byItself: true)
+    /// A download finished: the Downloads menu opens from the sidebar's button, without taking the keyboard, and goes by
+    /// itself. A closed sidebar comes out first, and the menu opens once it is there.
+    func showFinishedDownload() {
+        guard opensForFinishedDownload, !downloadArriving else { return }
+        if let open = listPopover { return open.stay() }
+        guard !sidebarVisible, let floating = floatingSidebar else { return showDownloadsPanel(byItself: true) }
+        downloadArriving = true
+        floating.show(why: "a finished download", gently: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + DownloadBin.Arriving.sidebarSlide) { [weak self] in
+            guard let self else { return }
+            self.downloadArriving = false
+            // A dialog or another list may have come up meanwhile.
+            if self.opensForFinishedDownload, self.listPopover == nil { self.showDownloadsPanel(byItself: true) }
+            self.sidebarLeavesAfterDownload()
+        }
+    }
+
+    private var opensForFinishedDownload: Bool {
+        guard !isTornDown, let window else { return false }
+        let key = NSApp.keyWindow, other = listPopover.map { $0.kind != "downloads" } ?? false
+        return DownloadBin.showsFinished(setting: store.settings.showsFinishedDownloads, windowInView: isOnShowingDesktop,
+                                         pageFullscreen: shell.contentFullscreen,
+                                         panelOpen: other || siteControlCenter.isShown || commandBar.isOpen || PestoMenu.isOpen,
+                                         // Settings and Import are cards over the window.
+                                         dialogOpen: window.attachedSheet != nil || window.childWindows?.contains { ($0 as? BrowserCardWindow)?.isUp == true } == true,
+                                         otherWindowInFront: key != nil && key !== window && key?.parent !== window)
+    }
+
+    /// The menu closed, or none opened: a closed sidebar eases back in a moment after it (DownloadBin.Leaving), unless the
+    /// pointer is over it (bug-2296, bug-2297).
+    func sidebarLeavesAfterDownload() {
+        guard let floating = floatingSidebar, floating.isShown, !downloadLeaving, !downloadArriving, listPopover?.kind != "downloads" else { return }
+        downloadLeaving = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + DownloadBin.Leaving.sidebarWait) { [weak self, weak floating] in
+            self?.downloadLeaving = false
+            guard let floating, floating.panelWindow?.frame.contains(floating.pointer) != true else { return }
+            floating.requestAutomaticHide(gently: true)
+        }
     }
 
     func showDownloadsPanel(byItself: Bool = false) {
@@ -213,7 +240,10 @@ extension MainWindowController {
                 })
             }
             return rows
-        } onClose: { [weak self] in self?.listPopover = nil }
+        } onClose: { [weak self] in
+            self?.listPopover = nil
+            self?.sidebarLeavesAfterDownload()
+        }
         panel.leavesByItself = byItself
         open(panel) { _ = (DownloadHistory.shared.entries.count, DownloadHistory.shared.live.map(\.percent)) }
     }

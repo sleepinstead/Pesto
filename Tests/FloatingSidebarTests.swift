@@ -1233,6 +1233,23 @@ enum FloatingSidebarTests {
         expect(sidebar.isShown && host.superview === shell && !panel.isVisible, "out again, it is back in the window, never in its panel")
         sidebar.hide(animated: false)
         drainAnimations()
+        // bug-2297: after a download it eases away; from the pointer it still goes at Arc's pace.
+        func slide() -> TimeInterval { shell.sidebarHost.superview?.layer?.animation(forKey: "slide")?.duration ?? 0 }
+        sidebar.show()
+        drainAnimations()
+        sidebar.hide(animated: true)
+        let quick = slide()
+        drainAnimations()
+        sidebar.show()
+        drainAnimations()
+        sidebar.hide(animated: true, gently: true)
+        expect(quick < 0.15 && slide() == DownloadBin.Leaving.sidebarSlide, "a gentle hide takes its time (\(quick), \(slide()))")
+        drainAnimations()
+        expect(!sidebar.isShown && !shell.sidebarDetached, "a gentle hide brings the sidebar home too")
+        sidebar.show(gently: true)
+        expect(slide() == DownloadBin.Arriving.sidebarSlide, "for a download it comes in at its own pace (\(slide()))")
+        drainAnimations()
+        sidebar.hide(animated: false)
         window.close()
     }
 

@@ -20,7 +20,8 @@ struct SearchPanelListTests {
         expected += open.prefix(5).map(L.Row.entry)
         expected += [.more(.open), .heading("Recently Closed")]
         expected += closed.map(L.Row.entry)
-        expected += [.separator, .link(.downloads), .link(.history), .link(.bookmarks)]
+        // Downloads has its own button and ⇧⌘J.
+        expected += [.separator, .link(.history), .link(.bookmarks)]
         #expect(rows == expected)
     }
 

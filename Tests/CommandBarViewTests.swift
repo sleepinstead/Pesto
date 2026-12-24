@@ -265,7 +265,7 @@ enum CommandBarViewTests {
         dock.layoutSubtreeIfNeeded()
         window.orderFront(nil)
         expect(ui.downloadsAnchor === toolbars, "from the keyboard it is the toolbar's")
-        expect(ui.downloadsAnchors.shownFirst !== toolbars, "a download that starts flies to the sidebar's")
+        expect(ui.downloadsAnchors.shownFirst !== toolbars, "a finished download's list opens from the sidebar's")
         guard let downloads = all(SidebarGlyphButton.self, in: dock).first(where: { $0.accessibilityLabel() == "Downloads" }) else { return expect(false, "the dock has Downloads") }
         click(downloads.convert(NSPoint(x: downloads.bounds.midX, y: downloads.bounds.midY), to: nil), in: window)
         expect(from === downloads, "pressed in the sidebar, the list hangs from the sidebar's button")

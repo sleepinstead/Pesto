@@ -667,6 +667,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// ⌃Space slid the hidden sidebar out and it hasn't gone back since: Esc or a click outside it sends it back (bug-1094).
     var floatingOpenedByKey = false
 
+    /// A closed sidebar is coming out for a finished download, whose menu opens once it is there (bug-2296).
+    var downloadArriving = false
+    /// The Downloads menu just went, and the sidebar is about to follow it (bug-2297).
+    var downloadLeaving = false
+
     /// What had the keys when ⌃Space's ring took them (SidebarKeyRing, bug-1387): Esc gives them back.
     weak var keyRingResponder: NSResponder?
 
@@ -1285,14 +1290,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             PestoLog.note("Download \(download.identifier) \(download.state == .cancelled ? "cancelled" : "failed"): \(download.receivedBytes) of \(download.totalBytes) bytes")
         }
         if inserted { ChromeDownloadAnimation.suppress() }
-        // A download asking where to save flies, and is listed, once the panel has given it a place, never on Cancel
-        // (bug-1645). Chrome's own list doesn't show a download without one either.
+        // A download asking where to save is listed once the panel has given it a place, never on Cancel (bug-1645). Chrome's
+        // own list doesn't show a download without one either.
         let asks = sourceBrowser.map { DownloadDestinations.location(profileID: DownloadDestinations.profileID(
             profilePath: $0.isIncognito ? nil : $0.profilePath)).askWhereToSave } ?? false
-        let placed = DownloadBin.flies(asksWhereToSave: asks, hasFileName: !download.fullPath.isEmpty)
-        if placed, flownDownloads.insert(download.identifier).inserted {
-            flyDownload(download)
-        }
+        let placed = DownloadBin.hasPlace(asksWhereToSave: asks, hasFileName: !download.fullPath.isEmpty)
         // Progress and failures show in the downloads list, as in Arc (it has no download toast).
         if placed {
             DownloadHistory.shared.report(id: download.identifier, name: name, path: download.fullPath, received: download.receivedBytes,
@@ -1305,6 +1307,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
                                        incognito: isIncognito)
             // The address's scheme only, never the file: tests wait for this line.
             PestoLog.note("Download finished from a \(URL(string: download.url)?.scheme ?? "unknown"): address")
+            showFinishedDownload()
         }
         downloadWatchdog.report(download.identifier, active: placed && download.state == .inProgress && !download.paused)
     }
@@ -1345,37 +1348,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         self.reportFromPesto = false
     }
 
-    /// Arc's download animation: a download glyph is thrown at the Downloads button from the pointer (DownloadFlight). The
-    /// button shows the running downloads' ring (DownloadsButtonView).
-    private func flyDownload(_ download: PestoDownloadInfo) {
-        let anchor = sidebarUI.downloadsAnchors.shownFirst, host = anchor?.window
-        let onSpace = window?.isOnActiveSpace == true && !debugOffActiveSpace
-        let shown = host?.isVisible == true && anchor?.isHiddenOrHasHiddenAncestor == false
-        // Never at a window on a Space that isn't in front: the flight's panel brought it into view (bug-1459).
-        if let window, let anchor, let host,
-           DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: onSpace, buttonShown: shown) {
-            let glyph = host.convertToScreen(anchor.convert(anchor.bounds, to: nil))
-            let landed = { [weak self, weak anchor] in
-                if !ReduceMotion.isOn, let anchor { DownloadFlight.bounce(anchor) }
-                self?.downloadLanded()
-            }
-            if ReduceMotion.isOn { landed() } else {
-                DownloadFlight.launch(over: window, from: NSEvent.mouseLocation, to: NSPoint(x: glyph.midX, y: glyph.midY), landed: landed)
-            }
-            PestoLog.note("Download \(download.identifier) flight: thrown")
-        } else {
-            PestoLog.note("Download \(download.identifier) flight: none (visible=\(window?.isVisible == true ? 1 : 0) onSpace=\(onSpace ? 1 : 0) button=\(shown ? 1 : 0))")
-        }
-    }
-
     /// The open pop-up list (MainWindowController+Panels).
     var listPopover: ListPopover?
     /// The longer list Show All opened in the search panel.
     var searchPanelSection: SearchPanelList.Section?
 
     private var finishedDownloads: Set<UInt32> = []
-    /// Downloads whose glyph flew to the button: once each, after a save panel's answer when it asks (bug-1645).
-    private var flownDownloads: Set<UInt32> = []
 
     func browserManager(fullscreen: Bool, tabID: UUID) {
         guard let window else { return }

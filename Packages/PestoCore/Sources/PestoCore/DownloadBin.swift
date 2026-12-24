@@ -35,33 +35,46 @@ public enum DownloadBin {
     /// fades as the file lands on the bin, finished or not. Pesto popped a check in for 1.2 s.
     public static func marksFinish(finished: Bool) -> Bool { false }
 
-    /// Arc's download animation, the bin and the download's row in the downloads list, for a download that has just
-    /// started. With "Ask Where to Save Each File" they wait for the save panel's answer: a download with no file name
-    /// yet is still asking (Chromium reports it before the panel opens), and one cancelled there never gets a name.
-    /// Pesto threw the file at the Library button while the panel was open and left it after Cancel (bug-1645), and kept a
-    /// "Cancelled" row for it, where Arc and Chrome's own list show nothing. A profile that doesn't ask has nothing to
-    /// wait for.
-    public static func flies(asksWhereToSave: Bool, hasFileName: Bool) -> Bool { hasFileName || !asksWhereToSave }
+    /// Whether a download has its place, and is listed. With "Ask Where to Save Each File" it waits for the save panel's
+    /// answer: a download with no file name yet is still asking (Chromium reports it before the panel opens), and one
+    /// cancelled there never gets a name. Pesto kept a "Cancelled" row for it, where Arc and Chrome's own list show nothing
+    /// (bug-1645). A profile that doesn't ask has nothing to wait for.
+    public static func hasPlace(asksWhereToSave: Bool, hasFileName: Bool) -> Bool { hasFileName || !asksWhereToSave }
 
-    /// Whether the download glyph flies at a window's downloads button (DownloadFlight): only at a window on the Space in
-    /// front with its downloads button shown. A Little Window's downloads land on the main window's button; with that
-    /// window full screen on another Space (still visible to AppKit), the flight's panel, a child window of it, switched
-    /// to that Space and back while Pesto was active: the first download from each new Little Window (bug-1459, the reporter's
-    /// video on 0.1.71). The file still lands on the button; only the throw is left out.
-    public static func flies(windowVisible: Bool, onActiveSpace: Bool, buttonShown: Bool) -> Bool {
-        windowVisible && onActiveSpace && buttonShown
-    }
-
-    /// Whether the Downloads menu opens by itself as a download's glyph lands on the button: never over another list or a
-    /// dialog, and not in a window that another of Pesto's (a Little Window) is in front of.
-    public static func opensList(landed: Bool, panelOpen: Bool, dialogOpen: Bool, otherWindowInFront: Bool) -> Bool {
-        landed && !panelOpen && !dialogOpen && !otherWindowInFront
+    /// Whether the Downloads menu opens by itself as a download finishes (Settings ▸ Downloads), a closed sidebar coming out
+    /// with it (bug-2296). Nothing moves when one starts. Only in a window on the Space in front: a panel over one on
+    /// another Space brought that Space into view (bug-1459). Never over a page in full screen (a video), another list, the
+    /// command bar or a dialog, nor in a window that another of Pesto's (a Little Window) is in front of.
+    public static func showsFinished(setting: Bool, windowInView: Bool, pageFullscreen: Bool, panelOpen: Bool, dialogOpen: Bool,
+                                     otherWindowInFront: Bool) -> Bool {
+        setting && windowInView && !pageFullscreen && !panelOpen && !dialogOpen && !otherWindowInFront
     }
 
     /// The menu that opened by itself goes by itself, this long after the pointer was last over it. One the person clicked
     /// or typed in stays, as one they opened does.
     public static let listStays: TimeInterval = 4
     public static func listLeaves(taken: Bool, idle: TimeInterval, stays: TimeInterval = listStays) -> Bool { !taken && idle >= stays }
+
+    /// How a closed sidebar comes in for a finished download, and the menu once it is out (bug-2297): it comes at once and
+    /// settles without the swing of a sidebar the pointer called.
+    public enum Arriving {
+        public static let sidebarSlide: TimeInterval = 0.24
+        public static let curve = (x1: 0.2, y1: 0.7, x2: 0.3, y2: 1.0)
+        public static let menuFade: TimeInterval = 0.13
+        /// The menu grows from this much of its size.
+        public static let menuScale = 0.92
+    }
+
+    /// How the menu that opened by itself goes, and after it the sidebar that came out for the download (bug-2297): the menu
+    /// fades back into its button, and the sidebar slides away right behind it, a quarter of a second in all. Arc's pace for a sidebar the pointer left,
+    /// 0.1 s for both at once, felt forced where nobody had moved; two thirds of a second felt way too slow.
+    public enum Leaving {
+        public static let menuFade: TimeInterval = 0.12
+        public static let sidebarWait: TimeInterval = 0.05
+        public static let sidebarSlide: TimeInterval = 0.2
+        /// The slide's curve: off gently, with a soft end.
+        public static let curve = (x1: 0.3, y1: 0.0, x2: 0.4, y2: 1.0)
+    }
 
     /// The Downloads menu lists this many, newest first; a search goes through all of them, and Show All opens the page.
     public static let listed = 5

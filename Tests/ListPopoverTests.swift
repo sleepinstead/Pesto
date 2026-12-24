@@ -162,7 +162,7 @@ enum ListPopoverTests {
 }
 
 extension ListPopoverTests {
-    /// A starting download's menu: the keyboard stays with the page, it is small, and one that was asked for doesn't leave.
+    /// A finished download's menu: the keyboard stays with the page, it is small, and one that was asked for doesn't leave.
     @MainActor
     fileprivate static func opensByItself() {
         let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 500, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
@@ -196,7 +196,11 @@ extension ListPopoverTests {
         let asked = open(byItself: false) { closed = true }
         wait(1.6)
         expect(!closed, "one that was asked for stays")
+        // bug-2297: the list fades for longer than the sidebar waits; still counted, it kept the sidebar from easing away, which
+        // then went at the pointer's speed.
+        expect(asked.holdsSidebar, "an open list keeps the sidebar out")
         asked.dismiss()
+        expect(asked.isVisible && !asked.holdsSidebar, "one fading away no longer does")
         window.close()
         let list = ListPopoverView(width: ListPanelLayout.Small.width, search: ("Search downloads", ""), look: .small)
         let links: [ListPopover.Row] = [.separator, .init(title: "Open Downloads Folder", symbol: "folder") { false }, .init(title: "Show All Downloads", symbol: "arrow.down.circle") { false }]

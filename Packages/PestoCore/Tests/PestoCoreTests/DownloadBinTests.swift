@@ -16,15 +16,14 @@ struct DownloadBinTests {
         #expect(DownloadBin.ink == RGB(0x2A / 255.0, 0x2E / 255.0, 0xFF / 255.0))
     }
 
-    /// With "Ask Where to Save Each File" the animation and the bin wait for the save panel's answer: a download with no
-    /// file name yet is still asking, and one cancelled there never gets one. Pesto threw the file at the Downloads button
-    /// while the panel was open, and after Cancel. A profile that doesn't ask has nothing to wait for (bug-491's bin).
+    /// With "Ask Where to Save Each File" the list waits for the save panel's answer: a download with no file name yet is
+    /// still asking, and one cancelled there never gets one. A profile that doesn't ask has nothing to wait for.
     @Test(.bug(id: "bug-1645"))
-    func theAnimationWaitsForTheSavePanel() {
-        #expect(!DownloadBin.flies(asksWhereToSave: true, hasFileName: false))
-        #expect(DownloadBin.flies(asksWhereToSave: true, hasFileName: true))
-        #expect(DownloadBin.flies(asksWhereToSave: false, hasFileName: false))
-        #expect(DownloadBin.flies(asksWhereToSave: false, hasFileName: true))
+    func theListWaitsForTheSavePanel() {
+        #expect(!DownloadBin.hasPlace(asksWhereToSave: true, hasFileName: false))
+        #expect(DownloadBin.hasPlace(asksWhereToSave: true, hasFileName: true))
+        #expect(DownloadBin.hasPlace(asksWhereToSave: false, hasFileName: false))
+        #expect(DownloadBin.hasPlace(asksWhereToSave: false, hasFileName: true))
     }
 
     /// bug-1718, 0.1.71 on macOS 27): hovering the download's thumbnail over the Downloads button
@@ -54,31 +53,78 @@ struct DownloadBinTests {
         #expect(DownloadRow.speedText(0) == nil)
         #expect(DownloadRow.speedText(.infinity) == nil)
     }
-
-    /// A Little Window's download lands on the main window's Downloads button. With that window full screen on another
-    /// Space, Pesto still threw the glyph at it: the flight's panel, a child window, brought the window into view for a
-    /// moment. The glyph only flies at a window on the Space in front with its Downloads button shown.
-    @Test(.bug(id: "bug-1459"))
-    func theGlyphFliesOnlyAtAWindowOnTheSpaceInFront() {
-        #expect(DownloadBin.flies(windowVisible: true, onActiveSpace: true, buttonShown: true))
-        // Full screen on another Space: visible to AppKit, but not in front.
-        #expect(!DownloadBin.flies(windowVisible: true, onActiveSpace: false, buttonShown: true))
-        // Minimised or hidden, or the sidebar (and its Downloads button) out of sight.
-        #expect(!DownloadBin.flies(windowVisible: false, onActiveSpace: false, buttonShown: true))
-        #expect(!DownloadBin.flies(windowVisible: true, onActiveSpace: true, buttonShown: false))
-    }
 }
 
-/// A download that starts flies into the sidebar's Downloads icon, and the Downloads menu opens from it.
-@Suite struct DownloadStartTests {
-    /// With a Downloads button in the toolbar too, the glyph flew there and the menu opened there: the one furthest right won.
+/// A download that finishes opens the Downloads menu from the sidebar's Downloads icon.
+@Suite struct DownloadFinishTests {
+    /// With a Downloads button in the toolbar too, the menu opened there: the one furthest right won.
     @Test func theSidebarsIconComesBeforeTheToolbars() {
         let sidebar = PanelButton(x: 260, comesFirst: true), toolbar = PanelButton(x: 1200)
         #expect(PanelButton.pick([toolbar, sidebar]) == 1)
         #expect(PanelButton.pick([sidebar, toolbar]) == 0)
-        // Hidden sidebar: the toolbar's. None at all: nothing to fly at.
+        // Hidden sidebar: the toolbar's. None at all: nothing to hang from.
         #expect(PanelButton.pick([toolbar]) == 0)
         #expect(PanelButton.pick([]) == nil)
+    }
+
+    private func shows(setting: Bool = true, inView: Bool = true, fullscreen: Bool = false, panel: Bool = false, dialog: Bool = false,
+                       other: Bool = false) -> Bool {
+        DownloadBin.showsFinished(setting: setting, windowInView: inView, pageFullscreen: fullscreen, panelOpen: panel, dialogOpen: dialog,
+                                  otherWindowInFront: other)
+    }
+
+    /// The menu opens by itself as a download finishes, with its switch in Settings ▸ Downloads on: never over a page in full
+    /// screen (a video), another list or a dialog, nor behind a Little Window.
+    @Test(.bug(id: "bug-2296"))
+    func aFinishedDownloadShows() {
+        #expect(shows())
+        #expect(!shows(setting: false))
+        #expect(!shows(fullscreen: true) && !shows(panel: true) && !shows(dialog: true) && !shows(other: true))
+    }
+
+    /// A Little Window's download finishes in the main window's list. With that window full screen on another Space, a panel
+    /// opened over it brought the window into view.
+    @Test(.bug(id: "bug-1459"))
+    func onlyInAWindowOnTheSpaceInFront() {
+        #expect(!shows(inView: false))
+    }
+
+    /// On unless switched off, also in settings saved before there was a switch, and found on the Downloads page.
+    @Test func theSwitchIsOnUntilTurnedOff() throws {
+        #expect(try JSONDecoder().decode(AppSettings.self, from: Data("{}".utf8)).showsFinishedDownloads)
+        var off = AppSettings()
+        off.showsFinishedDownloads = false
+        #expect(try !JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(off)).showsFinishedDownloads)
+    }
+
+    /// It stays out while its menu is on its way and open, wherever the pointer is, and goes after.
+    @Test(.bug(id: "bug-2296"))
+    func theSidebarStaysOutUntilTheMenuCloses() {
+        #expect(FloatingSidebarKeepOut(downloadShowing: true).staysOut(now: Date()))
+        #expect(!FloatingSidebarKeepOut(downloadShowing: false).staysOut(now: Date()))
+    }
+
+    /// The menu and the sidebar both went in a tenth of a second, at the same moment ("very sudden and forced"). The menu
+    /// fades into its button with the sidebar right behind it. Over two thirds of a second it was "way too slow".
+    @Test(.bug(id: "bug-2297"))
+    func theyLeaveOneAfterTheOther() {
+        let leaves = DownloadBin.Leaving.self
+        #expect(leaves.menuFade > 0.1 && leaves.menuFade <= 0.15)
+        #expect(leaves.sidebarWait > 0 && leaves.sidebarWait <= leaves.menuFade)
+        #expect(leaves.sidebarSlide >= 0.16 && leaves.sidebarWait + leaves.sidebarSlide <= 0.28)
+        // A soft start, and a soft end.
+        #expect(leaves.curve.x1 > leaves.curve.y1 && leaves.curve.y2 > leaves.curve.x2)
+    }
+
+    /// The sidebar came out in a tenth of a second and swung past its place, as for a pointer at the edge. For a download it
+    /// comes at once and settles softly. Eased in over 0.45 s it was "really slow".
+    @Test(.bug(id: "bug-2297"))
+    func theSidebarComesAtOnceAndSettlesSoftly() {
+        let comes = DownloadBin.Arriving.self
+        #expect(comes.sidebarSlide >= 0.18 && comes.sidebarSlide <= 0.28)
+        // Off at speed, slowing into its place, and never past it.
+        #expect(comes.curve.y1 > comes.curve.x1 && comes.curve.y2 == 1 && comes.curve.x2 < 0.5)
+        #expect(comes.menuFade <= 0.15 && comes.menuScale >= 0.9)
     }
 
     @Test func aPressedButtonOpensItsOwnMenu() {
@@ -88,14 +134,6 @@ struct DownloadBinTests {
     /// Search and Extensions keep to the one furthest right.
     @Test func withoutAFirstOneTheRightmostWins() {
         #expect(PanelButton.pick([PanelButton(x: 40), PanelButton(x: 900), PanelButton(x: 300)]) == 1)
-    }
-
-    @Test func theMenuOpensAsTheGlyphLands() {
-        #expect(DownloadBin.opensList(landed: true, panelOpen: false, dialogOpen: false, otherWindowInFront: false))
-        #expect(!DownloadBin.opensList(landed: false, panelOpen: false, dialogOpen: false, otherWindowInFront: false))
-        #expect(!DownloadBin.opensList(landed: true, panelOpen: true, dialogOpen: false, otherWindowInFront: false))
-        #expect(!DownloadBin.opensList(landed: true, panelOpen: false, dialogOpen: true, otherWindowInFront: false))
-        #expect(!DownloadBin.opensList(landed: true, panelOpen: false, dialogOpen: false, otherWindowInFront: true))
     }
 
     @Test func itGoesByItselfUnlessItIsUsed() {

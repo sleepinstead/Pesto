@@ -37,12 +37,11 @@ public enum SearchPanelList {
     }
 
     public enum Link: String, Equatable, Sendable, CaseIterable {
-        case downloads, history, bookmarks
+        case history, bookmarks
 
         public var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
         public var symbol: String {
             switch self {
-            case .downloads: return "arrow.down.circle"
             case .history: return "clock"
             case .bookmarks: return "bookmark"
             }

@@ -5,7 +5,7 @@ import AppKit
 @MainActor
 final class SettingsPictureChoice: NSView {
     /// The picture, with 4 pt round it for the ring, and its name.
-    static let cell = NSSize(width: 80, height: 74), gap: CGFloat = 6
+    static let cell = NSSize(width: 80, height: SettingsRowLayout.pictureCell), gap: CGFloat = 6
 
     var picked: (Int) -> Void = { _ in }
     var selection = 0 { didSet { for (i, c) in cells.enumerated() { c.isChosen = i == selection } } }
@@ -61,7 +61,7 @@ final class SettingsPictureChoice: NSView {
                       in: NSRect(x: -8, y: 57, width: bounds.width + 16, height: 16), alignment: .center)
         }
         override var clipsToBounds: Bool { get { false } set {} }
-        override func drawFocusRingMask() { NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: 80, height: 54), xRadius: 11, yRadius: 11).fill() }
+        override func drawFocusRingMask() { NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: 80, height: SettingsRowLayout.pictureBox), xRadius: 11, yRadius: 11).fill() }
         override func press() { action() }
         override func mouseDown(with event: NSEvent) { if isEnabled { action() } }
         override func accessibilityRole() -> NSAccessibility.Role? { .radioButton }

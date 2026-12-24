@@ -1850,7 +1850,7 @@ bug-1452 Packages/PestoCore/Tests/PestoCoreTests/AbidRequestsTests.swift::pagesG
 bug-1452 Packages/PestoCore/Tests/PestoCoreTests/AbidRequestsTests.swift::theRowTogglesTheSiteWithItsSubdomains  858b28e479ce
 bug-1452 Tests/BrowserManagerLifecycleTests.swift::keptLightCase  05d06a194e55
 bug-1453 Packages/PestoCore/Tests/PestoCoreTests/AbidRequestsTests.swift::saysWhatSyncCarries  b0bce0aef808
-bug-1459 Packages/PestoCore/Tests/PestoCoreTests/DownloadBinTests.swift::theGlyphFliesOnlyAtAWindowOnTheSpaceInFront  322790cb76b1
+bug-1459 Packages/PestoCore/Tests/PestoCoreTests/DownloadBinTests.swift::onlyInAWindowOnTheSpaceInFront  37be5cf8b8fa
 bug-1459 Packages/PestoCore/Tests/PestoCoreTests/SavePanelHostTests.swift::aFullScreenWindowOnAnotherSpaceIsPassedOverForTheWindowInFront  9bd2ad637366
 bug-1459 Packages/PestoCore/Tests/PestoCoreTests/SavePanelHostTests.swift::theWindowInFrontKeepsThePanelAndOneWithASheetGetsAPanelBesideIt  d39b8c329263
 bug-1459 Packages/PestoCore/Tests/PestoCoreTests/SavePanelHostTests.swift::withNoWindowOnTheSpaceInFrontThePanelOpensOnItsOwn  0800195b30d4
@@ -1999,7 +1999,7 @@ bug-1597 Packages/PestoCore/Tests/PestoCoreTests/ToolbarCompositionTests.swift::
 bug-1607 Packages/PestoCore/Tests/PestoCoreTests/LinkTabPlacementTests.swift::withTheSettingOnCommandClickedTabsLineUpBelowTheirPage  e7653821b66d
 bug-1611 Packages/PestoCore/Tests/PestoCoreTests/TabSwitcherKeysTests.swift::theArrowsMoveEitherWayAsInArc  750708f623d1
 bug-1631 Tests/FloatingSidebarTests.swift::comesOutOnTheRight  6b4cbcc99ad2
-bug-1645 Packages/PestoCore/Tests/PestoCoreTests/DownloadBinTests.swift::theAnimationWaitsForTheSavePanel  4a2caa02caf3
+bug-1645 Packages/PestoCore/Tests/PestoCoreTests/DownloadBinTests.swift::theListWaitsForTheSavePanel  228191aee607
 bug-1649 Tests/StoreTests.swift::newFolderGoesToTheEndOfPinned  7ace2ef842d0
 bug-1651 Packages/PestoCore/Tests/PestoCoreTests/FullScreenTitleBarTests.swift::aPageInItsOwnFullScreenGetsASolidBar  16e478a100f2
 bug-1651 Packages/PestoCore/Tests/PestoCoreTests/FullScreenTitleBarTests.swift::aSolidBarHasPestosOwnOpaqueBacking  80c0c3a32aeb
@@ -2517,7 +2517,7 @@ bug-2268 Packages/PestoCore/Tests/PestoCoreTests/SidebarAddressFieldTests.swift:
 bug-2269 Tests/FloatingSidebarTests.swift::lightsOnThePagesBarStay  a10d63b92562
 bug-2270 Tests/CommandBarViewTests.swift::lightsKeepTheirPlace  2f70e81517a7
 bug-2271 Tests/CommandBarViewTests.swift::sidebarKeepsItsIcons  8d4325d8f2a0
-bug-2272 Tests/CommandBarViewTests.swift::listHangsFromThePressedButton  267e73fdeecf
+bug-2272 Tests/CommandBarViewTests.swift::listHangsFromThePressedButton  c19c36e7cd57
 bug-2273 Tests/CommandBarViewTests.swift::sidebarButtonStaysThroughTheSlide  09bf4c381021
 bug-2274 Tests/CommandBarViewTests.swift::tipShowsWhereTheBarDoesNotFit  7385816709e9
 bug-2275 Tests/CommandBarViewTests.swift::eachSpaceKeepsItsOpenTabLit  65c16d47af9d
@@ -2553,6 +2553,11 @@ bug-2292 Packages/PestoCore/Tests/PestoCoreTests/SitePanelTests.swift::itGoesWit
 bug-2293 Tests/CommandBarViewTests.swift::floatingToolbarStaysWhileItsAddressIsEdited  0553ce61ad13
 bug-2294 Tests/SettingsSidebarTests.swift::aChosenPagesNameIsNoBolder  614de0f1f7d0
 bug-2295 Tests/CommandBarViewTests.swift::theToolbarsHoverBoxesAreSquare  35f2378048a3
+bug-2296 Packages/PestoCore/Tests/PestoCoreTests/DownloadBinTests.swift::aFinishedDownloadShows  81ea3be76c77
+bug-2296 Packages/PestoCore/Tests/PestoCoreTests/DownloadBinTests.swift::theSidebarStaysOutUntilTheMenuCloses  9877561f1b8c
+bug-2297 Packages/PestoCore/Tests/PestoCoreTests/DownloadBinTests.swift::theSidebarComesAtOnceAndSettlesSoftly  0cc44ca8ac09
+bug-2297 Packages/PestoCore/Tests/PestoCoreTests/DownloadBinTests.swift::theyLeaveOneAfterTheOther  bcd84c8da462
+bug-2298 Packages/PestoCore/Tests/PestoCoreTests/SettingsRowLayoutTests.swift::wordsAreLevelWithThePictures  d57d58da70ce
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::aReopenedCopyNeverOpensAnother  6c48441cb9a5
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::anEngineGoneAtLaunchWaitsForTheNewCopyAndOpensIt  52e38408df1e
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::theFileLookedAtIsICUsDataInTheVersionedFolder  dfcfcbc1aef6

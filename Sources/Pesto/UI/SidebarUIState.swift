@@ -271,7 +271,7 @@ final class PanelAnchors {
     }
     /// The button being pressed; from the keyboard, the one on screen furthest to the right.
     var shown: NSView? { pick(byItself: false) }
-    /// Where a starting download flies, and its menu opens.
+    /// Where the menu of a finished download opens.
     var shownFirst: NSView? { pick(byItself: true) }
 
     private func pick(byItself: Bool) -> NSView? {

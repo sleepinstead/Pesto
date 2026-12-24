@@ -81,6 +81,8 @@ final class ListPopover: NSPanel {
     private var monitors: [Any] = []
     private var observers: [Any] = []
     private(set) var isClosing = false
+    /// For the sidebar it hangs from: out under an open list, free to go once the list fades (bug-2297).
+    var holdsSidebar: Bool { isVisible && !isClosing }
     /// It opened without being asked for (a download started): the keyboard stays where it was, and it goes once the pointer
     /// has been off it for a while, unless it was used.
     var leavesByItself = false
@@ -138,7 +140,7 @@ final class ListPopover: NSPanel {
         }
         watch()
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        list.animateIn(from: side, small: leavesByItself)
+        list.animateIn(from: side, gently: leavesByItself)
     }
 
     /// Another download landed: it stays as long again.
@@ -218,11 +220,15 @@ final class ListPopover: NSPanel {
         monitors = []
         observers = []
         ignoresMouseEvents = true
+        // Nobody closed it: it goes back into its button, slowly enough to see (bug-2297).
+        let gently = leavesByItself && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if gently { list.animateOut(to: side, for: DownloadBin.Leaving.menuFade) }
         let owner = parent, wasKey = isKeyWindow
         onClose()
         if wasKey { owner?.makeKey() }
         NSAnimationContext.runAnimationGroup { c in
-            c.duration = 0.1
+            c.duration = gently ? DownloadBin.Leaving.menuFade : 0.1
+            if gently { c.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut) }
             animator().alphaValue = 0
         } completionHandler: { [self] in
             MainActor.assumeIsolated {
@@ -431,26 +437,42 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
     }
 
     /// Dia's: it grows a little from the button's side as it fades in. `small`: it grows out of the button, for a menu that nobody pressed for.
-    func animateIn(from side: PopoverPlacement.Side, small: Bool = false) {
+    func animateIn(from side: PopoverPlacement.Side, gently: Bool = false) {
         guard let layer, let window else { return }
         window.alphaValue = 0
         NSAnimationContext.runAnimationGroup { c in
-            c.duration = 0.12
+            c.duration = gently ? DownloadBin.Arriving.menuFade : 0.12
             window.animator().alphaValue = 1
         }
         let spring = CASpringAnimation(keyPath: "sublayerTransform")
         spring.mass = 1
-        spring.stiffness = 520
-        spring.damping = 38
-        let s: CGFloat = small ? 0.8 : 0.96
-        var from = CATransform3DMakeScale(s, s, 1)
-        // The layer scales about its corner: keep the button's side still. The view is flipped, so is its layer.
-        from.m41 = (1 - s) * (small ? min(max(arrowX, 0), bounds.width) : bounds.width / 2)
-        from.m42 = side == .above ? (1 - s) * bounds.height : 0
-        spring.fromValue = NSValue(caTransform3D: from)
+        // By itself it grows from its button, with no swing.
+        spring.stiffness = gently ? 480 : 520
+        spring.damping = gently ? 44 : 38
+        let s: CGFloat = gently ? DownloadBin.Arriving.menuScale : 0.96
+        spring.fromValue = NSValue(caTransform3D: scaled(s, towards: side, x: gently ? min(max(arrowX, 0), bounds.width) : bounds.width / 2))
         spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        spring.duration = min(0.35, spring.settlingDuration)
+        spring.duration = min(gently ? 0.45 : 0.35, spring.settlingDuration)
         layer.add(spring, forKey: "open")
+    }
+
+    /// The other way: it draws in towards its button as the window fades.
+    func animateOut(to side: PopoverPlacement.Side, for duration: TimeInterval) {
+        let shrink = CABasicAnimation(keyPath: "sublayerTransform")
+        shrink.toValue = NSValue(caTransform3D: scaled(0.9, towards: side, x: min(max(arrowX, 0), bounds.width)))
+        shrink.duration = duration
+        shrink.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        shrink.fillMode = .forwards
+        shrink.isRemovedOnCompletion = false
+        layer?.add(shrink, forKey: "open")
+    }
+
+    /// The layer scales about its corner: this keeps the button's side still. The view is flipped, so is its layer.
+    private func scaled(_ s: CGFloat, towards side: PopoverPlacement.Side, x: CGFloat) -> CATransform3D {
+        var t = CATransform3DMakeScale(s, s, 1)
+        t.m41 = (1 - s) * x
+        t.m42 = side == .above ? (1 - s) * bounds.height : 0
+        return t
     }
 
     // MARK: Picking
