@@ -57,33 +57,19 @@ struct ModelFixtureTests {
         #expect(try Self.roundTrips(loaded))
     }
 
-    /// sidebar.json as Pesto 0.1.37 reads it: a live folder's `source` is github or gitlab, and any
-    /// other value fails the whole file (it is set aside as corrupt and the sidebar starts empty).
-    private struct OlderSidebar: Decodable {
-        struct Item: Decodable {
-            struct Live: Decodable {
-                enum Source: String, Decodable { case github, gitlab }
-                var source: Source?
-            }
-            var id: UUID
-            var liveFolder: Live?
+    /// Live folders went (the owner, 24 Dec 2026): one from an earlier Pesto opens as an ordinary folder with its tabs in it,
+    /// on the pages they were on, and nothing of its service is saved again.
+    @Test func earlierLiveFoldersAreOrdinaryFolders() throws {
+        let doc = try Self.load("sidebar-plugin-folder.json", as: SidebarDocument.self).loaded
+        for (title, page) in [("Reviews", "https://github.com/example/app/pull/9"), ("Issues", "https://jira.example.test:8443/jira/browse/APP-1")] {
+            let folder = try #require(doc.items.first { $0.title == title })
+            let tabs = doc.items.filter { $0.parentID == folder.id }
+            #expect(folder.isFolder && folder.children == tabs.map(\.id) && tabs.map { $0.tab?.url } == [page], "\(title)")
+            #expect(GroupNesting.holds(.tab("https://example.com", parent: nil), in: folder),
+                    "\(title) takes tabs, as any folder does")
         }
-        var items: [Item]
-    }
-
-    /// A plugin's own folder (Jira here) saves under `pluginFolder`, so an older Pesto still opens the
-    /// sidebar and shows it as a plain folder with its tabs; a migrated GitHub folder stays a GitHub one.
-    @Test func pluginFoldersStayReadableByOlderPesto() throws {
-        let (loaded, _) = try Self.load("sidebar-plugin-folder.json", as: SidebarDocument.self)
-        let saved = try Self.encoder.encode(loaded)
-        let older = try Self.decoder.decode(OlderSidebar.self, from: saved)
-        let jira = UUID(uuidString: "D0000000-0000-0000-0000-0000000000A1")!
-        let github = UUID(uuidString: "D0000000-0000-0000-0000-000000000005")!
-        #expect(older.items.first { $0.id == jira }.map { $0.liveFolder == nil } == true)
-        #expect(older.items.first { $0.id == github }?.liveFolder?.source == .github)
-        let reloaded = try Self.decoder.decode(SidebarDocument.self, from: saved)
-        #expect(reloaded.items.first { $0.id == jira }?.liveFolder?.plugin?.id == "pesto.jira")
-        #expect(reloaded.items.first { $0.id == jira }?.liveFolder?.source == .plugin)
+        let saved = String(decoding: try Self.encoder.encode(doc), as: UTF8.self)
+        for key in ["liveFolder", "pluginFolder", "liveItemURL", "liveSubtitle", "liveGoneAt"] { #expect(!saved.contains(key), "\(key)") }
     }
 
     /// sidebar.json as Pesto 0.1.64 reads a folder: `folderSymbol` is one of Arc's 24 glyphs, and any other value fails
@@ -156,13 +142,13 @@ struct ModelFixtureTests {
         var items: [Item]
     }
 
-    /// A group's color (Open folders on cards, `GroupColor`) loads, and saves under a key of its own only when set, so
+    /// A group's color from an older Pesto loads, and saves under a key of its own only when set, so
     /// a Pesto without colors reads the group as a plain folder with its name and tabs. A sidebar.json from before colors
-    /// loads with none, and a color a newer Pesto adds loads as none, not as a file that can't be read.
+    /// loads with none, and any color stays as it was saved.
     @Test func groupColorsStayReadableByOlderPesto() throws {
         let (loaded, _) = try Self.load("sidebar.json", as: SidebarDocument.self)
         let reading = UUID(uuidString: "D0000000-0000-0000-0000-000000000002")!
-        #expect(loaded.items.first { $0.id == reading }?.groupColor == .blue)
+        #expect(loaded.items.first { $0.id == reading }?.groupColor == "blue")
         let saved = try Self.encoder.encode(loaded)
         let items = try #require((JSONSerialization.jsonObject(with: saved) as? [String: Any])?["items"] as? [[String: Any]])
         #expect(items.first { $0["id"] as? String == reading.uuidString }?["groupColor"] as? String == "blue")
@@ -176,10 +162,10 @@ struct ModelFixtureTests {
 
         let newer = #"{"id": "D0000000-0000-0000-0000-000000000002", "children": [], "isUnread": false, "createdAt": "2026-10-03T08:00:00Z", "data": {"folder": {}}, "groupColor": "teal"}"#
         let item = try Self.decoder.decode(SidebarItem.self, from: Data(newer.utf8))
-        #expect(item.isFolder && item.groupColor == nil)
+        #expect(item.isFolder && item.groupColor == "teal")
     }
 
-    /// The icon picked for a group in Today on cards (`GroupIcon`) loads, and saves under a key of its own only when set,
+    /// The icon an older Pesto drew for a group loads, and saves under a key of its own only when set,
     /// so a Pesto without it reads the group as a plain folder with its name and tabs. A sidebar.json from before loads
     /// with none.
     @Test func groupIconsStayReadableByOlderPesto() throws {
@@ -199,36 +185,16 @@ struct ModelFixtureTests {
         #expect(!legacy.items.isEmpty && legacy.items.allSatisfy { $0.groupIconKey == nil })
     }
 
-    /// A custom color from the ring's picker saves under the same key, as its Display P3 hex, and reads back as the same
-    /// color; a Pesto without colors reads the group as a plain folder. The picker's recent colors save in settings.json
-    /// in the same form, newest first, and a settings.json without them, or with one this Pesto can't read, still loads.
-    @Test func aCustomGroupColorAndTheRecentOnesSaveAsTheirDisplayP3Hex() throws {
+    /// A custom color, a Display P3 hex, is saved as it was read.
+    @Test func aCustomGroupColorIsKeptAsSaved() throws {
         let json = ##"{"id": "D0000000-0000-0000-0000-000000000002", "title": "Trip", "children": [], "isUnread": false, "createdAt": "2026-10-03T08:00:00Z", "data": {"folder": {}}, "groupColor": "#12A5A8"}"##
         let item = try Self.decoder.decode(SidebarItem.self, from: Data(json.utf8))
-        #expect(item.groupColor == .custom(0x12A5A8))
+        #expect(item.groupColor == "#12A5A8")
         let saved = try Self.encoder.encode(item)
         #expect((try JSONSerialization.jsonObject(with: saved) as? [String: Any])?["groupColor"] as? String == "#12A5A8")
         #expect(try Self.decoder.decode(SidebarItem.self, from: saved) == item)
         let older = try Self.decoder.decode(SidebarBeforeGroupColors.self, from: Data(#"{"items": [\#(json)]}"#.utf8))
         #expect(older.items.first.map { $0.data == .folder && $0.title == "Trip" } == true)
-
-        var settings = AppSettings()
-        #expect(settings.recentGroupColors.isEmpty)
-        settings.recentGroupColors = [.custom(0x12A5A8), .custom(0xA0B020)]
-        let file = try Self.encoder.encode(settings)
-        #expect((try JSONSerialization.jsonObject(with: file) as? [String: Any])?["recentGroupColors"] as? [String] == ["#12A5A8", "#A0B020"])
-        #expect(try Self.decoder.decode(AppSettings.self, from: file).recentGroupColors == [.custom(0x12A5A8), .custom(0xA0B020)])
-        #expect(try Self.decoder.decode(AppSettings.self, from: Data("{}".utf8)).recentGroupColors.isEmpty)
-        let odd = try Self.decoder.decode(AppSettings.self, from: Data(##"{"recentGroupColors": ["#12A5A8", "chartreuse"], "folderCards": true}"##.utf8))
-        #expect(odd.recentGroupColors == [.custom(0x12A5A8)] && odd.folderCards)
-        let wrong = try Self.decoder.decode(AppSettings.self, from: Data(#"{"recentGroupColors": 3, "folderCards": true}"#.utf8))
-        #expect(wrong.recentGroupColors.isEmpty && wrong.folderCards)
-    }
-
-    /// A newer Pesto's source this one doesn't know loads as a plugin folder, not as a corrupt file.
-    @Test func unknownLiveFolderSourceLoads() throws {
-        let live = try Self.decoder.decode(LiveFolderData.self, from: Data(#"{"source":"notion"}"#.utf8))
-        #expect(live.source == .plugin)
     }
 
     /// Auto spaces keep both halves through a load (bug-155). A dark half without its optional fields
@@ -291,8 +257,8 @@ struct ModelFixtureTests {
         #expect(legacy == legacyRecorded)
     }
 
-    /// A Tidy Tabs group closed on Open folders on cards stays closed after a relaunch (TabGroupCards, bug-1093). Files from
-    /// before it close none, so every group is open, as it always was.
+    /// The Tidy Tabs groups an older Pesto closed (bug-1093) stay in the file, though every group is open now. Files from
+    /// before it close none.
     @Test func closedTabGroupsLoadAsRecorded() throws {
         let (loaded, recorded) = try Self.load("windows.json", as: WindowPrefs.self)
         let group = UUID(uuidString: "D0000000-0000-0000-0000-00000000000A")!
@@ -548,9 +514,6 @@ struct ModelFixtureTests {
         let tab = try #require(doc.items.first { $0.isTab }?.tab)
         #expect(tab.savedURL == tab.url && tab.savedTitle.isEmpty && !tab.muted)
         #expect(tab.faviconKey == "Calendar.Example.com", "a missing favicon key is the host as written")
-        let live = try #require(doc.items.first { $0.isLiveFolder }?.liveFolder)
-        #expect(live.lastError == nil, "an error this version doesn't know is dropped, not fatal")
-        #expect(live.filter.attributes == .reviewRequests && live.hiddenItems.isEmpty && live.ssoOrganizations.isEmpty)
         let split = try #require(doc.items.first { $0.isSplit }?.split)
         #expect(split == SplitData())
     }

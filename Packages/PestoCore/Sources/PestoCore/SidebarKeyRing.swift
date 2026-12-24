@@ -21,7 +21,7 @@ public enum SidebarKeyRing {
     }
 
     /// The stops as the sidebar draws them: the favorites, then the list's rows top to bottom (nil for a row the ring
-    /// passes over: the line above Today, a live folder's status, a placeholder).
+    /// passes over: the line above Today, a placeholder).
     public static func stops(favorites: [UUID], rows: [Stop?]) -> [Stop] {
         var seen = Set<Stop>()
         return (favorites.map(Stop.item) + rows.compactMap { $0 }).filter { seen.insert($0).inserted }

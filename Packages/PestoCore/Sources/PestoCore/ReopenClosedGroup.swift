@@ -38,12 +38,11 @@ public enum ReopenClosedGroup {
     }
 
     /// What ⇧⌘T needs to build `group` again once its tabs are gone, read before the first one goes; `deleting` for Delete
-    /// Folder (`Record.foldersFirst`). None for a folder in Favorites, a live folder, which fills itself from its service,
-    /// and a group with no tab, which leaves nothing in the Archive for ⇧⌘T to take. A live folder inside the group is left
-    /// out for the same reason.
+    /// Folder (`Record.foldersFirst`). None for a folder in Favorites
+    /// and a group with no tab, which leaves nothing in the Archive for ⇧⌘T to take.
     public static func closing(_ group: UUID, deleting: Bool = false, item: (UUID) -> SidebarItem?,
                                isOpen: (UUID) -> Bool) -> Record? {
-        guard let g = item(group), g.isFolder, !g.isLiveFolder, let parent = g.parentID,
+        guard let g = item(group), g.isFolder, let parent = g.parentID,
               let index = item(parent)?.children.firstIndex(of: group) else { return nil }
         let pinned: Bool
         switch section(of: g, item: item) {
@@ -54,7 +53,7 @@ public enum ReopenClosedGroup {
         var frames: [SidebarItem] = [], tabs: [UUID] = []
         func walk(_ it: SidebarItem, depth: Int) {
             if it.isTab { tabs.append(it.id); return }
-            guard depth < 64, it.isSplit || (it.isFolder && !it.isLiveFolder) else { return }
+            guard depth < 64, it.isSplit || it.isFolder else { return }
             frames.append(it)
             for c in it.children { if let child = item(c) { walk(child, depth: depth + 1) } }
         }

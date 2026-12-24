@@ -2,8 +2,8 @@ import Foundation
 
 #if os(macOS)
 /// Waits for a child process to end. Process.waitUntilExit() runs the run loop and looks again on a timer: it returned
-/// about 70 ms after the child had ended, every call (macOS 27, measured 7 Dec 2026), which a live folder's plugin paid
-/// on each refresh. The process's termination handler is called as soon as Foundation reaps the child.
+/// about 70 ms after the child had ended, every call (macOS 27, measured 7 Dec 2026).
+/// The process's termination handler is called as soon as Foundation reaps the child.
 public final class ProcessExit: @unchecked Sendable {
     private let ended = DispatchSemaphore(value: 0)
 

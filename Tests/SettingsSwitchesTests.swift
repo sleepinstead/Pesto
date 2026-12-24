@@ -53,9 +53,9 @@ struct SettingsSwitchesTests {
     @MainActor static func everyIconIsASymbolOfThisMac() {
         let rows = SettingsPage.allCases.flatMap { SettingsCatalog.sections($0) }.flatMap(\.rows)
             + ToolbarOptions.Button.trailing.map(SettingsCatalog.toolbarRow)
-        let names = Set(rows.compactMap(\.tile?.symbol) + DesktopFilterList.Category.allCases.map(\.symbol))
+        let names = Set(rows.compactMap(\.tile?.symbol))
         let missing = names.filter { NSImage(systemSymbolName: $0, accessibilityDescription: nil) == nil }
-        precondition(names.count > 40 && missing.isEmpty, "no such symbols: \(missing)")
+        precondition(names.count > 12 && missing.isEmpty, "no such symbols: \(missing)")
         print("Settings icons: all \(names.count) symbols are there, passed")
     }
 
@@ -160,7 +160,7 @@ struct SettingsSwitchesTests {
         grid.layoutSubtreeIfNeeded()
         share.updateLayer()
         guard let layer = share.layer, let fill = layer.backgroundColor.flatMap(NSColor.init(cgColor:)) else { preconditionFailure("no fill") }
-        precondition(layer.cornerRadius == 8 && layer.borderWidth == 0 && abs(fill.alphaComponent - 0.08) < 0.001, "one flat see-through fill")
+        precondition(layer.cornerRadius == 10 && share.frame.width == share.frame.height && layer.borderWidth == 0 && abs(fill.alphaComponent - 0.08) < 0.001, "one flat see-through fill")
         precondition(!(layer.sublayers ?? []).contains { $0 is CAGradientLayer || $0 is CAShapeLayer }, "nothing raised")
         precondition(!pinned.pin.isHidden && other.pin.isHidden, "a pinned extension's pin shows, another's under the pointer")
         precondition(grid.bounds.contains(pinned.pin.frame), "the pin isn't cut off")

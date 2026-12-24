@@ -29,8 +29,6 @@ final class FloatingSidebarController {
     var heldOpen: () -> Bool = { false }
     /// Capture (⇧⌘2) is up over this window's page: the pointer at the edge leaves the sidebar in (bug-1583).
     var capturing: () -> Bool = { false }
-    /// Settings ▸ General ▸ "Floating sidebar outline" (bug-1277): whether the panel draws its edge line at all.
-    var outline: () -> Bool = { true }
     /// Out whatever the pointer does, for a test on screen, where
     /// the real pointer is somewhere else and the poll would send the sidebar away.
     var heldOut = false
@@ -1447,7 +1445,7 @@ final class FloatingSidebarController {
         // Arc's outline just inside the dark panel's edge (bug-1219). A layer's border draws over its sublayers, so it
         // stays on top of the material, the lift and the theme, and follows the rounded corners.
         let edgeDark = SidebarBackdrop.floatingMaterialDark(paletteDark: pal.isDark, overMaterial: pal.solid, lightMaterial: pal.lightMaterial)
-        let edge = SidebarBackdrop.floatingEdgeAlpha(dark: edgeDark, enabled: outline())
+        let edge = SidebarBackdrop.floatingEdgeAlpha(dark: edgeDark)
         slider.layer?.borderWidth = edge > 0 ? SidebarBackdrop.floatingEdgeWidth : 0
         slider.layer?.borderColor = NSColor(white: edgeWhite, alpha: edge).cgColor
         let line = "\(dark ? "dark" : "light") material, lift \(String(format: "%.2f", amount)), "

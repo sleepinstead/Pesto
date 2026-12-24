@@ -68,8 +68,8 @@ final class SettingsFormView: NSView {
         addSubview(scroll)
         for section in SettingsCatalog.sections(page) {
             let title = section.title.isEmpty ? nil : settingsLabel(section.title, 13, 18, .title, SettingsPalette.title)
-            let about = section.about.isEmpty ? nil : settingsLabel(section.about, 12, 17, .regular, SettingsPalette.faint, lines: 0)
-            let note = section.note.isEmpty ? nil : settingsLabel(section.note, 12, 16, .regular, SettingsPalette.faint, lines: 0)
+            let about = section.about.isEmpty ? nil : settingsLabel(section.about, 11, 14, .regular, SettingsPalette.faint, lines: 0)
+            let note = section.note.isEmpty ? nil : settingsLabel(section.note, 11, 14, .regular, SettingsPalette.faint, lines: 0)
             let body: NSView
             if section.hosted == .shortcuts {
                 let v = SettingsShortcutsView(context: context)
@@ -291,7 +291,7 @@ class SettingsRowView: NSView {
     init(row: SettingsRow, context: SettingsContext) {
         self.row = row
         self.context = context
-        label = settingsLabel(row.title, 13, 18, .medium, SettingsPalette.title)
+        label = settingsLabel(row.title, 13, 18, .regular, SettingsPalette.title)
         super.init(frame: .zero)
         wantsLayer = true
         addSubview(wash)
@@ -302,7 +302,7 @@ class SettingsRowView: NSView {
             tile = v
         }
         if !row.help.isEmpty {
-            let v = settingsLabel(row.help, 12, 16, .regular, SettingsPalette.faint, lines: 0)
+            let v = settingsLabel(row.help, 11, 14, .regular, SettingsPalette.faint, lines: 0)
             addSubview(v)
             help = v
         }
@@ -495,7 +495,7 @@ extension NSView {
     }
 }
 
-/// A 24 pt square of colour with a white glyph.
+/// A square of colour with a white glyph.
 final class SettingsTileView: NSView {
     private let color: NSColor
     private let symbol: String

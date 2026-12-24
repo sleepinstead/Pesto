@@ -45,7 +45,6 @@ import Testing
             #expect(arc.tileCorner == 10, "tile at \(h)")
             #expect(plain == arc)
         }
-        #expect((0...4).map { SidebarFolderCards.cornerRadius(level: $0, roundness: .arc) } == [10, 6, 4, 4, 4])
         for margin in 1...10 {
             for windowRadius in [0.0, 10, 16, 26] {
                 #expect(PageMargin.cardRadius(margin: Double(margin), windowRadius: windowRadius, base: 6, roundness: .arc)
@@ -83,21 +82,6 @@ import Testing
         #expect(CornerRoundness(percent: 50).radius(arc: 12) == 6)
     }
 
-    /// Folder cards keep their curves parallel at every roundness: each card inside rounds `pad` less, down to the
-    /// scaled floor.
-    @Test func folderCardsStayConcentric() {
-        for p in Self.percents {
-            let r = CornerRoundness(percent: p)
-            let corners = (0...4).map { SidebarFolderCards.cornerRadius(level: $0, roundness: r) }
-            let floor = r.radius(arc: 4)
-            for (a, b) in zip(corners, corners.dropFirst()) {
-                #expect(b == max(floor, a - SidebarFolderCards.pad) || a == floor, "\(p) %: \(corners)")
-            }
-            #expect(corners[0] == r.radius(arc: SidebarFolderCards.radius))
-        }
-        #expect(SidebarFolderCards.cornerRadius(level: 0, roundness: CornerRoundness(percent: 0)) == 0)
-    }
-
     /// The page card scales with the roundness but never so square that its corner would poke out past the window's
     /// round corner at a narrow margin (a page is a window of its own that the main window doesn't clip).
     @Test func pageCardStaysInsideTheWindow() {
@@ -120,11 +104,5 @@ import Testing
         #expect(PageMargin.cardRadius(margin: 1, windowRadius: 16, base: 6, roundness: CornerRoundness(percent: 0)) == 13,
                 "at 1 pt in a 16 pt window corner the card keeps 13 pt")
         #expect(PageMargin.cardRadius(margin: 10, windowRadius: 16, base: 6, roundness: CornerRoundness(percent: 200)) == 12)
-    }
-
-    /// Inner shapes keep parallel curves and never go negative.
-    @Test func concentric() {
-        #expect(CornerRoundness.concentric(outer: 12, inset: 2) == 10)
-        #expect(CornerRoundness.concentric(outer: 2, inset: 4) == 0)
     }
 }

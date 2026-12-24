@@ -57,7 +57,7 @@ final class SettingsPictureChoice: NSView {
             } else {
                 Draw.edge(frame, corner: 7, hovered ? SettingsPalette.edge : SettingsPalette.hairline)
             }
-            Draw.text(title, .systemFont(ofSize: 12, weight: isChosen ? .title : .medium), isChosen || hovered ? SettingsPalette.title : SettingsPalette.faint,
+            Draw.text(title, .systemFont(ofSize: 11, weight: isChosen ? .semibold : .regular), isChosen || hovered ? SettingsPalette.title : SettingsPalette.faint,
                       in: NSRect(x: -8, y: 57, width: bounds.width + 16, height: 16), alignment: .center)
         }
         override var clipsToBounds: Bool { get { false } set {} }

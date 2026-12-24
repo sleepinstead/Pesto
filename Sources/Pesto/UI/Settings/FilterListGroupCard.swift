@@ -4,7 +4,6 @@ struct FilterListGroupCard<Rows: View>: View {
     let title: String
     let selected: Int
     let total: Int
-    var icon: SettingsIcon?
     @State var isExpanded: Bool
     @ViewBuilder let rows: () -> Rows
 
@@ -13,7 +12,6 @@ struct FilterListGroupCard<Rows: View>: View {
         SettingsCard {
             Button { withAnimation(.easeOut(duration: 0.16)) { isExpanded.toggle() } } label: {
                 SettingsCardRow {
-                    icon
                     SettingsWords(title: title)
                 } trailing: {
                     Text("\(selected) of \(total)").textLine(13, 18).foregroundStyle(Color.settingsFaint).monospacedDigit()

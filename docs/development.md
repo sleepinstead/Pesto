@@ -25,7 +25,6 @@ Both put `Pesto.app` in the project folder. What happens:
 | Core | `Packages/PestoCore` | Foundation, CoreGraphics, Observation |
 | App | `Sources/Pesto` | PestoCore, AppKit, SwiftUI, PestoEngine |
 | Bridge | `Sources/PestoEngine/include/PestoEngine.h`, implemented in `engine/chromium/pesto` | Chromium |
-| Plugin host | `Sources/PestoPluginHost` | JavaScriptCore |
 
 In `Sources/Pesto`:
 

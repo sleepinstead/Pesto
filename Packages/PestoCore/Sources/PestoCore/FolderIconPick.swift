@@ -1,7 +1,7 @@
 /// What Change Icon… puts on a folder's front: one of Arc's 24 folder glyphs, or any SF Symbol the picker's search
 /// finds. Arc's folder picker has only its glyphs; the search is Pesto's own, the one a space's Icon tab has
-/// (`SFSymbolCatalog`), asked for on bug-1185 so a folder can wear the same icon as its space. Under Settings ▸ Tabs ▸
-/// "More folder icons" an emoji too (`FolderIconLook`).
+/// (`SFSymbolCatalog`), asked for on bug-1185 so a folder can wear the same icon as its space.
+/// An emoji can only come from an import or an older Pesto; it stays saved and isn't drawn (`drawnFolderIconPick`).
 public enum FolderIconPick: Hashable {
     case arc(FolderSymbol)
     case system(String)
@@ -56,9 +56,15 @@ public enum FolderIconPick: Hashable {
 }
 
 extension SidebarItem {
+    /// The icon on the folder's front: Arc draws no emoji there.
+    public var drawnFolderIconPick: FolderIconPick? {
+        if case .emoji? = folderIconPick { return nil }
+        return folderIconPick
+    }
+
     /// The folder's icon, any kind. Setting one clears the others. Only a Pesto with the search writes
     /// `folderSystemSymbol`, and it clears `folderSymbol` as it does, so a folder with both was edited by hand or
-    /// merged from two Macs: the SF Symbol is the newer pick. An emoji, which only a Pesto with More folder icons writes,
+    /// merged from two Macs: the SF Symbol is the newer pick. An emoji, from an import or an older Pesto,
     /// is newer still.
     public var folderIconPick: FolderIconPick? {
         get {

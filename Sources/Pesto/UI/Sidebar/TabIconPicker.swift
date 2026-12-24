@@ -3,45 +3,26 @@ import SwiftUI
 
 /// Change Icon… on a favorite or a tab's row (bug-640): Arc's Emoji | Icon picker, the one a space's
 /// icon uses, with Pesto's picture choice kept in it. What is picked becomes the tab's custom icon
-/// (TabCustomIcon); Remove goes back to the site's icon. On Open folders on cards a group's Change Icon…
-/// opens it too, in place of the folder symbols: what is picked becomes the group's icon (GroupIcon), and Remove goes
-/// (FolderIconSuggestionService). The logo is only the icon a group starts with (bug-1426): Tab's Logo | Folder under the
-/// group's picker puts Arc's folder back, the one that opens and closes, or the logo again, and the picker still opens
-/// on a group that shows the folder picked.
+/// (TabCustomIcon); Remove goes back to the site's icon.
 @MainActor
 enum TabIconPicker {
     static func show(for id: UUID, store: SidebarStore, favicons: FaviconCache, anchor: NSView, rect: NSRect) {
-        guard let item = store.item(id), let content = anchor.window?.contentView,
-              item.tab != nil || GroupIcon.picksLikeATab(item, item: { store.item($0) }, cards: store.settings.folderCards,
-                                                                      siteIcons: store.settings.siteIconsOnFolders)
-        else { return }
+        guard store.item(id)?.tab != nil, let content = anchor.window?.contentView else { return }
         weak var popover: ListPopover?
         let set: (SpaceIcon) -> Void = { icon in
             apply(icon, to: id, store: store, favicons: favicons)
             popover?.dismiss()
         }
-        let look: GroupLookPicker? = item.isFolder ? GroupLookPicker(
-            look: item.groupShowsFolder == true ? .folder : item.groupIconKey == nil ? .logo : nil
-        ) { choice in
-            choose(choice, for: id, store: store, favicons: favicons)
-            popover?.dismiss()
-        } : nil
         let picker = SpaceIconPicker(current: "", currentSymbol: nil,
                                      onPick: { set(.emoji($0)) }, onPickSymbol: { set(.symbol($0)) },
-                                     onPickImage: { set(.image($0)) }, onRemove: { set(.none) },
-                                     footer: look.map { AnyView($0) })
+                                     onPickImage: { set(.image($0)) }, onRemove: { set(.none) })
         // Arc hangs it under the tile or the icon, centred.
-        popover = IconPickerPanel.show(picker, footer: look != nil, relativeTo: anchor.convert(rect, to: content), of: content)
+        popover = IconPickerPanel.show(picker, relativeTo: anchor.convert(rect, to: content), of: content)
     }
 
-    /// A pick: the tab's custom icon, or the group's, the one it had before thrown away.
+    /// A pick: the tab's custom icon, the one it had before thrown away.
     static func apply(_ icon: SpaceIcon, to id: UUID, store: SidebarStore, favicons: FaviconCache) {
         guard let item = store.item(id) else { return }
-        if item.isFolder {
-            if case .none = icon { return choose(.logo, for: id, store: store, favicons: favicons) }
-            guard let key = favicons.importCustomIcon(icon) else { NSSound.beep(); return }
-            return choose(.picked(key), for: id, store: store, favicons: favicons)
-        }
         let old = item.tab?.customIconKey
         if case .none = icon {
             store.setCustomIcon(nil, for: id)
@@ -50,29 +31,6 @@ enum TabIconPicker {
             store.setCustomIcon(key, for: id)
         }
         if let old { favicons.removeCustomIcon(old) }
-    }
-
-    /// A group's pick (GroupIcon.Choice), the icon it replaces thrown away.
-    static func choose(_ choice: GroupIcon.Choice, for id: UUID, store: SidebarStore, favicons: FaviconCache) {
-        if let dropped = store.chooseGroupIcon(choice, for: id) { favicons.removeCustomIcon(dropped) }
-    }
-}
-
-/// Tab's Logo | Folder under a group's picker on cards (bug-1426): its first tab's logo, the icon it starts with, or Arc's
-/// folder that opens and closes. Neither is on while an icon picked shows.
-private struct GroupLookPicker: View {
-    enum Look: Hashable { case logo, folder }
-    @State var look: Look?
-    let onPick: (GroupIcon.Choice) -> Void
-
-    var body: some View {
-        PestoSegments(titles: ["Tab's Logo", "Folder"],
-                      selection: Binding(get: { look == .logo ? 0 : look == .folder ? 1 : -1 }, set: { look = $0 == 1 ? .folder : .logo }))
-        .frame(width: 220)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: look) { _, picked in
-            if let picked { onPick(picked == .folder ? .folder : .logo) }
-        }
     }
 }
 

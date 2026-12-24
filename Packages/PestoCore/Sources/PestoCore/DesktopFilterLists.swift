@@ -9,21 +9,6 @@ public struct DesktopFilterList: Identifiable {
     public enum Category: String, CaseIterable {
         case ads, tracking, security, mixed, cookies, social, annoyances, compatibility, regional
 
-        /// The SF Symbol beside its name in Settings.
-        public var symbol: String {
-            switch self {
-            case .ads: return "megaphone.fill"
-            case .tracking: return "eye.slash.fill"
-            case .security: return "shield.fill"
-            case .mixed: return "square.stack.fill"
-            case .cookies: return "xmark.rectangle.fill"
-            case .social: return "person.2.fill"
-            case .annoyances: return "bell.slash.fill"
-            case .compatibility: return "wrench.fill"
-            case .regional: return "globe"
-            }
-        }
-
         public var title: String {
             switch self {
             case .ads: return "Ad blocking"

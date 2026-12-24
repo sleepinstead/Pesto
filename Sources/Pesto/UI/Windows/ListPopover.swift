@@ -36,12 +36,12 @@ final class ListPopover: NSPanel {
         static let separator = Row(kind: .separator)
         static func note(_ title: String) -> Row { Row(kind: .note, title: title) }
 
-        var height: CGFloat {
+        func height(_ look: Look) -> CGFloat {
             switch kind {
             case .heading: return ListPanelLayout.heading
             case .separator: return ListPanelLayout.separator
-            case .item: return view == nil ? Metrics.row : viewHeight
-            case .note: return 64
+            case .item: return view != nil ? viewHeight : look == .small ? ListPanelLayout.Small.row : Metrics.row
+            case .note: return look == .small ? ListPanelLayout.Small.note : 64
             }
         }
         var isSelectable: Bool { kind == .item && run != nil }
@@ -49,8 +49,8 @@ final class ListPopover: NSPanel {
         var isDimmed: Bool { kind == .item && run == nil && view == nil && !informs }
     }
 
-    /// Dia's lists, or its Add pop-up: a round field without a glass, and an arrow up to the button.
-    enum Look { case list, add }
+    /// Dia's lists, a smaller one (Downloads), or its Add pop-up: a round field without a glass, and an arrow up to the button.
+    enum Look { case list, small, add }
 
     enum Metrics {
         static let addWidth: CGFloat = 424
@@ -81,6 +81,11 @@ final class ListPopover: NSPanel {
     private var monitors: [Any] = []
     private var observers: [Any] = []
     private(set) var isClosing = false
+    /// It opened without being asked for (a download started): the keyboard stays where it was, and it goes once the pointer
+    /// has been off it for a while, unless it was used.
+    var leavesByItself = false
+    var leavesAfter = DownloadBin.listStays
+    private var lastSeen = Date(), leaving: Timer?
     /// A share list is up over it: presses there, and its windows in front, leave it open.
     var staysOpen = false
 
@@ -127,15 +132,34 @@ final class ListPopover: NSPanel {
         reload()
         // Off the floating sidebar's panel too: a child of its window goes where that goes.
         parent.addChildWindow(self, ordered: .above)
-        makeKeyAndOrderFront(nil)
-        list.focus()
+        if leavesByItself { waitToLeave() } else {
+            makeKeyAndOrderFront(nil)
+            list.focus()
+        }
         watch()
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-        list.animateIn(from: side)
+        list.animateIn(from: side, small: leavesByItself)
+    }
+
+    /// Another download landed: it stays as long again.
+    func stay() { lastSeen = Date() }
+
+    private func waitToLeave() {
+        stay()
+        leaving = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.isClosing else { return }
+                if self.isKeyWindow { self.leavesByItself = false }
+                if self.staysOpen || self.frame.contains(NSEvent.mouseLocation) { self.stay() }
+                if DownloadBin.listLeaves(taken: !self.leavesByItself, idle: Date().timeIntervalSince(self.lastSeen), stays: self.leavesAfter) { return self.dismiss() }
+                if !self.leavesByItself { self.leaving?.invalidate() }
+            }
+        }
     }
 
     /// Lists again, for a change while it is open; the highlighted row stays.
     func reload(keepingSelection: Bool = false) {
+        list.picksFirst = !leavesByItself
         list.set(rows(list.query), keepingSelection: keepingSelection)
         place()
     }
@@ -187,6 +211,7 @@ final class ListPopover: NSPanel {
     func dismiss() {
         guard !isClosing else { return }
         isClosing = true
+        leaving?.invalidate()
         MenuPresses.shared.closed(kind)
         monitors.forEach(NSEvent.removeMonitor)
         observers.forEach(NotificationCenter.default.removeObserver)
@@ -237,7 +262,9 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
     private let scroll = NSScrollView()
     private let content = FlippedView()
     private var views: [ListPopoverRowView] = []
-    private var selected: Int? { didSet { if selected != oldValue { refreshSelection(from: oldValue) } } }
+    /// Off while it has no keyboard: Return would go nowhere, so no row looks picked.
+    var picksFirst = true
+    private(set) var selected: Int? { didSet { if selected != oldValue { refreshSelection(from: oldValue) } } }
 
     var query: String { field?.stringValue ?? "" }
 
@@ -270,13 +297,13 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
             hint.isHidden = true
         }
         if let search, let field {
-            glass.image = SidebarSymbols.image("magnifyingglass", size: 16, weight: .regular)
+            glass.image = SidebarSymbols.image("magnifyingglass", size: look == .small ? 13 : 16, weight: .regular)
             glass.contentTintColor = .secondaryLabelColor
             addSubview(glass)
             field.isBordered = false
             field.drawsBackground = false
             field.focusRingType = .none
-            let text = NSFont.systemFont(ofSize: look == .add ? 14 : ListPanelLayout.searchText)
+            let text = NSFont.systemFont(ofSize: look == .add ? 14 : look == .small ? ListPanelLayout.Small.searchText : ListPanelLayout.searchText)
             field.font = text
             field.placeholderAttributedString = NSAttributedString(string: search.placeholder, attributes: [
                 .font: text, .foregroundColor: look == .add ? NSColor.secondaryLabelColor : ListPanelInk.faint])
@@ -300,7 +327,7 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
         edge.cornerRadius = M.corner
         edge.cornerCurve = .continuous
         edge.borderWidth = 1
-        if look == .list { chrome.layer?.addSublayer(edge) }
+        if look != .add { chrome.layer?.addSublayer(edge) }
         setAccessibilityElement(false)
     }
 
@@ -311,8 +338,8 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
 
     func focus() { window?.makeFirstResponder(field ?? self) }
 
-    private var top: CGFloat { look == .add ? M.arrow + 9 + M.addField + 3 : field == nil ? M.inset : M.search }
-    var wantedHeight: CGFloat { top + shown.reduce(0) { $0 + $1.height } + M.inset }
+    private var top: CGFloat { look == .add ? M.arrow + 9 + M.addField + 3 : field == nil ? M.inset : look == .small ? ListPanelLayout.Small.search : M.search }
+    var wantedHeight: CGFloat { top + shown.reduce(0) { $0 + $1.height(look) } + M.inset }
 
     func set(_ rows: [ListPopover.Row], keepingSelection: Bool) {
         let old = keepingSelection ? selected : nil, offset = scroll.contentView.bounds.minY
@@ -321,17 +348,17 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
         var y: CGFloat = 0
         let w = width - 2 * M.inset
         views = rows.enumerated().map { i, row in
-            let v = ListPopoverRowView(row: row, frame: NSRect(x: 0, y: y, width: w, height: row.height))
+            let v = ListPopoverRowView(row: row, small: look == .small, frame: NSRect(x: 0, y: y, width: w, height: row.height(look)))
             v.onHover = { [weak self] in if row.isSelectable { self?.selected = i } }
             v.onClick = { [weak self] in self?.onRun(row) }
             content.addSubview(v)
-            y += row.height
+            y += row.height(look)
             return v
         }
         content.frame = NSRect(x: 0, y: 0, width: w, height: y)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: keepingSelection ? offset : 0))
         selected = nil
-        selected = old.flatMap { rows.indices.contains($0) && rows[$0].isSelectable ? $0 : nil } ?? rows.firstIndex(where: \.isSelectable)
+        selected = old.flatMap { rows.indices.contains($0) && rows[$0].isSelectable ? $0 : nil } ?? (picksFirst ? rows.firstIndex(where: \.isSelectable) : nil)
         needsLayout = true
     }
 
@@ -356,9 +383,10 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
             }
         } else if let field {
             let h = ceil(field.fittingSize.height)
-            let mid = ListPanelLayout.fieldCenter, hw = hint.stringValue.isEmpty ? 0 : ceil(hint.fittingSize.width)
+            let small = look == .small
+            let mid = small ? ListPanelLayout.Small.search / 2 + 1 : ListPanelLayout.fieldCenter, x: CGFloat = small ? 38 : 41, hw = hint.stringValue.isEmpty ? 0 : ceil(hint.fittingSize.width)
             glass.frame = NSRect(x: 16, y: (mid - 10).rounded(), width: 20, height: 20)
-            field.frame = NSRect(x: 41, y: (mid - h / 2).rounded(), width: bounds.width - 41 - hw - 20, height: h)
+            field.frame = NSRect(x: x, y: (mid - h / 2).rounded(), width: bounds.width - x - hw - 20, height: h)
             hint.frame = NSRect(x: bounds.width - hw - 14, y: (mid - h / 2).rounded(), width: hw, height: h)
         }
         scroll.frame = NSRect(x: M.inset, y: top, width: bounds.width - 2 * M.inset, height: max(0, bounds.height - top - M.inset))
@@ -402,8 +430,8 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
         edge.borderColor = ListPanelInk.edge(dark: dark).cgColor
     }
 
-    /// Dia's: it grows a little from the button's side as it fades in.
-    func animateIn(from side: PopoverPlacement.Side) {
+    /// Dia's: it grows a little from the button's side as it fades in. `small`: it grows out of the button, for a menu that nobody pressed for.
+    func animateIn(from side: PopoverPlacement.Side, small: Bool = false) {
         guard let layer, let window else { return }
         window.alphaValue = 0
         NSAnimationContext.runAnimationGroup { c in
@@ -414,10 +442,10 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
         spring.mass = 1
         spring.stiffness = 520
         spring.damping = 38
-        let s: CGFloat = 0.96
+        let s: CGFloat = small ? 0.8 : 0.96
         var from = CATransform3DMakeScale(s, s, 1)
         // The layer scales about its corner: keep the button's side still. The view is flipped, so is its layer.
-        from.m41 = (1 - s) * bounds.width / 2
+        from.m41 = (1 - s) * (small ? min(max(arrowX, 0), bounds.width) : bounds.width / 2)
         from.m42 = side == .above ? (1 - s) * bounds.height : 0
         spring.fromValue = NSValue(caTransform3D: from)
         spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
@@ -483,6 +511,7 @@ enum ListPanelInk {
 @MainActor
 private final class ListPopoverRowView: NSView {
     private let row: ListPopover.Row
+    private let small: Bool
     var onHover: () -> Void = {}
     var onClick: () -> Void = {}
     var highlighted = false { didSet { if highlighted != oldValue { refresh() } } }
@@ -490,8 +519,9 @@ private final class ListPopoverRowView: NSView {
     private var pressed = false
     private let fill = CALayer()
 
-    init(row: ListPopover.Row, frame: NSRect) {
+    init(row: ListPopover.Row, small: Bool, frame: NSRect) {
         self.row = row
+        self.small = small
         super.init(frame: frame)
         wantsLayer = true
         fill.cornerRadius = 8
@@ -529,7 +559,7 @@ private final class ListPopoverRowView: NSView {
             let l = label(row.title, size: ListPanelLayout.headingText, weight: .semibold, color: ListPanelInk.faint)
             l.frame = NSRect(x: 8, y: (ListPanelLayout.headingCenter - l.frame.height / 2).rounded(), width: bounds.width - 16, height: l.frame.height)
         case .note:
-            let l = label(row.title, size: 13, color: .secondaryLabelColor)
+            let l = label(row.title, size: small ? ListPanelLayout.Small.rowText : 13, color: .secondaryLabelColor)
             l.alignment = .center
             l.frame = NSRect(x: 8, y: (h - 18) / 2, width: bounds.width - 16, height: 18)
         case .item:
@@ -582,7 +612,7 @@ private final class ListPopoverRowView: NSView {
                     right -= 26
                 }
             }
-            let title = label(row.title, size: ListPanelLayout.rowText, color: row.isDimmed ? ListPanelInk.faint : .labelColor)
+            let title = label(row.title, size: small ? ListPanelLayout.Small.rowText : ListPanelLayout.rowText, color: row.isDimmed ? ListPanelInk.faint : .labelColor)
             let x: CGFloat = 32, th = title.frame.height, room = max(0, right - x)
             fadeEnd(title, room: row.detail.isEmpty ? room : room - min(row.detail.isEmpty ? 0 : room * 0.4, room) - 8)
             if row.detail.isEmpty {

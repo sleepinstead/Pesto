@@ -63,6 +63,8 @@ if [ "${1:-}" != core ]; then
   suite "Dia list panel" Tests/harnesses/test-list-popover.sh
   # On the app as scripts/build.sh last built it.
   suite "Command bar and + menu views" Tests/harnesses/test-command-bar-view.sh
+  suite "Settings list" Tests/harnesses/test-settings-sidebar.sh
+  suite "Menus in Pesto's look" Tests/harnesses/test-pesto-menu.sh
   suite "Pesto bundle, defaults and colours" Tests/harnesses/test-pesto.sh
   suite "Certificate sheet (crash-certificate-sheet-unreadable)" Tests/harnesses/test-certificate-window.sh
   suite "Sidebar creation menu" Tests/harnesses/test-sidebar-creation-menu.sh
@@ -92,7 +94,6 @@ if [ "${1:-}" != core ]; then
   suite "Picture in Picture corners" Tests/harnesses/test-pip-corners.sh
   suite "Picture in Picture overlay" Tests/harnesses/test-pip-overlay.sh
   suite "Music notes pixels" Tests/harnesses/test-music-notes.sh
-  suite "Live folder plugins" Tests/harnesses/test-live-folder-plugins.sh
   suite "Key bindings" Tests/harnesses/test-key-bindings.sh
   suite "Perf recorder" Tests/harnesses/test-perf.sh
   suite "Harness compile cache" Tests/harnesses/test-harness-cache.sh

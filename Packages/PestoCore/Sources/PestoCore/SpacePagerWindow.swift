@@ -12,11 +12,6 @@ public enum SpacePagerWindow {
         return lo...max(lo, hi)
     }
 
-    /// Indices whose glass controls should stay prepared during rest, swipe, or settle.
-    public static func glassPages(index: Int, origin: CGFloat) -> ClosedRange<Int> {
-        min(index - 1, Int(floor(origin)))...max(index + 1, Int(ceil(origin)))
-    }
-
     /// Indices whose lists must stay synced and laid out now. Immediate neighbors stay synced at
     /// rest so the first swipe frame does no catch-up or layout; spaces beyond them stay lazy
     /// until a swipe or jump brings them into range, when every crossed column is included.

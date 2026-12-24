@@ -214,7 +214,7 @@ public enum HomePage {
     }
 
     /// - Parameters:
-    ///   - forGroup: a folder's + row asked for the tab at its end (Open folders on cards); that one stays Arc's bar.
+    ///   - forGroup: New Tab in Folder asked for the tab at its end; that one stays Arc's bar.
     ///   - standalone: an incognito or Blank Window: its ⌘T stays the bar; on its empty card the bar opens on the box.
     /// With Command Bar it is always Arc's bar, also over a window with no tab or a New Tab left from Home Page: the page
     /// isn't shown then (`shows`), and what the bar opens fills that New Tab (12 Dec 2026).

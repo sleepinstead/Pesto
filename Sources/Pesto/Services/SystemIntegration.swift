@@ -48,10 +48,10 @@ final class SystemIntegration {
         if launchesAtLogin != login { launchesAtLogin = login }
     }
 
-    /// The same looks for Pesto coming forward, made off the main thread. The login item's status is a round trip to
+    /// The same looks for Pesto coming forward and Settings opening, made off the main thread. The login item's status is a round trip to
     /// macOS's background task service (bug-1584), and made on every ⌘Tab back it held the main thread as Pesto came to
     /// the front, where the windows wait for it (Discord, nyx: Pesto took about a second to come forward).
-    private func refreshOffMainThread() {
+    func refreshOffMainThread() {
         let id = Bundle.main.bundleIdentifier ?? ""
         Task.detached(priority: .userInitiated) { [weak self] in
             let handler = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!)

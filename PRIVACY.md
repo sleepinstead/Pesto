@@ -31,9 +31,9 @@ cookies. Pesto also makes these connections itself:
 | Block lists | GitHub, EasyList, AdGuard and other list hosts | At launch and every few hours, if blocking is on | Settings → Privacy |
 | Secure DNS | Your DNS provider, or one you choose | Any site opens | Settings → Privacy |
 | Website icons | The website itself | After an import, and for links on the Home page | |
-| Live folders and hover previews | The service you added, with your sign-in there | While the folder or preview is on | Delete the folder, or Settings → Tabs |
+| Hover previews | The service in the tab, with your sign-in there | While the preview is on | Settings → Tabs |
 
-Extensions and live folder plugins you install run their own code and have their own privacy policies.
+Extensions you install run their own code and have their own privacy policies.
 
 ## Sync
 

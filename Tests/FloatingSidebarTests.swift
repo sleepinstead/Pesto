@@ -399,7 +399,7 @@ enum FloatingSidebarTests {
     // promise: bug-1841
     /// The reporter's steps: the floating sidebar out, then ⌘Q. Arc's slides away under Quit's sheet, the scrim covers
     /// the window, and the edge brings nothing out until the sheet is answered. A question asked from the sidebar itself
-    /// (Delete Live Folder) keeps it out under the dim, as bug-1519 locked.
+    /// (Delete Space) keeps it out under the dim, as bug-1519 locked.
     @MainActor
     private static func aSheetSendsTheSidebarAway(window: NSWindow, sidebar: FloatingSidebarController) {
         final class Sheet: NSPanel, SidebarAskedSheet { var askedFromSidebar = false }

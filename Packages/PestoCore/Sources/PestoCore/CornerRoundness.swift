@@ -5,7 +5,7 @@ import Foundation
 /// share of Arc's corners. Arc's corners aren't one number but a family measured from Arc (a row's 10 pt at 40, a tab's
 /// fill's 12, a favorite tile's 12, the page card's 6), so one slider scales them all together rather than setting a
 /// single radius that would leave the rest behind. 100 % is Arc's, and every corner is then exactly what it was; 0 is
-/// square; 200 % rounds a tab's fill into a capsule. Shapes inside another stay concentric with it (`concentric`).
+/// square; 200 % rounds a tab's fill into a capsule.
 ///
 /// The window's own corners, the traffic lights, menus and popovers are the system's and keep their shape.
 public struct CornerRoundness: Equatable, Sendable {
@@ -38,11 +38,5 @@ public struct CornerRoundness: Equatable, Sendable {
     /// roundness an Arc corner comes back as it was, rounded as before.
     public func radius(arc: CGFloat, side: CGFloat = .greatestFiniteMagnitude) -> CGFloat {
         min((arc * factor).rounded(), (max(0, side) / 2).rounded(.down))
-    }
-
-    /// The corner of a shape `inset` points inside one whose corner is `outer`, so their curves stay parallel (a
-    /// close button in a row, a card inside a card).
-    public static func concentric(outer: CGFloat, inset: CGFloat) -> CGFloat {
-        max(0, outer - inset)
     }
 }

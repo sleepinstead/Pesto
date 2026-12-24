@@ -7,8 +7,8 @@ public enum ReplacePinCommand {
     public static let symbol = "square.on.square"
     public static let triggers = ["replace", "pin", "pinned", "url", "current", "page", "home"]
 
-    /// A pinned tab or favorite (not a live folder's item) that has left its pinned page.
-    public static func offered(pinned: Bool, liveItem: Bool, url: String, savedURL: String) -> Bool {
-        pinned && !liveItem && !savedURL.isEmpty && !url.isEmpty && url != savedURL
+    /// A pinned tab or favorite that has left its pinned page.
+    public static func offered(pinned: Bool, url: String, savedURL: String) -> Bool {
+        pinned && !savedURL.isEmpty && !url.isEmpty && url != savedURL
     }
 }

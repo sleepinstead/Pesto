@@ -110,7 +110,7 @@ struct ReopenClosedGroupTests {
     /// Folder, builds it all again in its place in Pinned, each tab back in its own folder or split. A folder that lost its tabs comes back empty, a split down to
     /// one pane does not and that pane takes its place, and a split that lost its focused pane focuses its first. A folder
     /// inside comes back in its parent, or at the top of Pinned, not of Today, once that parent is gone or in another
-    /// space. No record for a folder with no tab, a live folder, a folder in Favorites or a tab.
+    /// space. No record for a folder with no tab, a folder in Favorites or a tab.
     @Test func deleteFolderComesBackInPinnedWithItsTabs() {
         let today = SidebarItem.container(.today(spaceID: space))
         var pinned = SidebarItem.container(.pinned(spaceID: space)), favorites = SidebarItem.container(.favorites(spaceID: space))
@@ -132,14 +132,12 @@ struct ReopenClosedGroupTests {
         project.children = [p1.id, docs.id, split.id, p3.id, later.id]
         let first = tab(pinned.id), last = tab(pinned.id)
         let bare = SidebarItem.folder("Bare", parent: pinned.id)
-        var live = SidebarItem.folder("Pull Requests", parent: pinned.id)
-        live.liveFolder = LiveFolderData()
-        pinned.children = [first.id, project.id, last.id, bare.id, live.id]
+        pinned.children = [first.id, project.id, last.id, bare.id]
         var fav = SidebarItem.folder("Fav", parent: favorites.id)
         let f1 = tab(fav.id)
         fav.children = [f1.id]
         favorites.children = [fav.id]
-        let all = [today, pinned, favorites, project, docs, later, split, p1, p2, p3, s1, s2, s3, first, last, bare, live, fav, f1]
+        let all = [today, pinned, favorites, project, docs, later, split, p1, p2, p3, s1, s2, s3, first, last, bare, fav, f1]
 
         guard let closed = ReopenClosedGroup.closing(project.id, item: lookup(all), isOpen: { $0 == project.id || $0 == split.id })
         else {
@@ -149,14 +147,14 @@ struct ReopenClosedGroupTests {
         #expect(closed == ReopenClosedGroup.Record(frames: [project, docs, split, later], archived: [p1.id, p2.id, s1.id, s2.id, s3.id, p3.id],
                                                    open: [project.id], parent: pinned.id, index: 1, pinned: true),
                 "every folder and split in Project as it was, its tabs in order, Project open, Docs and Later closed, in Pinned")
-        for (id, what) in [(bare.id, "a folder with no tab"), (live.id, "a live folder"), (fav.id, "a folder in Favorites"),
+        for (id, what) in [(bare.id, "a folder with no tab"), (fav.id, "a folder in Favorites"),
                            (p1.id, "a tab")] {
             #expect(ReopenClosedGroup.closing(id, item: lookup(all), isOpen: { _ in true }) == nil, "\(what) keeps none")
         }
 
         // Delete Folder: Project and what it holds leave Pinned, its tabs go to the Archive.
-        pinned.children = [first.id, last.id, bare.id, live.id]
-        let after = lookup([today, pinned, first, last, bare, live])
+        pinned.children = [first.id, last.id, bare.id]
+        let after = lookup([today, pinned, first, last, bare])
         #expect(ReopenClosedGroup.reopened(closed, today: today.id, pinned: pinned.id, item: after, inSpace: anywhere,
                                            inArchive: { closed.archived.contains($0) })
                 == ReopenClosedGroup.Reopened(frames: [project, later, split, docs],

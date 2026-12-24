@@ -61,7 +61,7 @@ public enum FolderShareLink {
                 let inner = Self.nodes(under: child.id, children: children)
                 return inner.isEmpty ? [] : [.folder(title: clip(child.title ?? "") ?? "Folder", items: inner)]
             }
-            guard let tab = child.tab, let url = webURL(tab.liveItemURL ?? (tab.savedURL.isEmpty ? tab.url : tab.savedURL)) else { return [] }
+            guard let tab = child.tab, let url = webURL(tab.savedURL.isEmpty ? tab.url : tab.savedURL) else { return [] }
             return [.link(title: title(of: child, tab: tab, url: url), url: url)]
         }
     }
@@ -86,7 +86,7 @@ public enum FolderShareLink {
                 let inner = Self.nodes(under: item.id, children: children)
                 return inner.isEmpty ? nil : .folder(title: clip(item.title ?? "") ?? "Folder", items: inner)
             }
-            guard let tab = item.tab, let url = webURL(CleanURL.withoutTrackers(tab.liveItemURL ?? tab.url)) else { return nil }
+            guard let tab = item.tab, let url = webURL(CleanURL.withoutTrackers(tab.url)) else { return nil }
             return .link(title: clip(item.displayTitle) ?? URL(string: url)?.host ?? url, url: url)
         }
         return Folder(title: "\(nodes.count) Items", items: nodes)

@@ -6,4 +6,3 @@
 - [chromium-engine.md](chromium-engine.md): what the engine is, and how to update it
 - [performance.md](performance.md): the performance recorder
 - [filter-lists.md](filter-lists.md): ad and tracker blocking
-- [live-folder-plugins.md](live-folder-plugins.md): writing a live folder plugin

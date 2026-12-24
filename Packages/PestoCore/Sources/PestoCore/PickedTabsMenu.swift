@@ -35,23 +35,19 @@ public enum PickedTabsMenu {
         public var anyInSplit: Bool
         /// The most panes a split holds (`SplitPaneLimit`).
         public var paneLimit: Int
-        /// Settings ▸ Tabs ▸ "Open folders on cards": the row that makes Arc's folder makes Dia's group
-        /// (`TabGroupEdits.newGroup(with:)`) and says so.
-        public var cards: Bool
         /// Whether a folder is among the picks (bug-1972): Arc leaves out the tab-only rows, dims Open in Split View and
         /// ends in Delete.
         public var anyFolder: Bool
 
         public init(count: Int, anyEasel: Bool = false, allMuted: Bool = false,
                     anySound: Bool = false, anyInSplit: Bool = false, paneLimit: Int = PickedTabsMenu.maxPanes,
-                    cards: Bool = false, anyFolder: Bool = false) {
+                    anyFolder: Bool = false) {
             self.count = count
             self.anyEasel = anyEasel
             self.allMuted = allMuted
             self.anySound = anySound
             self.anyInSplit = anyInSplit
             self.paneLimit = paneLimit
-            self.cards = cards
             self.anyFolder = anyFolder
         }
     }
@@ -82,7 +78,7 @@ public enum PickedTabsMenu {
         case "openInSplitView": "Open in Split View"
         case "duplicate": "Duplicate"
         case "moveTo": "Move to Space"
-        case "newFolder": picks.cards ? "New Group with \(n) \(picks.anyEasel || picks.anyFolder ? "Items" : "Tabs")" : "New Folder with \(n) Items"
+        case "newFolder": "New Folder with \(n) Items"
         case "archive": picks.anyFolder ? "Delete" : picks.anyEasel ? "Close Items" : "Close Tabs"
         default: id
         }

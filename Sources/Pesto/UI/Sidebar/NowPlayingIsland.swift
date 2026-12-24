@@ -214,10 +214,6 @@ final class NowPlayingIslandCardView: NSView, NowPlayingCard {
 
     // MARK: Model
 
-    func setControlGlass(visible: Bool, opacity: CGFloat?) {
-        fill.setControlGlass(visible: visible && model?.call == nil, opacity: opacity)
-    }
-
     func apply(_ m: NowPlayingCardModel) {
         let change = NowPlayingIsland.change(from: model, to: m)
         guard change != .none else { return }

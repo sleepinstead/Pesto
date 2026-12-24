@@ -12,7 +12,6 @@ Pesto is a native macOS app (AppKit and SwiftUI) on the Chromium engine.
 - **Peek and Little Windows**: look at a link without leaving the page.
 - **Home page**: your background, your widgets, your links.
 - **Reader, notes, capture tools and Picture in Picture**, built in.
-- **Live folders** that follow GitHub, GitLab, Jira, Azure DevOps, RSS or Google Docs.
 - **Chrome extensions** from the Chrome Web Store.
 - **Import** from Arc, Dia, Chrome, Safari, Firefox and other browsers.
 - **Updates** from this repository's releases, checked before they are installed.
@@ -77,10 +76,9 @@ Every shortcut can be changed in **Settings → Shortcuts**. Your data is in `~/
 ```text
 Sources/Pesto/            The app: windows, sidebar, settings, services
 Sources/PestoEngine/      The Objective-C bridge to the engine
-Sources/PestoPluginHost/  The sandboxed process that runs live folder plugins
 Packages/PestoCore/       Models, rules and file formats, with no interface code
 engine/chromium/          Pesto's layer and patches for Chromium
-resources/                Icons, block lists, fonts and plugins that ship in the app
+resources/                Icons, block lists and fonts that ship in the app
 scripts/                  Build, test, package and check
 Tests/                    Tests that need more than PestoCore
 docs/                     Guides for contributors

@@ -197,8 +197,7 @@ enum LinkTabPlacement { typealias Slot = SidebarStore.LinkSlot }
         linkSlotRequests.append((source, afterEarlierLinks, space))
         return linkSlot
     }
-    /// The Tidy Tabs group slot (LinkTabPlacement.inTabGroup), or on cards where new tabs go in any group (inGroup): the sources
-    /// asked for, in order, each answered with `tabGroupSlot` (nil: the source isn't in a group).
+    /// The Tidy Tabs group slot (LinkTabPlacement.inTabGroup): the sources asked for, in order, each answered with `tabGroupSlot` (nil: the source isn't in a group).
     var tabGroupSlotRequests: [UUID] = []
     var tabGroupSlot: LinkSlot?
     func linkTabGroupSlot(for source: UUID) -> LinkSlot? {
@@ -329,10 +328,6 @@ enum EmbeddedPages {
         return browser.hostWindow == nil && !(browser is WebKitBrowser)
     }
     static func holder(of w: NSWindow?) -> Holder? { nil }
-}
-final class LiveFolderManager {
-    static let shared = LiveFolderManager()
-    func pageChanged(tab: UUID, to url: String) {}
 }
 struct PictureInPictureActions {
     var backToTab: () -> Void

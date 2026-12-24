@@ -184,14 +184,13 @@ import Testing
             #expect(v.hidesHeader(standalone: false), "hidden with \(count) spaces")
             #expect(!v.hidesSpaceIcons(standalone: false), "the icons change space, so they stay")
             #expect(!v.hidesHeader(standalone: true), "a Blank Window keeps its header")
-            #expect(v.showAction == .showSpaceHeader)
         }
     }
 
     /// Arc's single-space mode, unchanged: one space hides the header and the lone icon, two spaces show both.
     @Test func arcsSingleSpaceModeUnchanged() {
         let one = SpaceHeaderVisibility(showSpaceHeader: true, showOnSingleSpace: false, spaceCount: 1)
-        #expect(one.hidesHeader(standalone: false) && one.hidesSpaceIcons(standalone: false) && one.showAction == .showOnSingleSpace)
+        #expect(one.hidesHeader(standalone: false) && one.hidesSpaceIcons(standalone: false))
         #expect(!one.hidesHeader(standalone: true) && !one.hidesSpaceIcons(standalone: true))
         let two = SpaceHeaderVisibility(showSpaceHeader: true, showOnSingleSpace: false, spaceCount: 2)
         #expect(!two.hidesHeader(standalone: false) && !two.hidesSpaceIcons(standalone: false))

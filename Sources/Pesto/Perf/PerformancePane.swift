@@ -45,7 +45,6 @@ struct PerformancePane: View {
         SettingsCard {
             SettingsToggleRow("Record performance",
                               detail: "Pesto measures itself on this Mac: freezes, CPU and memory per process, tab timings.",
-                              icon: SettingsIcon("gauge.with.needle.fill", .red),
                               isOn: recording)
         }
         SettingsFootnote("Nothing leaves the Mac unless you export it with Help ▸ Export Diagnostics.")
@@ -61,8 +60,8 @@ struct PerformancePane: View {
                                 Image(systemName: insight.severity == .warning ? "exclamationmark.triangle.fill" : "info.circle.fill")
                                     .foregroundStyle(insight.severity == .warning ? Color(nsColor: SettingsPalette.warning) : Color.settingsFaint)
                                 VStack(alignment: .leading, spacing: 0) {
-                                    Text(insight.title).textLine(13, 18, weight: .medium)
-                                    Text(insight.detail).textLine(12, 16).foregroundStyle(Color.settingsFaint)
+                                    Text(insight.title).textLine(13, 18)
+                                    Text(insight.detail).textLine(11, 14).foregroundStyle(Color.settingsFaint)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }
@@ -94,7 +93,7 @@ struct PerformancePane: View {
             }
             card("Tabs", tabRows(r))
             Text("Session \(r.session.id), launch \(r.session.launch), up \(Int(r.session.uptimeSeconds / 60)) min · recording costs \(String(format: "%.3f", r.selfCost.cpuPct)) % of a core")
-                .textLine(12, 16).foregroundStyle(Color.settingsFaint)
+                .textLine(11, 14).foregroundStyle(Color.settingsFaint)
                 .padding(.leading, 2).padding(.top, 12)
         } else if !recording.wrappedValue {
             SettingsFootnote("Recording is off: no samples, no timers, nothing written. Files already recorded stay until you clear them.")
@@ -124,7 +123,7 @@ struct PerformancePane: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
                     if i > 0 { SettingsCardDivider() }
                     SettingsCardRow {
-                        Text(row.0).textLine(13, 18, weight: .medium)
+                        Text(row.0).textLine(13, 18)
                     } trailing: {
                         Text(row.1).textLine(13, 18).monospacedDigit().foregroundStyle(Color.settingsFaint)
                     }
@@ -145,13 +144,13 @@ struct PerformancePane: View {
                     if i > 0 { SettingsCardDivider() }
                     SettingsCardRow {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(e.title).textLine(13, 18, weight: .medium)
+                            Text(e.title).textLine(13, 18)
                             if !e.detail.isEmpty {
-                                Text(e.detail).textLine(12, 16).foregroundStyle(Color.settingsFaint).lineLimit(2)
+                                Text(e.detail).textLine(11, 14).foregroundStyle(Color.settingsFaint).lineLimit(2)
                             }
                         }
                     } trailing: {
-                        Text(e.time).textLine(12, 16).monospacedDigit().foregroundStyle(Color.settingsFaint)
+                        Text(e.time).textLine(11, 14).monospacedDigit().foregroundStyle(Color.settingsFaint)
                     }
                 }
             }
@@ -181,11 +180,11 @@ struct PerformancePane: View {
 
     @ViewBuilder private func export(_ hideSites: Binding<Bool>) -> some View {
         SettingsCard {
-            SettingsToggleRow("Hide site names", icon: SettingsIcon("eye.slash.fill", .gray), isOn: hideSites)
+            SettingsToggleRow("Hide site names", isOn: hideSites)
         }
         SettingsFootnote("Sites in the exported files become site-1, site-2… in every file, logs included. Without it they keep their host name (never the full address), as Pesto's logs always have.")
         HStack(spacing: 8) {
-            Button("Export Diagnostics…") { actions.exportDiagnostics() }
+            Button("Export Diagnostics") { actions.exportDiagnostics() }
             Button(copied ? "Copied" : "Copy Summary") {
                 guard let r = report else { return }
                 NSPasteboard.general.clearContents()
@@ -194,7 +193,7 @@ struct PerformancePane: View {
             }
             .disabled(report == nil)
             Spacer(minLength: 0)
-            Button("Clear…") { confirmClear() }
+            Button("Clear") { confirmClear() }
         }
         .padding(.top, 16)
         SettingsFootnote("Copy Summary never names a site. The recording lives in \(AppPaths.file("Perf").path.replacingOccurrences(of: NSHomeDirectory(), with: "~")) and stays under 2 MB.")

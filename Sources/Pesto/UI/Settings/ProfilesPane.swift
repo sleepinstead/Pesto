@@ -17,7 +17,7 @@ struct ProfilesPane: View {
                 }
             }
             SettingsFootnote("Each profile has its own history, logins, cookies and extensions.") {
-                Button("Create Profile…") { actions.newProfile() }
+                Button("Create Profile") { actions.newProfile() }
             }
         }
     }
@@ -25,7 +25,7 @@ struct ProfilesPane: View {
     private func row(_ id: UUID?) -> some View {
         let spaces = store.spaces(usingProfile: id)
         return SettingsLinkRow { nav.open(.profile, profile: id) } label: {
-            SettingsRowName(store.profileName(id), icon: SettingsIcon("person.fill", .blue))
+            SettingsRowName(store.profileName(id))
             Spacer(minLength: 8)
             Text(spaces.isEmpty ? "Not in use" : spaces.count <= 2 ? spaces.map(\.title).joined(separator: ", ") : "\(spaces.count) spaces")
                 .textLine(13, 18).foregroundStyle(Color.settingsFaint).lineLimit(1)
@@ -63,8 +63,8 @@ struct SettingsLinkRow<Label: View>: View {
     }
 }
 
-/// One profile's page: its search engine and the ones added for every profile, how long its tabs stay, where its
-/// downloads go, its languages, and Chromium's pages for its data. Default can't be deleted, nor one a space uses.
+/// One profile's page: its search engine and the ones added for every profile, how long its tabs stay, its
+/// languages, and Chromium's pages for its data. Default can't be deleted, nor one a space uses.
 struct ProfileDetailPane: View {
     let nav: SettingsNavigation
     let actions: SettingsActions
@@ -89,25 +89,23 @@ struct ProfileDetailPane: View {
         return VStack(alignment: .leading, spacing: 0) {
             SettingsHeader("Search")
             SettingsCard {
-                SettingsCardRow { SettingsRowName("Search engine", icon: SettingsIcon("magnifyingglass", .orange)) } trailing: { SearchEnginePicker(store: store, profileID: profileID) }
+                SettingsCardRow { SettingsRowName("Search engine") } trailing: { SearchEnginePicker(store: store, profileID: profileID) }
                 // The engines added here, for every profile (CustomSearchEngine).
                 CustomSearchEngineRows(store: store, profileID: profileID)
                 SettingsCardDivider()
                 SettingsLinkRow(symbol: "arrow.up.right") { actions.openProfilePage(SearchEngines.settingsPage, profileID) } label: {
-                    SettingsRowName("Every search engine and site search", icon: SettingsIcon("list.bullet", .orange))
+                    SettingsRowName("Every search engine and site search")
                     Spacer(minLength: 8)
                 }
             }
-            SettingsHeader("Tabs and files").padding(.top, SettingsMetrics.sectionGap)
+            SettingsHeader("Tabs and documents").padding(.top, SettingsMetrics.sectionGap)
             SettingsCard {
-                SettingsCardRow { SettingsRowName("Archive tabs after", icon: SettingsIcon("archivebox.fill", .blue)) } trailing: {
+                SettingsCardRow { SettingsRowName("Archive tabs after") } trailing: {
                     SettingsMenuPicker("Archive tabs after", options: times, selection: archive, separatorBefore: .never)
                 }
                 SettingsCardDivider()
-                SettingsCardRow { SettingsRowName("Download location", icon: SettingsIcon("arrow.down", .blue)) } trailing: { downloadPicker(profileID) }
-                SettingsCardDivider()
                 // The app the command bar's "New …" command opens (bug-375).
-                SettingsCardRow { SettingsRowName("New documents", icon: SettingsIcon("doc.fill", .blue)) } trailing: { documentPicker(profileID) }
+                SettingsCardRow { SettingsRowName("New documents") } trailing: { documentPicker(profileID) }
             }
             SettingsHeader("Language").padding(.top, SettingsMetrics.sectionGap)
             SettingsCard {
@@ -120,24 +118,24 @@ struct ProfileDetailPane: View {
                 ForEach(Array(Self.dataPages.enumerated()), id: \.offset) { i, page in
                     if i > 0 { SettingsCardDivider() }
                     SettingsLinkRow(symbol: "arrow.up.right") { actions.openProfilePage(page.url, profileID) } label: {
-                        SettingsRowName(page.title, icon: SettingsIcon(page.symbol, page.color))
+                        SettingsRowName(page.title)
                         Spacer(minLength: 8)
                     }
                 }
             }
             HStack(spacing: 8) {
                 // Arc renames every profile, its default one too (bug-666).
-                Button("Rename…") { rename(profileID) }
+                Button("Rename") { rename(profileID) }
                 if let p = store.profile(profileID) {
                     let used = !store.spaces(usingProfile: p.id).isEmpty
-                    Button("Delete…") { delete(p) }
+                    Button("Delete") { delete(p) }
                         .disabled(used)
                         .help(used ? "Give its spaces another profile first." : "")
                 }
                 Spacer(minLength: 0)
                 if profileID == nil, ArcProfileRebuilder.isAvailable {
                     // Spaces an Arc import left on Default, back on their Arc profiles (bug-131).
-                    Button("Rebuild from Arc…") { actions.rebuildArcProfiles() }
+                    Button("Rebuild from Arc") { actions.rebuildArcProfiles() }
                         .help("Put spaces imported from Arc back on the profiles they use in Arc, with their sign-ins and extensions.")
                 }
             }
@@ -147,50 +145,14 @@ struct ProfileDetailPane: View {
         .disabled(store.profilePath(profile: profileID) == nil && profileID != nil)
     }
 
-    /// The Chromium page each opens and the colour of its tile.
-    static let dataPages: [(title: String, symbol: String, color: SettingsRow.Tile.Color, url: String)] = [
-        ("Privacy and Security", "lock.fill", .blue, "chrome://settings/privacy"),
-        ("Passwords", "key.fill", .green, "chrome://password-manager/passwords"),
-        ("Credit Cards", "creditcard.fill", .yellow, "chrome://settings/payments"),
-        ("Notifications", "bell.fill", .orange, "chrome://settings/content/notifications"),
-        ("Clear Browsing Data", "trash.fill", .red, BrowsingDataClear.pageURL),
+    /// The Chromium page each opens.
+    static let dataPages: [(title: String, url: String)] = [
+        ("Privacy and Security", "chrome://settings/privacy"),
+        ("Passwords", "chrome://password-manager/passwords"),
+        ("Credit Cards", "chrome://settings/payments"),
+        ("Notifications", "chrome://settings/content/notifications"),
+        ("Clear Browsing Data", BrowsingDataClear.pageURL),
     ]
-
-    private enum DownloadChoice: Hashable { case folder, ask, other }
-
-    private func downloadPicker(_ profileID: UUID?) -> some View {
-        let location = store.settings.downloadLocation(profileID: profileID)
-        let folder = DownloadDestinations.folder(profileID: profileID)
-        let name = store.profileName(profileID)
-        let choice = Binding<DownloadChoice>(
-            get: { location.askWhereToSave ? .ask : .folder },
-            set: { picked in
-                var l = store.settings.downloadLocation(profileID: profileID)
-                switch picked {
-                case .folder: l.askWhereToSave = false
-                case .ask: l.askWhereToSave = true
-                case .other:
-                    let panel = NSOpenPanel()
-                    panel.canChooseDirectories = true
-                    panel.canChooseFiles = false
-                    panel.canCreateDirectories = true
-                    panel.directoryURL = folder
-                    panel.prompt = "Select"
-                    panel.message = "Choose where \(name) saves downloaded files."
-                    guard panel.runModal() == .OK, let url = panel.url else { return }
-                    l.folder = url.standardizedFileURL.path == DownloadDestinations.downloadsFolder.standardizedFileURL.path ? nil : url.path
-                    l.askWhereToSave = false
-                    // A new folder is where the save panel starts too, as Chrome's does (bug-1091).
-                    l.lastSaveFolder = nil
-                }
-                store.settings.setDownloadLocation(l, profileID: profileID)
-            })
-        return SettingsMenuPicker("Download location",
-                                  options: [(FileManager.default.displayName(atPath: folder.path), DownloadChoice.folder), ("Other…", .other),
-                                            ("Ask for each file", .ask)],
-                                  selection: choice, separatorBefore: .ask)
-            .help(folder.path)
-    }
 
     private func documentPicker(_ profileID: UUID?) -> some View {
         let app = Binding<NewDocumentApp?>(
@@ -204,10 +166,9 @@ struct ProfileDetailPane: View {
         let summary = BrowserLanguages.summary(languages(profileID: profileID))
         let hasSpace = !store.spaces(usingProfile: profileID).isEmpty
         return SettingsCardRow {
-            SettingsRowName("Website languages", detail: summary.isEmpty ? "Chromium’s default languages" : summary,
-                            icon: SettingsIcon("globe", .teal))
+            SettingsRowName("Website languages", detail: summary.isEmpty ? "Chromium’s default languages" : summary)
         } trailing: {
-            Button("Change…") { actions.openProfilePage(BrowserLanguages.settingsPage, profileID) }
+            Button("Change") { actions.openProfilePage(BrowserLanguages.settingsPage, profileID) }
                 .disabled(!hasSpace)
                 .help(hasSpace ? "Open Chromium’s language settings for this Profile." : "Set this Profile on a Space first.")
         }
@@ -223,7 +184,7 @@ struct ProfileDetailPane: View {
             get: { SpellCheckSetting.isOn(profilePath: path) },
             set: { SpellCheckSetting.set($0, profilePath: path); spellCheckChanges += 1 })
         return SettingsCardRow {
-            SettingsRowName("Check spelling while typing", detail: "In the languages above.", icon: SettingsIcon("textformat.abc", .teal))
+            SettingsRowName("Check spelling while typing", detail: "In the languages above.")
         } trailing: {
             Toggle("Check spelling while typing", isOn: on).settingsSwitch().labelsHidden()
                 .disabled(!hasSpace)

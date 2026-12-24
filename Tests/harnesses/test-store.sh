@@ -10,7 +10,7 @@ xcrun swiftc -swift-version 5 -parse-as-library ${PESTO_TEST_SWIFTC_FLAGS:-} \
   Sources/Pesto/Services/Import/*.swift \
   Sources/Pesto/Services/SidebarStore.swift Sources/Pesto/Services/SidebarIntegrity.swift Sources/Pesto/Services/Persistence.swift \
   Sources/Pesto/Services/SettingsSyncService.swift Sources/Pesto/Services/CloudSyncMirror.swift Sources/Pesto/Services/CloudSyncTransport.swift Sources/Pesto/Services/BundleDirectory.swift \
-  Tests/Support/LegacyLiveFolderResults.swift Sources/Pesto/Services/FaviconCache.swift Sources/Pesto/Services/SafeStorage.swift Sources/Pesto/App/EngineFramework.swift \
+  Sources/Pesto/Services/FaviconCache.swift Sources/Pesto/Services/SafeStorage.swift Sources/Pesto/App/EngineFramework.swift \
   Sources/Pesto/Services/PestoLog.swift Sources/Pesto/Services/Scheduler.swift \
   Sources/Pesto/App/AppComposition.swift Sources/Pesto/App/FeatureFlags.swift \
   Tests/Support/ManualScheduler.swift Tests/StoreTests.swift -o "$TEST_DIR/store-tests"

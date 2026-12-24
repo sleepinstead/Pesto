@@ -59,15 +59,6 @@ struct NoteTests {
         #expect(Note.nextMatch(from: 0, forward: false, among: any, caret: 0) == 2)
         #expect(Note.nextMatch(from: 0, forward: true, among: [], caret: 0) == nil)
     }
-
-    @Test func aGroupThatStartsWithANoteShowsItsGlyph() {
-        let id = UUID()
-        var tab = TabData(url: Note().url)
-        #expect(GroupIcon.row(id, tab) == .note(id))
-        tab.customIconKey = "emoji:📝"
-        #expect(GroupIcon.row(id, tab) != .note(id))
-        #expect(GroupIcon.note(id).commandBar.symbol == "note.text")
-    }
 }
 
 /// Focus Mode: the page alone, the window's own choices untouched.

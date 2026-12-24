@@ -26,7 +26,6 @@ final class FaviconCache {
 
     @ObservationIgnored private var dominant: [String: String] = [:]
 
-    @ObservationIgnored private var selectionPalettes: [String: [String]] = [:]
 
     @ObservationIgnored private var mainColors: [String: String] = [:]
 
@@ -114,24 +113,6 @@ extension FaviconCache {
 
     func image(for urlString: String) -> NSImage? { image(forKey: FaviconKey.sectionKey(for: urlString)) }
 
-    /// Spatial logo colors for the selected favorite's outline, cached until the icon changes.
-    func selectionColors(forKey key: String?) -> [String]? {
-        guard let key else { return nil }
-        if let colors = selectionPalettes[key] { return colors }
-        guard let image = image(forKey: key),
-              let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        let size = 16
-        var pixels = [UInt8](repeating: 0, count: size * size * 4)
-        guard let context = CGContext(data: &pixels, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue)
-        else { return nil }
-        context.draw(cg, in: CGRect(x: 0, y: 0, width: size, height: size))
-        let colors = FavoriteSelectionTint.sample(rgba: pixels, width: size, height: size)
-        selectionPalettes[key] = colors
-        return colors
-    }
-
     /// The icon's main colour for the open favorite's rim (Arc's FaviconDominantColorFetcher, bug-1048),
     /// cached until the icon changes; nil for an icon without colour of its own.
     func mainColor(forKey key: String?) -> String? {
@@ -211,7 +192,6 @@ extension FaviconCache {
         cached = [:]
         attemptedDiskLoad = []
         dominant = [:]
-        selectionPalettes = [:]
         mainColors = [:]
         glyphTone = [:]
         accessOrder = [:]
@@ -225,7 +205,6 @@ extension FaviconCache {
     func trimForMemoryPressure(keep: Int = 64) {
         let target = max(0, min(keep, capacity))
         dominant = [:]
-        selectionPalettes = [:]
         mainColors = [:]
         glyphTone = [:]
         attemptedDiskLoad = []
@@ -248,7 +227,6 @@ extension FaviconCache {
     private func removeCached(_ key: String) -> Bool {
         let removed = cached.removeValue(forKey: key) != nil
         dominant.removeValue(forKey: key)
-        selectionPalettes.removeValue(forKey: key)
         mainColors.removeValue(forKey: key)
         glyphTone.removeValue(forKey: key)
         attemptedDiskLoad.remove(key)
@@ -298,13 +276,6 @@ extension FaviconCache {
         return key
     }
 
-    /// The picture under `key` stored again under `copy`, for a group's Duplicate (TabGroupEdits.Duplicate.icons): each
-    /// group owns its picture, so a later pick on one throws away only its own.
-    func copyCustomIcon(_ key: String, to copy: String) {
-        guard let image = storedImage(key) else { return }
-        store(image, forKey: copy)
-    }
-
     func removeCustomIcon(_ key: String) {
         guard Self.isCustom(key) else { return }
         let removed = removeCached(key)
@@ -352,7 +323,6 @@ extension FaviconCache {
                 glyphTone[key] = nil
                 cached[key] = scaled
                 recordBytes(scaled, forKey: key)
-                selectionPalettes[key] = nil
                 mainColors[key] = nil
                 attemptedDiskLoad.remove(key)
                 touch(key)

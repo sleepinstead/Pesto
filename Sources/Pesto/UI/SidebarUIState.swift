@@ -263,18 +263,28 @@ extension SidebarUIState {
 /// The buttons that open one panel: the panel hangs from the first on screen.
 @MainActor
 final class PanelAnchors {
-    private let views = NSHashTable<NSView>.weakObjects()
-    func add(_ view: NSView) { views.add(view) }
+    private let views = NSHashTable<NSView>.weakObjects(), first = NSHashTable<NSView>.weakObjects()
+    /// `first`: a panel that opens by itself hangs from this one before the others (`shownFirst`).
+    func add(_ view: NSView, first comesFirst: Bool = false) {
+        views.add(view)
+        if comesFirst { first.add(view) }
+    }
     /// The button being pressed; from the keyboard, the one on screen furthest to the right.
-    var shown: NSView? {
+    var shown: NSView? { pick(byItself: false) }
+    /// Where a starting download flies, and its menu opens.
+    var shownFirst: NSView? { pick(byItself: true) }
+
+    private func pick(byItself: Bool) -> NSView? {
         let press = NSApp?.currentEvent.flatMap { [.leftMouseDown, .leftMouseUp].contains($0.type) ? $0 : nil }
         let seen = views.allObjects.filter { v in
             guard let w = v.window, w.isVisible, !v.isHiddenOrHasHiddenAncestor, v.bounds.width > 0 else { return false }
             // A hidden sidebar and a floating toolbar put away wait outside the window.
             return w.contentView.map { $0.bounds.intersects(v.convert(v.bounds, to: $0)) } ?? false
         }
-        return seen.first { v in press.map { v.window === $0.window && v.bounds.contains(v.convert($0.locationInWindow, from: nil)) } ?? false }
-            ?? seen.max { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        return PanelButton.pick(seen.map { v in
+            PanelButton(x: v.convert(v.bounds, to: nil).minX, comesFirst: byItself && first.contains(v),
+                        pressed: press.map { v.window === $0.window && v.bounds.contains(v.convert($0.locationInWindow, from: nil)) } ?? false)
+        }).map { seen[$0] }
     }
 }
 
@@ -295,22 +305,16 @@ struct TabNavState: Equatable {
 @MainActor
 final class SidebarActions {
     var openCommandBar: (CommandBarMode) -> Void = { _ in }
-    /// The + row of a closed group's preview (Open folders on cards): ⌘T's bar, whose tab goes at the group's end.
+    /// New Tab in Folder: ⌘T's bar, whose tab goes at the folder's end.
     var newTabInGroup: (UUID) -> Void = { _ in }
     /// A click on the sidebar's address: Arc's panel hanging from it (bug-663).
     var openAddressPanel: (CommandBarMode) -> Void = { _ in }
     var closeTab: (UUID) -> Void = { _ in }
-    /// Archive Tab in a Today tab's menu on Open folders on cards, which shows ⌘W's key: what ⌘W does, so the groups whose
-    /// last tab it was go too (MainWindowController.closeTab).
-    var closeTabAsCommandW: (UUID) -> Void = { _ in }
     /// Close Tab in a Favorite's right-click menu: it unloads, where ⌘W only deselects it (CloseSuccessor.pinnedClose).
     var closeTabFromItsMenu: (UUID) -> Void = { _ in }
     /// The row's ✕ on a tab it archives: the page is asked first, as for ⌘W (bug-944).
     var archiveTab: (UUID) -> Void = { _ in }
     var clearToday: (UUID) -> Void = { _ in }
-    /// A group's ✕ or Close/Delete on cards (SidebarStore.deleteFolder, `closing` as there): each loaded page in it is
-    /// asked first, as for ⌘W (bug-944), and Cancel on one keeps the group whole.
-    var closeGroup: (UUID, Bool) -> Void = { _, _ in }
     /// A tab dragged out of every Pesto window and let go there (screen point): Arc opens it in a
     /// Blank Window where it was dropped (bug-219).
     var tearOffTab: (UUID, NSPoint) -> Void = { _, _ in }
@@ -329,11 +333,10 @@ final class SidebarActions {
     var newSpace: () -> Void = {}
     /// Move to ▸ New Space…: the space is made with these tabs in it.
     var newSpaceWith: ([UUID]) -> Void = { _ in }
-    /// Arc's space menu: the icon picker under the header, the rename dialog, the theme editor, a new
-    /// profile for the space, the Library's Spaces page, and deleting this space (not the focused one).
+    /// Arc's space menu: the icon picker under the header, the rename dialog, the theme editor,
+    /// the Library's Spaces page, and deleting this space (not the focused one).
     var changeSpaceIcon: (Space, NSView) -> Void = { _, _ in }
     var renameSpace: (Space) -> Void = { _ in }
-    var newProfile: (UUID) -> Void = { _ in }
     var deleteSpace: (Space) -> Void = { _ in }
     var toggleSidebar: () -> Void = {}
     var restoreArchived: (UUID) -> Void = { _ in }

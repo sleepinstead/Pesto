@@ -297,10 +297,9 @@ struct SidebarMergeTests {
         #expect(item(f.first.id, in: merged) == nil)
     }
 
-    /// A group colored here (Open folders on cards, `GroupColor`), one of Dia's 8 or a custom color, and renamed there
-    /// keeps both changes.
-    @Test(arguments: [GroupColor.blue, .custom(0x12A5A8)])
-    func aGroupColoredHereAndRenamedThereKeepsBoth(color: GroupColor) {
+    /// A group an older Pesto colored here and renamed there keeps both changes.
+    @Test(arguments: ["blue", "#12A5A8"])
+    func aGroupColoredHereAndRenamedThereKeepsBoth(color: String) {
         let f = Fixture()
         func edited(_ edit: (inout SidebarItem) -> Void) -> SidebarDocument {
             var d = f.doc
@@ -318,7 +317,7 @@ struct SidebarMergeTests {
         #expect(item(f.folder.id, in: merged)?.title == "Office")
     }
 
-    /// A group given an icon here (Open folders on cards, `GroupIcon`) and renamed there keeps both changes.
+    /// A group given an icon here by an older Pesto and renamed there keeps both changes.
     @Test func aGroupGivenAnIconHereAndRenamedThereKeepsBoth() {
         let f = Fixture()
         func edited(_ edit: (inout SidebarItem) -> Void) -> SidebarDocument {

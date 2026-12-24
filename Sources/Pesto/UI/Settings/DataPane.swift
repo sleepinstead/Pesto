@@ -11,15 +11,15 @@ struct DataPane: View {
             SyncSection()
             SettingsHeader("Your data").padding(.top, SettingsMetrics.sectionGap)
             SettingsCard {
-                SettingsPlainRow("Import from another browser", detail: importDetail, icon: SettingsIcon("square.and.arrow.down.fill", .blue),
-                                 trailing: { Button("Import…") { actions.importData() } })
+                SettingsPlainRow("Import from another browser", detail: importDetail,
+                                 trailing: { Button("Import") { actions.importData() } })
                 SettingsCardDivider()
-                SettingsPlainRow("Export spaces and pinned tabs", detail: "Favorites and pinned tabs as a bookmarks file.", icon: SettingsIcon("bookmark.fill", .blue),
-                                 trailing: { Button("Export…") { SidebarExport.run(store, in: NSApp.keyWindow) } })
+                SettingsPlainRow("Export spaces and pinned tabs", detail: "Favorites and pinned tabs as a bookmarks file.",
+                                 trailing: { Button("Export") { SidebarExport.run(store, in: NSApp.keyWindow) } })
                 SettingsCardDivider()
                 // Arc 1.176's Export Data (bug-1200).
-                SettingsPlainRow("Export spaces and tabs as text", detail: "Every space and its tabs as Markdown.", icon: SettingsIcon("doc.text.fill", .blue),
-                                 trailing: { Button("Export…") { SidebarExport.runDataExport(store, in: NSApp.keyWindow) } })
+                SettingsPlainRow("Export spaces and tabs as text", detail: "Every space and its tabs as Markdown.",
+                                 trailing: { Button("Export") { SidebarExport.runDataExport(store, in: NSApp.keyWindow) } })
             }
         }
     }

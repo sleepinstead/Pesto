@@ -1,5 +1,5 @@
 #!/bin/bash
-# DarkWebsitesSetting reset deduplication and idle timer lifecycle for LiveFolderManager.
+# DarkWebsitesSetting reset deduplication.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pesto-idle-timers-prefs.XXXXXX")"
@@ -17,7 +17,6 @@ xcrun swiftc -swift-version 5 -parse-as-library ${PESTO_TEST_SWIFTC_FLAGS:-} \
   Sources/Pesto/Services/Scheduler.swift \
   Sources/Pesto/Services/ProfileLoads.swift \
   Sources/Pesto/Services/DarkWebsitesSetting.swift \
-  Sources/Pesto/Services/LiveFolderManager.swift \
   Tests/Support/ManualScheduler.swift \
   Tests/IdleTimersPrefsTests.swift -o "$TEST_DIR/idle-timers-prefs-tests"
 "$TEST_DIR/idle-timers-prefs-tests"

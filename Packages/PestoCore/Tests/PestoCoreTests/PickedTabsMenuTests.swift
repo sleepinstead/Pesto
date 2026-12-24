@@ -45,7 +45,7 @@ struct PickedTabsMenuTests {
         #expect(!PickedTabsMenu.isEnabled("openInSplitView", for: picks))
         #expect(PickedTabsMenu.isEnabled("archive", for: picks))
         #expect(PickedTabsMenu.title("newFolder", for: .init(count: 2, anyFolder: true)) == "New Folder with 2 Items")
-        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 2, cards: true, anyFolder: true)) == "New Group with 2 Items")
+        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 3, anyEasel: true)) == "New Folder with 3 Items")
     }
 
     /// Five picks: Open in Split View stays, dimmed (a split takes four).
@@ -93,21 +93,6 @@ struct PickedTabsMenuTests {
             .link(title: "Story", url: "https://news.example/story"),
             .folder(title: "Work", items: [.link(title: "Plan", url: "https://docs.example/plan")]),
         ]))
-    }
-
-    /// On Open folders on cards (after Dia) the row that makes Arc's folder at the top of Pinned makes a group in the first
-    /// pick's place, and says Group, as New Group with Tab does for one tab. With an Easel among the picks it counts items,
-    /// as Close Items does. With cards off, Arc's row.
-    @Test func onCardsTheRowMakesAGroup() {
-        #expect(rows(.init(count: 2, cards: true)) == [
-            "Duplicate|Mute",
-            "Open in Split View|New Group with 2 Tabs|Move to Space",
-            "Copy Links|Share 2 Items…",
-            "Close Tabs",
-        ])
-        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 3, anyEasel: true, cards: true)) == "New Group with 3 Items")
-        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 2, cards: false)) == "New Folder with 2 Items")
-        #expect(PickedTabsMenu.title("newFolder", for: .init(count: 3, anyEasel: true)) == "New Folder with 3 Items")
     }
 
     /// Move to ▸ a space moves the picks one at a time, as the store's Move to does for one: a pinned pick joins the end of

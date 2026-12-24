@@ -1,29 +1,5 @@
 import AppKit
 
-/// A borderless button that runs a closure: SwiftUI's `Button { } label: { Image(…) }` with
-/// `.buttonStyle(.plain)`.
-final class ClosureButton: NSButton {
-    var onPress: () -> Void
-
-    /// A plain glyph: no bezel, no hover, the symbol in `tint`.
-    init(symbol: String, size: CGFloat, weight: NSFont.Weight = .regular, tint: NSColor = .labelColor, onPress: @escaping () -> Void) {
-        self.onPress = onPress
-        super.init(frame: .zero)
-        isBordered = false
-        imagePosition = .imageOnly
-        image = SidebarSymbols.image(symbol, size: size, weight: weight)
-        contentTintColor = tint
-        setButtonType(.momentaryChange)
-        target = self
-        action = #selector(fire)
-        sizeToFit()
-    }
-
-    required init?(coder: NSCoder) { fatalError() }
-
-    @objc private func fire() { onPress() }
-}
-
 /// The shadow of the find bar's card drawn in the browser window, with none under the card (CardShadow).
 final class CardShadowLayer: CALayer {
     private let around = CAShapeLayer()

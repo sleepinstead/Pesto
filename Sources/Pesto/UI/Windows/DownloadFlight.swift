@@ -7,10 +7,10 @@ import QuartzCore
 /// - the glyph launches from the pointer as the download starts, rises 90 pt to its apex,
 ///   then falls under g ≈ 2630 pt/s² at a constant horizontal speed onto the Library
 ///   button (about 1.1 s for a launch from the top of a 1084 pt window);
-/// - it is a navy disc with a light ring and a down arrow, 32 pt at launch, 48 pt at the
+/// - it is a disc with a down arrow, 32 pt at launch, 48 pt at the
 ///   apex, shrinking linearly to 10 pt on arrival; it fades in over the climb, and the
 ///   arrow turns from ↘ to ↓ during the first half of the flight;
-/// - a faint blue glow surrounds it.
+/// Its colours are Pesto's: the main button's ink, white on Dark and black on Light, over a soft shadow.
 @MainActor
 enum DownloadFlight {
     nonisolated static let gravity: CGFloat = 2630
@@ -18,11 +18,11 @@ enum DownloadFlight {
     private static let maxDiameter: CGFloat = 48
     private static var flights: [NSPanel] = []
 
-    /// Flies the glyph from `from` to `to` (screen points) over `window`; returns the
-    /// flight time.
-    @discardableResult
-    static func launch(over window: NSWindow, from: NSPoint, to: NSPoint) -> TimeInterval {
+    /// Flies the glyph from `from` to `to` (screen points) over `window`, and calls `landed` as it arrives.
+    static func launch(over window: NSWindow, from: NSPoint, to: NSPoint, landed: @escaping () -> Void) {
         let frame = window.frame
+        // From the window's edge when the pointer has left it: the glyph shows only inside.
+        let from = NSPoint(x: min(max(from.x, frame.minX), frame.maxX), y: min(max(from.y, frame.minY), frame.maxY))
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -40,12 +40,12 @@ enum DownloadFlight {
 
         let icon = CALayer()
         icon.bounds = CGRect(x: 0, y: 0, width: maxDiameter, height: maxDiameter)
-        icon.contents = glyph
+        icon.contents = glyph(dark: window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
         icon.contentsScale = window.backingScaleFactor
-        icon.shadowColor = NSColor(red: 0.1, green: 0.42, blue: 0.85, alpha: 1).cgColor
-        icon.shadowOpacity = 0.55
-        icon.shadowRadius = 9
-        icon.shadowOffset = .zero
+        icon.shadowColor = NSColor.black.cgColor
+        icon.shadowOpacity = 0.3
+        icon.shadowRadius = 8
+        icon.shadowOffset = CGSize(width: 0, height: 2)
         icon.opacity = 0
         view.layer?.addSublayer(icon)
 
@@ -85,11 +85,28 @@ enum DownloadFlight {
                 window.removeChildWindow(panel)
                 panel.orderOut(nil)
                 flights.removeAll { $0 === panel }
+                landed()
             }
         }
         icon.add(group, forKey: "flight")
         CATransaction.commit()
-        return path.duration
+    }
+
+    /// The button takes the glyph in: a small bounce about its middle.
+    static func bounce(_ button: NSView) {
+        guard let layer = button.layer else { return }
+        let grow = CAKeyframeAnimation(keyPath: "sublayerTransform")
+        grow.values = [1, 1.35, 0.92, 1].map { (s: CGFloat) in
+            // A view's layer scales about its corner.
+            let at = CGPoint(x: layer.bounds.width * (0.5 - layer.anchorPoint.x), y: layer.bounds.height * (0.5 - layer.anchorPoint.y))
+            var t = CATransform3DMakeTranslation(at.x * (1 - s), at.y * (1 - s), 0)
+            t = CATransform3DScale(t, s, s, 1)
+            return NSValue(caTransform3D: t)
+        }
+        grow.keyTimes = [0, 0.35, 0.7, 1]
+        grow.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 3)
+        grow.duration = 0.34
+        layer.add(grow, forKey: "download")
     }
 
     /// Projectile from `start` to `end` in top-left coordinates: the apex 90 pt above the
@@ -114,24 +131,18 @@ enum DownloadFlight {
         }
     }
 
-    /// The glyph at its largest: navy disc, light ring, down arrow.
-    private static let glyph: NSImage = {
-        let d = maxDiameter
+    /// The glyph at its largest: a disc in the main button's colour with a down arrow.
+    private static func glyph(dark: Bool) -> NSImage {
+        let d = maxDiameter, colors = DialogPalette(dark: dark)
         return NSImage(size: NSSize(width: d, height: d), flipped: false) { rect in
-            let ring: CGFloat = 2.5
-            let disc = NSBezierPath(ovalIn: rect.insetBy(dx: ring / 2, dy: ring / 2))
-            NSColor(red: 4 / 255, green: 7 / 255, blue: 42 / 255, alpha: 1).setFill()
-            disc.fill()
-            NSColor(red: 239 / 255, green: 239 / 255, blue: 1, alpha: 1).setStroke()
-            disc.lineWidth = ring
-            disc.stroke()
-            let config = NSImage.SymbolConfiguration(pointSize: d * 0.42, weight: .semibold)
-                .applying(.init(paletteColors: [NSColor(red: 239 / 255, green: 239 / 255, blue: 1, alpha: 1)]))
+            NSColor(colors.main).setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            let config = NSImage.SymbolConfiguration(pointSize: d * 0.42, weight: .semibold).applying(.init(paletteColors: [NSColor(colors.mainInk)]))
             if let arrow = NSImage(systemSymbolName: "arrow.down", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
                 let s = arrow.size
                 arrow.draw(in: NSRect(x: (d - s.width) / 2, y: (d - s.height) / 2, width: s.width, height: s.height))
             }
             return true
         }
-    }()
+    }
 }

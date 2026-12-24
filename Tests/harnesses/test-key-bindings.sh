@@ -1,5 +1,5 @@
 #!/bin/bash
-# KeyBindingRegistry's command list: built-in actions, live folder plugin commands and the user's
+# KeyBindingRegistry's command list: built-in actions and the user's
 # shortcuts, on a keybindings.json of its own (PESTO_DATA_DIR). No window or Chromium.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

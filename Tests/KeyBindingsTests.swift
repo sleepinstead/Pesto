@@ -1,7 +1,7 @@
 import AppKit
 
-/// The command list KeyBindingRegistry keeps: the built-in actions, the live folder plugins' commands
-/// after New Folder, and the user's shortcuts on both, through every way the list is rebuilt.
+/// The command list KeyBindingRegistry keeps: the built-in actions and the user's shortcuts on them,
+/// through every way the list is rebuilt.
 @main
 enum KeyBindingsTests {
     static var failures = 0
@@ -17,41 +17,29 @@ enum KeyBindingsTests {
         recordedShortcuts()
         let registry = KeyBindingRegistry.shared
         let builtIn = registry.actions.count
-        let github = KeyAction(id: "newGitHubLiveFolder", name: "New GitHub Live Folder", section: .file, shortcuts: [], triggers: ["github"])
-        let jira = KeyAction(id: "liveFolderPlugin:pesto.jira", name: "New Jira Live Folder", section: .file, shortcuts: [], triggers: ["jira"])
-        registry.setPluginActions([github, jira])
-        let ids = registry.actions.map(\.id)
-        expect(registry.actions.count == builtIn + 2, "the plugins' commands join the list")
-        if let folder = ids.firstIndex(of: "newFolder") {
-            expect(Array(ids[(folder + 1)...(folder + 2)]) == [github.id, jira.id], "right after New Folder, in the plugins' order")
-        } else { expect(false, "New Folder is a built-in action") }
-
+        let id = "newFolder", own = registry.action(id)?.shortcuts
         let chord = Shortcut("j", [.command, .option])
-        registry.setShortcuts([chord], for: jira.id)
-        expect(registry.action(jira.id)?.shortcuts == [chord], "a plugin command takes a shortcut")
+        registry.setShortcuts([chord], for: id)
+        expect(registry.action(id)?.shortcuts == [chord], "a command takes a shortcut")
 
-        // keybindings.json written by another Mac (settings sync): the plugins' commands stay, with
-        // the shortcuts that file gives them.
+        // keybindings.json written by another Mac (settings sync): every command stays, with the shortcuts that file gives.
         let synced = Shortcut("k", [.command, .option])
         let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["PESTO_DATA_DIR"]!).appendingPathComponent("keybindings.json")
-        try! JSONEncoder().encode([jira.id: [synced]]).write(to: file)
+        try! JSONEncoder().encode([id: [synced]]).write(to: file)
         registry.reloadOverrides()
-        expect(registry.action(github.id) != nil && registry.action(jira.id) != nil, "a synced keybindings.json keeps the plugins' commands")
-        expect(registry.action(jira.id)?.shortcuts == [synced], "and their shortcuts from the synced file")
+        expect(registry.actions.count == builtIn, "a synced keybindings.json keeps the commands")
+        expect(registry.action(id)?.shortcuts == [synced], "and their shortcuts from the synced file")
 
-        registry.resetShortcuts(for: jira.id)
-        expect(registry.action(jira.id)?.shortcuts == [], "a reset command goes back to no shortcut")
+        registry.resetShortcuts(for: id)
+        expect(registry.action(id)?.shortcuts == own, "a reset command goes back to its own shortcut")
         registry.resetOverrides()
-        expect(registry.action(github.id) != nil, "Reset All keeps the plugins' commands")
-
-        registry.setPluginActions([])
-        expect(registry.actions.count == builtIn && registry.action(github.id) == nil, "a disabled plugin's command goes")
+        expect(registry.actions.count == builtIn, "Reset All keeps the commands")
+        expect(!registry.actions.contains { $0.name.contains("Live Folder") }, "none makes a live folder")
 
         priorities(registry, file: file)
         openPasswordsKey(registry)
         openPasswordsArcWords(registry)
         siteDataKey(registry)
-        newGroupWithTabKey(registry)
         newTabInGroupKey(registry)
         exitKeys(registry)
 
@@ -105,25 +93,8 @@ enum KeyBindingsTests {
         }
     }
 
-    /// Open folders on cards: New Group with Tab has no key of its own, as Dia's ⌃⌘N is Arc's Blank Window in Pesto, and ⌃⌘N
-    /// stays Blank Window's alone. A person gives New Group with Tab a key in Settings ▸ Shortcuts.
-    @MainActor
-    static func newGroupWithTabKey(_ registry: KeyBindingRegistry) {
-        let blankWindow = Shortcut("n", [.command, .control])
-        expect(registry.action("newGroupWithTab")?.shortcuts == [], "New Group with Tab is a command with no default shortcut")
-        expect(registry.action("newBlankWindow")?.shortcuts == [blankWindow], "Blank Window is ⌃⌘N")
-        let others = registry.actions.filter { $0.id != "newBlankWindow" && $0.shortcuts.contains(blankWindow) }.map(\.id)
-        expect(others.isEmpty, "no other command is ⌃⌘N: \(others)")
-        let chord = Shortcut("g", [.command, .control])
-        registry.setShortcuts([chord], for: "newGroupWithTab")
-        expect(registry.action("newGroupWithTab")?.shortcuts == [chord], "New Group with Tab takes a shortcut when one is set")
-        registry.resetShortcuts(for: "newGroupWithTab")
-        expect(registry.action("newGroupWithTab")?.shortcuts == [], "and goes back to none on reset")
-    }
-
-    /// New Tab in Group is Dia's ⌥⌘T, which no other built-in command has. The key runs it with cards on or off, so a new
-    /// tab opens in the open tab's folder, a pinned one included (TabGroupEdits.offers). A key a person gave New Group with
-    /// Tab runs it only while cards are on: with them off it goes to the page, as before.
+    /// New Tab in Group is Dia's ⌥⌘T, which no other built-in command has. The key opens a new tab in the
+    /// open tab's folder, a pinned one included.
     @MainActor
     static func newTabInGroupKey(_ registry: KeyBindingRegistry) {
         let chord = Shortcut("t", [.command, .option])
@@ -134,22 +105,10 @@ enum KeyBindingsTests {
             NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: mods, timestamp: 0, windowNumber: 0, context: nil,
                              characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code)
         }
-        guard let optionCommandT = press("t", 17, [.command, .option]), let controlCommandG = press("g", 5, [.command, .control]) else {
+        guard let optionCommandT = press("t", 17, [.command, .option]) else {
             return expect(false, "set up: key events")
         }
-        let group = Shortcut("g", [.command, .control])
-        registry.setShortcuts([group], for: "newGroupWithTab")
-        defer {
-            registry.resetShortcuts(for: "newGroupWithTab")
-            registry.offers = { _ in true }
-        }
-        registry.offers = { TabGroupEdits.offers(action: $0, cards: true) }
-        expect(registry.action(for: optionCommandT)?.id == "newTabInGroup", "on cards ⌥⌘T runs New Tab in Group")
-        expect(registry.action(for: controlCommandG)?.id == "newGroupWithTab", "and a key given New Group with Tab runs it")
-        registry.offers = { TabGroupEdits.offers(action: $0, cards: false) }
-        expect(registry.action(for: optionCommandT)?.id == "newTabInGroup", "with cards off ⌥⌘T runs New Tab in Group too")
-        expect(registry.action(for: controlCommandG) == nil, "nor does the key given New Group with Tab")
-        expect(registry.action("newTabInGroup") != nil, "the command is still in the list, for Settings to hide")
+        expect(registry.action(for: optionCommandT)?.id == "newTabInGroup", "⌥⌘T runs New Tab in Group")
     }
 
     /// Clear Site Data and Refresh has no key of its own, so it can't clash with a hyper-key setup, and takes

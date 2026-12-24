@@ -38,6 +38,7 @@ ContainerLinkOpen.handOverFromCommandLine(Array(CommandLine.arguments.dropFirst(
 MainActor.assumeIsolated {
     // Start-up phases count from here, before AppDelegate decodes the data folder's files.
     AutoFillHeuristics.install()
+    PestoMenuHooks.install()
     Perf.launch()
     // Order matters: the bridge's NSApplication (PestoApplication) must exist before Chromium
     // initializes, and Chromium must be initialized before any browser is made.

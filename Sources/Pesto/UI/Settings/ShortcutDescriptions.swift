@@ -4,7 +4,6 @@ import Foundation
 @MainActor
 enum ShortcutDescriptions {
     static func text(for a: KeyAction) -> String {
-        if let description = LiveFolderPluginStore.shared.entry(forCommand: a.id)?.package.manifest.command?.description { return description }
         if let t = table[a.id] { return t }
         if a.id.hasPrefix("item"), let n = a.id.dropFirst(4).first { return "Switch to the \(n). item in the sidebar. A split counts as one." }
         if a.id.hasPrefix("space"), let n = a.id.dropFirst(5).first { return "Switch to the \(n). space." }
@@ -87,7 +86,6 @@ enum ShortcutDescriptions {
         "renameTab": "Give the tab a name of your own.",
         "duplicateTab": "Open a copy of the tab.",
         "openTabInLittleWindow": "Open the tab’s page in a Little Window. The tab stays where it is.",
-        "newGroupWithTab": "Put the current tab in a new group in its place, with the group’s name ready to type.",
         "newTabInGroup": "Open a new tab at the end of the current tab’s group or folder.",
         "resetTab": "Return a pinned tab to its original URL.",
         "unloadTab": "Close the open tab’s page to free memory. The tab stays, and loads again when you open it.",

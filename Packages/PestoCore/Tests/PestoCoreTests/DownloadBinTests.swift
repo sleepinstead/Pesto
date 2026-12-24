@@ -69,6 +69,49 @@ struct DownloadBinTests {
     }
 }
 
+/// A download that starts flies into the sidebar's Downloads icon, and the Downloads menu opens from it.
+@Suite struct DownloadStartTests {
+    /// With a Downloads button in the toolbar too, the glyph flew there and the menu opened there: the one furthest right won.
+    @Test func theSidebarsIconComesBeforeTheToolbars() {
+        let sidebar = PanelButton(x: 260, comesFirst: true), toolbar = PanelButton(x: 1200)
+        #expect(PanelButton.pick([toolbar, sidebar]) == 1)
+        #expect(PanelButton.pick([sidebar, toolbar]) == 0)
+        // Hidden sidebar: the toolbar's. None at all: nothing to fly at.
+        #expect(PanelButton.pick([toolbar]) == 0)
+        #expect(PanelButton.pick([]) == nil)
+    }
+
+    @Test func aPressedButtonOpensItsOwnMenu() {
+        #expect(PanelButton.pick([PanelButton(x: 260, comesFirst: true), PanelButton(x: 1200, pressed: true)]) == 1)
+    }
+
+    /// Search and Extensions keep to the one furthest right.
+    @Test func withoutAFirstOneTheRightmostWins() {
+        #expect(PanelButton.pick([PanelButton(x: 40), PanelButton(x: 900), PanelButton(x: 300)]) == 1)
+    }
+
+    @Test func theMenuOpensAsTheGlyphLands() {
+        #expect(DownloadBin.opensList(landed: true, panelOpen: false, dialogOpen: false, otherWindowInFront: false))
+        #expect(!DownloadBin.opensList(landed: false, panelOpen: false, dialogOpen: false, otherWindowInFront: false))
+        #expect(!DownloadBin.opensList(landed: true, panelOpen: true, dialogOpen: false, otherWindowInFront: false))
+        #expect(!DownloadBin.opensList(landed: true, panelOpen: false, dialogOpen: true, otherWindowInFront: false))
+        #expect(!DownloadBin.opensList(landed: true, panelOpen: false, dialogOpen: false, otherWindowInFront: true))
+    }
+
+    @Test func itGoesByItselfUnlessItIsUsed() {
+        #expect(!DownloadBin.listLeaves(taken: false, idle: 3.9))
+        #expect(DownloadBin.listLeaves(taken: false, idle: 4))
+        #expect(!DownloadBin.listLeaves(taken: true, idle: 60))
+    }
+
+    /// It listed up to 100 downloads and grew to 620 pt.
+    @Test func theMenuStaysSmall() {
+        let full = ListPanelLayout.Small.height(downloads: DownloadBin.listed, links: 2)
+        #expect(full == 308)
+        #expect(ListPanelLayout.Small.width < ListPanelLayout.width)
+    }
+}
+
 @Suite struct DownloadBinNoCheckTests {
     @Test(.bug(id: "bug-1747"))
     func theBadgeGoesWithNoCheck() {

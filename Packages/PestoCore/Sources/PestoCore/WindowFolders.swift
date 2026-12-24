@@ -5,7 +5,7 @@ import Foundation
 /// new window starts with the folders of the window it was opened from (Arc 1.177, offline copy, 14 Dec 2026, bug-1664).
 public struct FolderState: Codable, Equatable {
     public var expandedFolders: Set<UUID> = []
-    /// closed, where a folder is closed until opened.
+    /// Tab groups an older Pesto drew closed. Every group is open now; kept so the file reads the same.
     public var collapsedTabGroups: Set<UUID> = []
     /// Closed folders that keep tabs in sight (FolderPeek): folder → its peeked tabs.
     public var peekedFolders: [UUID: [UUID]] = [:]
@@ -23,26 +23,14 @@ public struct FolderState: Codable, Equatable {
         peekedFolders = (try? c.decodeIfPresent([UUID: [UUID]].self, forKey: .peekedFolders)) ?? [:]
     }
 
-    /// closes it (`collapsedTabGroups`), so a group made before the switch was turned on starts open.
-    public func isExpanded(_ id: UUID, tabGroup: Bool, cards: Bool) -> Bool {
-        tabGroup ? !(cards && collapsedTabGroups.contains(id)) : expandedFolders.contains(id)
+    /// Whether folder `id` is open. Arc's tab group (`tabGroup`) always is: it has a header, not a folder's disclosure.
+    public func isExpanded(_ id: UUID, tabGroup: Bool) -> Bool {
+        tabGroup || expandedFolders.contains(id)
     }
 
-    /// in sight. With cards off a group closed on them is drawn open and stays closed in `collapsedTabGroups`; a tab
-    /// opened in it meanwhile is kept in sight all the same, so the group lists it when cards are back.
-    public func isRecordedExpanded(_ id: UUID, tabGroup: Bool) -> Bool {
-        isExpanded(id, tabGroup: tabGroup, cards: true)
-    }
-
-    /// `collapsedTabGroups`.
-    public mutating func setExpanded(_ id: UUID, _ expanded: Bool, tabGroup: Bool) {
-        if tabGroup {
-            if expanded { collapsedTabGroups.remove(id) } else { collapsedTabGroups.insert(id) }
-        } else if expanded {
-            expandedFolders.insert(id)
-        } else {
-            expandedFolders.remove(id)
-        }
+    /// Opens or closes a folder.
+    public mutating func setExpanded(_ id: UUID, _ expanded: Bool) {
+        if expanded { expandedFolders.insert(id) } else { expandedFolders.remove(id) }
     }
 
     /// A folder or group that is gone: no window keeps it open, closed or peeked.
@@ -76,9 +64,9 @@ extension WindowPrefs {
         }
     }
 
-    /// before bug-1664 read for every window.
-    public func isExpanded(_ id: UUID, tabGroup: Bool, cards: Bool) -> Bool {
-        lastFolders.isExpanded(id, tabGroup: tabGroup, cards: cards)
+    /// `FolderState.isExpanded` for the window last changed, which builds before bug-1664 read for every window.
+    public func isExpanded(_ id: UUID, tabGroup: Bool) -> Bool {
+        lastFolders.isExpanded(id, tabGroup: tabGroup)
     }
 
     /// Window `id`'s folders; for a window that isn't there, the last changed (a window being made has none yet).

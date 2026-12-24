@@ -41,7 +41,7 @@ import Testing
     /// window; a question asked from the sidebar keeps it out under the dim, as bug-1519 locked.
     @Test(.bug(id: "bug-1841")) func aSheetNotAskedFromTheSidebarSendsItAway() {
         #expect(FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: false))
-        #expect(!FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: true), "Delete Live Folder from the sidebar (bug-1519)")
+        #expect(!FloatingSidebarUnderSheet.hidesSidebar(askedFromSidebar: true), "Delete Space from the sidebar (bug-1519)")
     }
 
     /// Arc keeps the sidebar out over a blank window with no tab whatever the sheet; with a tab open it goes (bug-1977).

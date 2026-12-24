@@ -12,12 +12,10 @@ enum FolderGlyphTests {
         templateMask()
         arcEmblemSize()
         followsFrontPanel()
-        replacesFolder()
         imageRendering()
         backingScaleAndRemoval()
         symbolArtwork()
         systemSymbolArtwork()
-        liveFolderArtwork()
         print("Folder glyph: \(checks) checks passed")
     }
 
@@ -84,32 +82,6 @@ enum FolderGlyphTests {
             expect(sourceImage(mark) === cachedImage, "a toggle must reuse the image bitmap")
         }
         expect(glyph.hitTest(.zero) == nil, "the emblem must not intercept folder clicks")
-    }
-
-    /// More folder icons' Replace Folder: the emblem alone in the glyph's 16 pt square, the panels not drawn.
-    @MainActor
-    private static func replacesFolder() {
-        let glyph = makeGlyph()
-        let root = glyph.layer!
-        var alone = FolderEmblem(image: image(), coloring: .template)
-        alone.replacesFolder = true
-        show(glyph, emblem: alone)
-        expect(glyph.debugEmblem == "replaced", "Replace Folder draws the emblem in the folder's place")
-        let mark = imageLayer(in: root)!
-        expect(mark.bounds.size == CGSize(width: 16, height: 16), "the emblem fills the glyph's 16 pt square")
-        let center = mark.convert(CGPoint(x: 8, y: 8), to: root)
-        expect(distance(center, CGPoint(x: 10, y: 10)) < 0.001, "the emblem sits in the glyph's middle")
-        for open in [true, false] {
-            show(glyph, open: open, emblem: alone, animated: true)
-            expect(distance(mark.convert(CGPoint(x: 8, y: 8), to: root), center) < 0.001,
-                   "opening the folder doesn't tip an emblem that replaces it")
-        }
-        show(glyph, emblem: FolderEmblem(image: image(), coloring: .template))
-        expect(glyph.debugEmblem == "inside", "Inside Folder prints the emblem on the front again")
-        expect(imageLayer(in: root)!.bounds.size == CGSize(width: 9.5, height: 9.5),
-               "back inside, the emblem is Arc's size, with nothing left of the replaced one")
-        show(glyph, emblem: nil)
-        expect(glyph.debugEmblem == "folder" && imageLayer(in: root) == nil, "no emblem leaves the bare folder")
     }
 
     @MainActor
@@ -227,24 +199,20 @@ enum FolderGlyphTests {
         for name in ["cart.fill", "arrow.down", "tray.full.fill", "pin.fill"] {
             let pick = FolderIconPick.system(name)
             let artwork = pick.image!
-            for replacesFolder in [false, true] {
-                let emblem = FolderEmblem(image: artwork, coloring: .template, replacesFolder: replacesFolder)
-                let mode = replacesFolder ? "Replace Folder" : "Inside Folder"
-                let expected: ClosedRange<CGFloat> = replacesFolder ? 14...16 : 8...10
-                for scale: CGFloat in [1, 2] {
-                    window.testScale = scale
-                    glyph.viewDidChangeBackingProperties()
-                    show(glyph, emblem: emblem)
-                    let mark = imageLayer(in: glyph.layer!)!
-                    let ink = inkBounds(in: bitmap(mark))
-                    let extent = max(ink.width, ink.height) / scale
-                    expect(expected.contains(extent), "\(name) fits \(mode) at \(scale)× (\(extent) pt)")
-                    let errorX = abs(ink.midX / scale - mark.bounds.midX)
-                    let errorY = abs(ink.midY / scale - mark.bounds.midY)
-                    expect(max(errorX, errorY) <= 1, "\(name) stays centered in \(mode) at \(scale)×")
-                }
+            let emblem = FolderEmblem(image: artwork, coloring: .template)
+            for scale: CGFloat in [1, 2] {
+                window.testScale = scale
+                glyph.viewDidChangeBackingProperties()
+                show(glyph, emblem: emblem)
+                let mark = imageLayer(in: glyph.layer!)!
+                let ink = inkBounds(in: bitmap(mark))
+                let extent = max(ink.width, ink.height) / scale
+                expect((8...10).contains(extent), "\(name) fits the folder at \(scale)× (\(extent) pt)")
+                let errorX = abs(ink.midX / scale - mark.bounds.midX)
+                let errorY = abs(ink.midY / scale - mark.bounds.midY)
+                expect(max(errorX, errorY) <= 1, "\(name) stays centered at \(scale)×")
             }
-            expect(pick.image === artwork, "both placements reuse the same symbol artwork")
+            expect(pick.image === artwork, "the symbol's artwork is reused")
         }
     }
 
@@ -256,26 +224,6 @@ enum FolderGlyphTests {
             }
         }
         return ink
-    }
-
-    @MainActor
-    private static func liveFolderArtwork() {
-        let glyph = makeGlyph()
-        for artwork in [GitHubMark.image, GitLabMark.image, AzureDevOpsMark.image] {
-            expect(artwork.isTemplate, "live folder marks use the folder's ink")
-            show(glyph, emblem: FolderEmblem(image: artwork, coloring: .template))
-            let mark = imageLayer(in: glyph.layer!)!
-            let source = sourceImage(mark)
-            expect(artwork.size == CGSize(width: 32, height: 32) && pixelSize(source) == nativePixelSize(artwork),
-                   "live folder source matches Arc's 32 pt asset canvas")
-            expect(mark.bounds.size == CGSize(width: 9.5, height: 9.5),
-                   "live folder marks use the same fit as picker symbols")
-            let pixels = bitmap(mark)
-            let visible = (0..<pixels.pixelsHigh).contains { y in
-                (0..<pixels.pixelsWide).contains { x in pixel(pixels, x: x, y: y).alphaComponent > 0.1 }
-            }
-            expect(visible, "live folder marks render visible pixels")
-        }
     }
 
     @MainActor

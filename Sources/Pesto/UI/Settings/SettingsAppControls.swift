@@ -127,13 +127,13 @@ enum SettingsAppControls {
 
     private static func passkeys() -> (NSView, (AppSettings) -> Void) {
         let service = PasskeyAccessService.shared
-        let button = FlatButton("Allow…") { service.access.action.map(service.perform) }
+        let button = FlatButton("Allow") { service.access.action.map(service.perform) }
         let state = SettingsRowView.valueLabel("")
         let v = SettingsTrailing([state, button])
         follow(v) { [weak v] in
             let action = service.access.action
             button.isHidden = action == nil
-            button.title = action == .ask ? "Allow…" : "Open System Settings"
+            button.title = action == .ask ? "Allow" : "Open System Settings"
             button.isEnabled = !service.isAsking
             state.isHidden = action != nil
             state.stringValue = service.access == .allowed ? "Allowed" : "Not available"
@@ -143,10 +143,11 @@ enum SettingsAppControls {
         return (v, { _ in })
     }
 
-    /// What may have changed outside Pesto, read when Settings opens or Pesto comes forward.
+    /// What may have changed outside Pesto, read when Settings opens or Pesto comes forward. macOS is asked off the main
+    /// thread: Settings waited for its answers, about 70 ms and more on a busy Mac, before it showed anything.
     static func readAgain() {
-        SystemIntegration.shared.refresh()
+        SystemIntegration.shared.refreshOffMainThread()
         SecureDNSSetting.shared.refresh()
-        PasskeyAccessService.shared.refresh()
+        PasskeyAccessService.shared.refreshOffMainThread()
     }
 }

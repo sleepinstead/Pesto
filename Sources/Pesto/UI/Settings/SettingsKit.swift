@@ -82,30 +82,27 @@ struct SettingsWords: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).textLine(13, 18, weight: .medium).lineLimit(1)
+            Text(title).textLine(13, 18).lineLimit(1)
             if !detail.isEmpty {
                 if cuts {
-                    Text(detail).textLine(12, 16).foregroundStyle(Color.settingsFaint).lineLimit(1).truncationMode(.middle).help(detail)
+                    Text(detail).textLine(11, 14).foregroundStyle(Color.settingsFaint).lineLimit(1).truncationMode(.middle).help(detail)
                 } else {
-                    Text(detail).textLine(12, 16).foregroundStyle(Color.settingsFaint).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).textLine(11, 14).foregroundStyle(Color.settingsFaint).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
     }
 }
 
-/// A row's tile, its name and the line under it.
+/// A row's name and the line under it, cut to one line.
 struct SettingsRowName: View {
     let title: String
     let detail: String
-    let icon: SettingsIcon
-    init(_ title: String, detail: String = "", icon: SettingsIcon) {
+    init(_ title: String, detail: String = "") {
         self.title = title
         self.detail = detail
-        self.icon = icon
     }
     var body: some View {
-        icon
         SettingsWords(title: title, detail: detail, cuts: true)
     }
 }
@@ -137,7 +134,7 @@ struct SettingsFootnote<Buttons: View>: View {
     }
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(text).textLine(12, 16).foregroundStyle(Color.settingsFaint).fixedSize(horizontal: false, vertical: true)
+            Text(text).textLine(11, 14).foregroundStyle(Color.settingsFaint).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             buttons
         }
@@ -151,7 +148,7 @@ struct SettingsMessage: View {
     let text: String
     var isError = false
     var body: some View {
-        Text(text).textLine(12, 16).foregroundStyle(isError ? Color.settingsError : Color.settingsFaint).fixedSize(horizontal: false, vertical: true)
+        Text(text).textLine(11, 14).foregroundStyle(isError ? Color.settingsError : Color.settingsFaint).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -159,25 +156,22 @@ struct SettingsMessage: View {
 struct SettingsPlainRow<Trailing: View, Below: View>: View {
     let title: String
     let detail: String
-    let icon: SettingsIcon?
     @ViewBuilder let trailing: Trailing
     @ViewBuilder let below: Below
 
-    init(_ title: String, detail: String, icon: SettingsIcon? = nil, @ViewBuilder trailing: () -> Trailing,
+    init(_ title: String, detail: String, @ViewBuilder trailing: () -> Trailing,
          @ViewBuilder below: () -> Below = { EmptyView() }) {
         self.title = title
         self.detail = detail
-        self.icon = icon
         self.trailing = trailing()
         self.below = below()
     }
 
     var body: some View {
         SettingsCardRow {
-            icon
             VStack(alignment: .leading, spacing: 0) {
                 SettingsWords(title: title, detail: detail)
-                below.font(.system(size: 12))
+                below.font(.system(size: 11))
             }
         } trailing: { trailing }
     }
@@ -187,20 +181,18 @@ struct SettingsPlainRow<Trailing: View, Below: View>: View {
 struct SettingsToggleRow<Below: View>: View {
     let title: String
     let detail: String
-    let icon: SettingsIcon?
     @Binding var isOn: Bool
     @ViewBuilder let below: Below
 
-    init(_ title: String, detail: String = "", icon: SettingsIcon? = nil, isOn: Binding<Bool>, @ViewBuilder below: () -> Below = { EmptyView() }) {
+    init(_ title: String, detail: String = "", isOn: Binding<Bool>, @ViewBuilder below: () -> Below = { EmptyView() }) {
         self.title = title
         self.detail = detail
-        self.icon = icon
         self._isOn = isOn
         self.below = below()
     }
 
     var body: some View {
-        SettingsPlainRow(title, detail: detail, icon: icon, trailing: { Toggle(title, isOn: $isOn).settingsSwitch().labelsHidden() }, below: { below })
+        SettingsPlainRow(title, detail: detail, trailing: { Toggle(title, isOn: $isOn).settingsSwitch().labelsHidden() }, below: { below })
     }
 }
 

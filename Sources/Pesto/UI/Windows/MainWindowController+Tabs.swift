@@ -29,7 +29,7 @@ extension MainWindowController {
         }
         for id in ids.filter({ $0 != open }) + ids.filter({ $0 == open }) {
             if action == .keep || !store.isPinned(id) {
-                closeTab(id, asking: true, commandW: true)
+                closeTab(id, asking: true)
             } else {
                 // A pinned split goes as one, as it closes as one.
                 for p in store.paneTabIDs(for: id) { store.archiveTab(p, reason: .manual) }
@@ -181,19 +181,15 @@ extension MainWindowController {
     /// Cancel keeps it and shows it (bug-944). Its beforeunload, pagehide and unload run either way, so a site that
     /// writes its sign-in back as it goes stays signed in (bug-705). A page with nothing to ask closes at once.
     ///
-    /// `commandW` (the user's ⌘W, or on cards Archive Tab in a Today tab's menu, which shows ⌘W's key): on Open folders on
-    /// cards a Today tab takes the groups whose last tab it was, as in Dia (SidebarStore.archiveTabClosedWithCommandW).
-    ///
     /// `audibleWhenAsked`: whether the tab's pages made sound at the ⌘W, for the close that follows the question. Asking
     /// runs the page's unload, which stops its sound, so a Favorite playing sound read as silent afterwards and was only
     /// deselected, its video still playing (bug-803, from b0d2b4b03 in 0.1.60).
-    func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false, commandW: Bool = false,
-                  audibleWhenAsked: Bool? = nil) {
+    func closeTab(_ id: UUID, fromItsMenu: Bool = false, asking: Bool = false, audibleWhenAsked: Bool? = nil) {
         guard let item = store.item(id), item.isTab else { return }
         if asking {
             let audible = isAudible(id)
             if askPagesBeforeClosing(pagesClosing(id, fromItsMenu: fromItsMenu), then: { window in
-                window.closeTab(id, fromItsMenu: fromItsMenu, commandW: commandW, audibleWhenAsked: audible)
+                window.closeTab(id, fromItsMenu: fromItsMenu, audibleWhenAsked: audible)
             }) { return }
         }
         if store.isPinned(id) {
@@ -234,8 +230,6 @@ extension MainWindowController {
             // otherwise shows nothing (CloseSuccessor). The panes were just unloaded, so they
             // don't count.
             if wasSelected { store.selectTab(store.closeSuccessor(ofPinned: id, window: windowID), window: windowID) }
-        } else if commandW {
-            store.archiveTabClosedWithCommandW(id)
         } else {
             store.archiveTab(id, reason: .manual)
         }
@@ -257,14 +251,6 @@ extension MainWindowController {
         let unloads = pinned && CloseSuccessor.pinnedClose(isFavorite: store.isFavorite(id), fromItsMenu: fromItsMenu,
                                                            audible: audible, awayFromPinnedPage: away) == .unloadToPinnedPage
         return TabCloseQuestion.pages(tab: id, pinned: pinned, unloads: unloads, panes: panes, loaded: { self.app.runtime(for: $0) != nil })
-    }
-
-    /// A group's ✕ or Close/Delete on cards: every loaded page in it is asked first, as for ⌘W (bug-944), then the group
-    /// and its tabs go (SidebarStore.deleteFolder). Cancel on one keeps the group and all its tabs.
-    func closeGroupAsking(_ id: UUID, closing: Bool) {
-        let pages = store.tabs(under: id).map(\.id).filter { app.runtime(for: $0) != nil }
-        if askPagesBeforeClosing(pages, then: { $0.store.deleteFolder(id, closing: closing) }) { return }
-        store.deleteFolder(id, closing: closing)
     }
 
     func clearToday(_ spaceID: UUID? = nil, fromSidebar: Bool = false) {
@@ -415,7 +401,7 @@ extension MainWindowController {
     /// Edit Pinned URL… (bug-54): Arc's dialog with the pinned URL. A page showing the old
     /// pinned URL loads the new one; one navigated away stays where it is.
     func editPinnedURL(_ id: UUID) {
-        guard let window, let tab = store.item(id)?.tab, store.isPinned(id), tab.liveItemURL == nil else { return }
+        guard let window, let tab = store.item(id)?.tab, store.isPinned(id) else { return }
         DialogPanel.present(over: window) { [weak self] close in
             EditPinnedURLDialog(url: tab.savedURL, onSave: { url in
                 close()
@@ -567,8 +553,7 @@ extension MainWindowController {
                               clearableToday: store.todayHasClearable(playing: sidebarUI.audibleTabIDs, windowID: windowID),
                               resettablePinned: !pinnedTabsAway.isEmpty,
                               window: isBlank ? .blank : isIncognito ? .incognito : .normal,
-                              littleWindowInFront: littleWindowInFront, makingSpace: false,
-                              cards: store.settings.folderCards)
+                              littleWindowInFront: littleWindowInFront, makingSpace: false)
     }
 
     /// Arc's Edit ▸ Copy URL as Quote, Save Page As and the page captures, on the open tab (PageCommands).

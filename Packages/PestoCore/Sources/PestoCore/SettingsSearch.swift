@@ -10,21 +10,18 @@ public struct SettingsEntry: Hashable, Sendable {
     public let detail: String
     /// A page itself or a thing in a list the window draws: picking it opens the page and lights nothing.
     public let listed: Bool
-    /// The tile it has on its page.
-    public let tile: SettingsRow.Tile
     /// It isn't on a page: picking it does this.
     public let command: SettingsCommand?
     /// The shortcut it is, by its action.
     public let shortcut: String?
 
-    public init(page: SettingsPage, section: String, title: String, detail: String, listed: Bool = false, tile: SettingsRow.Tile? = nil,
+    public init(page: SettingsPage, section: String, title: String, detail: String, listed: Bool = false,
                 command: SettingsCommand? = nil, shortcut: String? = nil) {
         self.page = page
         self.section = section
         self.title = title
         self.detail = detail
         self.listed = listed
-        self.tile = tile ?? SettingsCatalog.tile(of: page)
         self.command = command
         self.shortcut = shortcut
     }

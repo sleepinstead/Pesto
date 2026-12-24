@@ -1,7 +1,7 @@
 /// When the space's header (its name and menu at the top of the tab list) and the space icons at the bottom of
 /// the sidebar show.
 ///
-/// Arc's single-space mode (Hide Space Header on the space's menu, `showSpaceHeaderOnSingleSpace`): with one
+/// Arc's single-space mode (`showSpaceHeaderOnSingleSpace`): with one
 /// space, the header and the lone icon go. Settings ▸ Tabs ▸ Space header (`showSpaceHeader`, SherpaScott on
 /// Discord, 30 Nov 2026; not in Arc): off, the header goes with any number of spaces, so the tabs start right
 /// under the favorites, while the icons stay, since they are how you change space. A Blank Window keeps its
@@ -44,9 +44,4 @@ public struct SpaceHeaderVisibility: Equatable, Sendable {
     public func hidesSpaceIcons(standalone: Bool) -> Bool {
         !standalone && singleSpaceMode
     }
-
-    /// Which switch "Show Space Header" on the tab list's menu turns back on: the Settings one when it is off,
-    /// else Arc's single-space one.
-    public enum ShowAction: Equatable, Sendable { case showSpaceHeader, showOnSingleSpace }
-    public var showAction: ShowAction { showSpaceHeader ? .showOnSingleSpace : .showSpaceHeader }
 }

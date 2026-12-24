@@ -49,7 +49,6 @@ enum PestoMetrics {
 }
 
 enum SidebarListMetrics {
-    static let gapSlide: TimeInterval = 0.125
     static let gapTiming = CAMediaTimingFunction(name: .easeOut)
 }
 
@@ -67,13 +66,6 @@ final class FocusRingLayer: CALayer {
     override init(layer: Any) { super.init(layer: layer) }
     required init?(coder: NSCoder) { fatalError() }
     func setInk(_ ink: NSColor) {}
-}
-
-final class SidebarControlGlass {
-    var background: NSView?
-    func show(in view: NSView, opacity: CGFloat, dark: Bool, cornerRadius: CGFloat) {}
-    func fit(to rect: CGRect) {}
-    func remove() {}
 }
 
 @MainActor
@@ -119,26 +111,14 @@ final class SpaceListView {
         func item(_ id: UUID) -> Any? { nil }
     }
     var store = Store()
-    var preparesControlGlass = false
     var palette = SpacePalette(isDark: false)
     var favicons: Any = ()
-    func takeSelectionGlass() -> SidebarControlGlass { SidebarControlGlass() }
-    func returnSelectionGlass(_ glass: SidebarControlGlass) {}
     func depth(of key: RowKey) -> Int { 0 }
     func beginDrag(_ id: UUID, from row: SidebarRowView, event: NSEvent) {}
-    static func paintCard(_ layer: CALayer, dark: Bool, color: GroupColor) {
-        layer.borderWidth = 1
-    }
 }
 
 private final class FlippedView: NSView {
     override var isFlipped: Bool { true }
-}
-
-@MainActor
-private final class BoxableRowView: SidebarRowView {
-    var level: Int?
-    override func boxLevel() -> Int? { level }
 }
 
 // MARK: - Helpers
@@ -160,11 +140,7 @@ private func pathPointer(_ path: CGPath?) -> UnsafeMutableRawPointer? {
 }
 
 private func shadowLayer(in fill: CALayer) -> CALayer? {
-    fill.sublayers?.first(where: { !($0 is CAGradientLayer) })
-}
-
-private func hairlineLayer(in fill: CALayer) -> CAGradientLayer? {
-    fill.sublayers?.compactMap { $0 as? CAGradientLayer }.first
+    fill.sublayers?.first
 }
 
 @MainActor
@@ -188,140 +164,60 @@ private func makeRowHost(colors: SidebarColors, rowY: CGFloat, rowWidth: CGFloat
 // MARK: - Tests
 
 @MainActor
-private func testUnselectedRowAttachesNoShadowOrHairlineLayers() {
-    let colors = SidebarColors(darkPalette(), glow: .full)
+private func testUnselectedRowAttachesNoShadowLayer() {
+    let colors = SidebarColors(lightPalette())
     let host = makeRowHost(colors: colors, rowY: 200)
     let fill = fillLayer(of: host.row)
 
-    expect((fill.sublayers ?? []).isEmpty, "unselected row should not attach shadow or hairline sublayers")
+    expect((fill.sublayers ?? []).isEmpty, "unselected row should not attach a shadow sublayer")
     expect(host.row.debugShadow == "none", "unselected debugShadow should be none")
     expect(host.row.debugShadowFalls == "none", "unselected debugShadowFalls should be none")
-    expect(host.row.debugGlowFade == "top=none bottom=none", "unselected debugGlowFade should be none")
     expect(host.row.debugDrawnLook.contains("lifted=0"), "unselected debugDrawnLook should report lifted=0")
 
     host.row.setLifted(false)
-    host.row.listScrolled()
     host.row.needsLayout = true
     host.row.layoutSubtreeIfNeeded()
-    expect((fill.sublayers ?? []).isEmpty, "setLifted(false), listScrolled, and layout must not create sublayers")
+    expect((fill.sublayers ?? []).isEmpty, "setLifted(false) and layout must not create sublayers")
 }
 
 @MainActor
-private func testArcLiftCreatesOnlyShadowWithoutNestedMask() {
-    let darkColors = SidebarColors(darkPalette(), glow: .off)
+private func testLiftCreatesTheShadowInALightTheme() {
+    let darkColors = SidebarColors(darkPalette())
     let darkHost = makeRowHost(colors: darkColors, rowY: 200)
     darkHost.row.setLifted(true)
     expect((fillLayer(of: darkHost.row).sublayers ?? []).isEmpty, "Arc dark theme row should not create shadow layers")
 
-    let lightColors = SidebarColors(lightPalette(), glow: .off)
+    let lightColors = SidebarColors(lightPalette())
     let host = makeRowHost(colors: lightColors, rowY: 200)
     let fill = fillLayer(of: host.row)
     host.row.setLifted(true)
 
     expect(fill.sublayers?.count == 1, "Arc light lift should attach only shadowLayer, got \(fill.sublayers?.count ?? 0)")
-    expect(hairlineLayer(in: fill) == nil, "Arc lift should not create hairlineLayer")
     let shadow = shadowLayer(in: fill)
     let mask = shadow?.mask as? CAShapeLayer
     expect(shadow != nil && mask != nil, "Arc lift should create shadowLayer and CAShapeLayer shadowMask")
-    expect(mask?.mask == nil, "Arc lift shadowMask must not attach a nested glowFade mask")
     expect(host.row.debugShadow == "opacity=0.20 radius=0.8 drop=1.0", "unexpected Arc shadow: \(host.row.debugShadow)")
     expect(host.row.debugShadowFalls == "inside=no below=yes", "unexpected Arc shadowFalls: \(host.row.debugShadowFalls)")
     expect(host.row.debugDrawnLook.contains("lifted=1"), "Arc lifted row should report lifted=1")
 
     host.row.setLifted(false)
     expect(shadow?.isHidden == true && shadow?.shadowOpacity == 0, "unselecting should hide shadowLayer and zero opacity")
-    expect(mask?.mask == nil, "unselecting should keep shadowMask.mask detached")
     expect(host.row.debugShadow == "none", "unselected Arc debugShadow should be none")
     expect(host.row.debugShadowFalls == "none", "unselected Arc debugShadowFalls should be none")
 }
 
 @MainActor
-private func testGlowFadeDetachedInMiddleAndAttachedAtEdges() {
-    let colors = SidebarColors(darkPalette(), glow: .full)
-    let host = makeRowHost(colors: colors, rowY: 200)
-    let fill = fillLayer(of: host.row)
-
-    host.row.setLifted(true)
-    let shadow = shadowLayer(in: fill)
-    let mask = shadow?.mask as? CAShapeLayer
-    let hairline = hairlineLayer(in: fill)
-    let hairlineMask = hairline?.mask as? CAShapeLayer
-
-    expect(fill.sublayers?.count == 2, "selected glow row should attach hairlineLayer and shadowLayer")
-    expect(shadow != nil && mask != nil && hairline != nil && hairlineMask != nil, "glow layers should exist")
-    expect(mask?.mask == nil, "selected row away from list edges must detach shadowMask.mask")
-    expect(host.row.debugShadow == "opacity=0.15 radius=15.0 drop=0.5", "unexpected glow shadow: \(host.row.debugShadow)")
-    expect(host.row.debugShadowFalls == "inside=no below=yes", "unexpected glow shadowFalls: \(host.row.debugShadowFalls)")
-    expect(host.row.debugGlowFade == "top=none bottom=none", "row in middle should have no glow fade: \(host.row.debugGlowFade)")
-
-    let initialShadowPath = pathPointer(shadow?.shadowPath)
-    let initialMaskPath = pathPointer(mask?.path)
-    let initialHairlinePath = pathPointer(hairlineMask?.path)
-    expect(initialShadowPath != nil && initialMaskPath != nil && initialHairlinePath != nil, "paths should be populated")
-
-    // Scroll slightly while still away from both edges: no nested mask, no CGPath rebuilds.
-    host.scroll.contentView.scroll(to: NSPoint(x: 0, y: 10))
-    host.scroll.reflectScrolledClipView(host.scroll.contentView)
-    host.row.listScrolled()
-    expect(mask?.mask == nil, "scrolling inside safe middle region must keep shadowMask.mask nil")
-    expect(pathPointer(shadow?.shadowPath) == initialShadowPath, "listScrolled must not rebuild shadowPath")
-    expect(pathPointer(mask?.path) == initialMaskPath, "listScrolled must not rebuild shadowMask.path")
-    expect(pathPointer(hairlineMask?.path) == initialHairlinePath, "listScrolled must not rebuild hairlineMask.path")
-
-    // Scroll so the row sits right below the top clip edge (within glow reach 60.5 pt).
-    host.scroll.contentView.scroll(to: NSPoint(x: 0, y: 190))
-    host.scroll.reflectScrolledClipView(host.scroll.contentView)
-    host.row.listScrolled()
-    let fade = mask?.mask as? CAGradientLayer
-    expect(fade != nil, "row near top edge must attach glowFade CAGradientLayer mask")
-    expect(host.row.debugGlowFade.hasPrefix("top=-") && host.row.debugGlowFade.hasSuffix(" bottom=none"),
-           "expected top fade near top edge, got \(host.row.debugGlowFade)")
-    expect(pathPointer(shadow?.shadowPath) == initialShadowPath, "listScrolled at edge must not rebuild shadowPath")
-    expect(pathPointer(mask?.path) == initialMaskPath, "listScrolled at edge must not rebuild shadowMask.path")
-    expect(pathPointer(hairlineMask?.path) == initialHairlinePath, "listScrolled at edge must not rebuild hairlineMask.path")
-
-    // Repeated listScrolled at the same scroll position must short-circuit without mutating glowFade.
-    let sentinel: [NSNumber] = [0.123]
-    fade?.locations = sentinel
-    host.row.listScrolled()
-    expect(fade?.locations == sentinel, "listScrolled with unchanged spans and area must short-circuit")
-
-    // Scroll back to the middle: glowFade detaches again.
-    host.scroll.contentView.scroll(to: NSPoint(x: 0, y: 0))
-    host.scroll.reflectScrolledClipView(host.scroll.contentView)
-    host.row.listScrolled()
-    expect(mask?.mask == nil, "returning to safe middle region must detach shadowMask.mask")
-    expect(host.row.debugGlowFade == "top=none bottom=none", "middle glowFade should reset to none")
-
-    // Move near the bottom edge of the 400 pt viewport (y=350, bottom=391 -> 9 pt from bottom edge).
-    host.row.frame = NSRect(x: 10, y: 350, width: 220, height: 41)
-    host.row.listScrolled()
-    expect(mask?.mask is CAGradientLayer, "row near bottom edge must attach glowFade mask")
-    expect(host.row.debugGlowFade.hasPrefix("top=none bottom="),
-           "expected bottom fade near bottom edge, got \(host.row.debugGlowFade)")
-
-    // Unselect: hides layers and detaches glowFade.
-    host.row.setLifted(false)
-    expect(shadow?.isHidden == true && shadow?.shadowOpacity == 0, "unselect must hide shadowLayer")
-    expect(hairline?.isHidden == true, "unselect must hide hairlineLayer")
-    expect(mask?.mask == nil, "unselect must detach glowFade")
-    expect(host.row.debugGlowFade == "top=none bottom=none", "unselect must clear glowFadeSpans")
-}
-
-@MainActor
 private func testPathCachingReusesPathsUntilGeometryChanges() {
-    let colors = SidebarColors(darkPalette(), glow: .full)
+    let colors = SidebarColors(lightPalette())
     let host = makeRowHost(colors: colors, rowY: 200, rowWidth: 220)
     let fill = fillLayer(of: host.row)
     host.row.setLifted(true)
 
     let shadow = shadowLayer(in: fill)
     let mask = shadow?.mask as? CAShapeLayer
-    let hairlineMask = hairlineLayer(in: fill)?.mask as? CAShapeLayer
 
     let pShadow = pathPointer(shadow?.shadowPath)
     let pMask = pathPointer(mask?.path)
-    let pHairline = pathPointer(hairlineMask?.path)
 
     // Repeat layout and setLifted(true) at the same size: CGPaths must be reused.
     host.row.needsLayout = true
@@ -329,7 +225,6 @@ private func testPathCachingReusesPathsUntilGeometryChanges() {
     host.row.setLifted(true)
     expect(pathPointer(shadow?.shadowPath) == pShadow, "unchanged layout must reuse shadowPath")
     expect(pathPointer(mask?.path) == pMask, "unchanged layout must reuse shadowMask.path")
-    expect(pathPointer(hairlineMask?.path) == pHairline, "unchanged layout must reuse hairlineMask.path")
 
     // Resize width: CGPaths must rebuild to match the new bounds.
     host.row.frame = NSRect(x: 10, y: 200, width: 260, height: 41)
@@ -337,7 +232,6 @@ private func testPathCachingReusesPathsUntilGeometryChanges() {
     host.row.layoutSubtreeIfNeeded()
     expect(pathPointer(shadow?.shadowPath) != pShadow, "resized row must rebuild shadowPath")
     expect(pathPointer(mask?.path) != pMask, "resized row must rebuild shadowMask.path")
-    expect(pathPointer(hairlineMask?.path) != pHairline, "resized row must rebuild hairlineMask.path")
     expect(abs((shadow?.shadowPath?.boundingBox.width ?? 0) - 260) < 0.01, "rebuilt shadowPath should match new width")
 }
 
@@ -380,57 +274,16 @@ private func testJumpPillSkipsArrowRebuildWhenEdgeUnchanged() {
 }
 
 @MainActor
-private func testModeTransitionsAndBoxedCardClearShadow() {
-    let host = makeRowHost(colors: SidebarColors(lightPalette(), glow: .off), rowY: 200)
-    let fill = fillLayer(of: host.row)
+private func testAThemeChangeTakesTheShadowAwayAndBringsItBack() {
+    let host = makeRowHost(colors: SidebarColors(lightPalette()), rowY: 200)
     host.row.setLifted(true)
-    expect(host.row.debugShadow == "opacity=0.20 radius=0.8 drop=1.0", "initial Arc lift shadow")
-    expect(hairlineLayer(in: fill) == nil, "no hairline in Arc mode")
-
-    // Switch to Selected tab glow Full on light theme.
-    host.row.setColors(SidebarColors(lightPalette(), glow: .full))
+    expect(host.row.debugShadow == "opacity=0.20 radius=0.8 drop=1.0", "a light theme's lift")
+    host.row.setColors(SidebarColors(darkPalette()))
     host.row.setLifted(true)
-    let hairline = hairlineLayer(in: fill)
-    expect(hairline != nil && hairline?.isHidden == false, "switching to glow Full must create and show hairline")
-    expect(host.row.debugShadow == "opacity=0.12 radius=12.5 drop=0.5", "glow Full light shadow: \(host.row.debugShadow)")
-    expect(host.row.debugShadowFalls == "inside=no below=yes", "glow Full light shadowFalls")
-
-    // Switch to Soft (reach shrinks -> mask path rebuilds, hairline path reused).
-    let shadow = shadowLayer(in: fill)
-    let mask = shadow?.mask as? CAShapeLayer
-    let hairlineMask = hairline?.mask as? CAShapeLayer
-    let maskBeforeSoft = pathPointer(mask?.path)
-    let hairlineBeforeSoft = pathPointer(hairlineMask?.path)
-    host.row.setColors(SidebarColors(lightPalette(), glow: .soft))
+    expect(host.row.debugShadow == "none", "a dark theme's row has no shadow")
+    host.row.setColors(SidebarColors(lightPalette()))
     host.row.setLifted(true)
-    expect(host.row.debugShadow == "opacity=0.05 radius=7.5 drop=0.5", "glow Soft light shadow: \(host.row.debugShadow)")
-    expect(pathPointer(mask?.path) != maskBeforeSoft, "reach change must rebuild shadowMask.path")
-    expect(pathPointer(hairlineMask?.path) == hairlineBeforeSoft, "reach change must reuse hairlineMask.path")
-
-    // Switch back to Off on light theme -> hides hairline, restores Arc shadow.
-    host.row.setColors(SidebarColors(lightPalette(), glow: .off))
-    host.row.setLifted(true)
-    expect(hairline?.isHidden == true, "returning to Arc mode must hide hairline")
-    expect(host.row.debugShadow == "opacity=0.20 radius=0.8 drop=1.0", "restored Arc shadow: \(host.row.debugShadow)")
-
-    // Switch to dark theme with Off -> hides shadow.
-    host.row.setColors(SidebarColors(darkPalette(), glow: .off))
-    host.row.setLifted(true)
-    expect(host.row.debugShadow == "none", "dark Arc row should have no shadow")
-
-    // Boxed card row clears any shadow and detaches glowFade.
-    let list = SpaceListView()
-    let boxRow = BoxableRowView(key: .item(UUID()), list: list, colors: SidebarColors(darkPalette(), glow: .full))
-    boxRow.frame = NSRect(x: 10, y: 0, width: 220, height: 41)
-    host.document.addSubview(boxRow)
-    host.window.contentView?.layoutSubtreeIfNeeded()
-    boxRow.setLifted(true)
-    expect(boxRow.debugShadow != "none", "row should be lit before boxing")
-    boxRow.level = 0
-    boxRow.refreshBackground()
-    expect(boxRow.debugShadow == "none", "boxed card row must clear shadow")
-    expect((shadowLayer(in: fillLayer(of: boxRow))?.mask as? CAShapeLayer)?.mask == nil,
-           "boxed card row must detach glowFade")
+    expect(host.row.debugShadow == "opacity=0.20 radius=0.8 drop=1.0", "back on a light theme: \(host.row.debugShadow)")
 }
 
 @main
@@ -438,11 +291,10 @@ struct SidebarRowLayersTests {
     @MainActor
     static func main() {
         _ = NSApplication.shared
-        testUnselectedRowAttachesNoShadowOrHairlineLayers()
-        testArcLiftCreatesOnlyShadowWithoutNestedMask()
-        testGlowFadeDetachedInMiddleAndAttachedAtEdges()
+        testUnselectedRowAttachesNoShadowLayer()
+        testLiftCreatesTheShadowInALightTheme()
         testPathCachingReusesPathsUntilGeometryChanges()
-        testModeTransitionsAndBoxedCardClearShadow()
+        testAThemeChangeTakesTheShadowAwayAndBringsItBack()
         testJumpPillSkipsArrowRebuildWhenEdgeUnchanged()
         print("SidebarRowLayersTests: \(passed) checks passed")
     }

@@ -8,7 +8,6 @@ cp -R resources/fonts "$TEST_DIR/fonts"
 source scripts/harness-pestocore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${PESTO_TEST_SWIFTC_FLAGS:-} \
   "${PESTOCORE[@]}" Sources/Pesto/UI/Sidebar/FolderSymbolImages.swift Sources/Pesto/UI/Sidebar/FolderIconPickImages.swift \
-  Tests/Support/LiveFolderMarks.swift \
   Sources/Pesto/UI/Sidebar/List/FolderGlyphView.swift Tests/FolderGlyphTests.swift \
   -o "$TEST_DIR/folder-glyph-tests"
 "$TEST_DIR/folder-glyph-tests"

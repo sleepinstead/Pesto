@@ -16,29 +16,28 @@ struct BlockListRows: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsHeader("Built-in lists")
             SettingsCard {
-                SettingsToggleRow("AdAway", detail: "Ad and tracker domains, in-app ads included.", icon: SettingsIcon("hand.raised.fill", .red), isOn: $store.settings.adAwayEnabled) {
+                SettingsToggleRow("AdAway", detail: "Ad and tracker domains, in-app ads included.", isOn: $store.settings.adAwayEnabled) {
                     RuleCountLine(count: lists.builtInCounts["adaway"])
                 }
                 SettingsCardDivider()
-                SettingsToggleRow("Anudeep’s Blacklist", detail: "Known advertising and tracking servers.", icon: SettingsIcon("server.rack", .red), isOn: $store.settings.anudeepEnabled) {
+                SettingsToggleRow("Anudeep’s Blacklist", detail: "Known advertising and tracking servers.", isOn: $store.settings.anudeepEnabled) {
                     RuleCountLine(count: lists.builtInCounts["anudeep"])
                 }
             }
             SettingsHeader("Filter lists").padding(.top, SettingsMetrics.sectionGap)
             ForEach(DesktopFilterList.groups(selected: Set(store.settings.customBlocklists))) { group in
                 FilterListGroupCard(title: group.category.title, selected: group.selectedCount, total: group.entries.count,
-                                    icon: SettingsIcon(group.category.symbol, .orange),
                                     isExpanded: [.ads, .tracking, .security].contains(group.category)) {
                     ForEach(group.entries) { list in
                         SettingsCardDivider()
-                        listRow(list.address, name: list.name, detail: list.detail).padding(.leading, SettingsMetrics.nameInset - SettingsMetrics.cardRowInset)
+                        listRow(list.address, name: list.name, detail: list.detail).padding(.leading, 16)
                     }
                 }.padding(.bottom, 6)
             }
             SettingsFootnote("Lists block third-party domains on the pages you visit. They update by themselves, and filtering stays on this Mac.") {
                 Button("Update Now") { store.settings.customBlocklists.forEach { lists.fetch($0) } }
                     .disabled(store.settings.customBlocklists.isEmpty || !lists.fetching.isEmpty)
-                Button("Add List…") { error = nil; text = ""; adding = true }.disabled(adding)
+                Button("Add List") { error = nil; text = ""; adding = true }.disabled(adding)
             }
             if !store.settings.customFilterAddresses.isEmpty || adding {
                 SettingsHeader("Your lists").padding(.top, SettingsMetrics.sectionGap)
@@ -55,10 +54,10 @@ struct BlockListRows: View {
             }
             SettingsHeader("Custom filters").padding(.top, SettingsMetrics.sectionGap)
             SettingsCard {
-                SettingsToggleRow("Use my filters", detail: "Apply your saved rules.", icon: SettingsIcon("checkmark", .purple), isOn: $store.settings.personalFiltersEnabled)
+                SettingsToggleRow("Use my filters", detail: "Apply your saved rules.", isOn: $store.settings.personalFiltersEnabled)
                 SettingsCardDivider()
-                SettingsPlainRow("My filters", detail: "One domain, network rule, exception or element filter per line.", icon: SettingsIcon("pencil", .purple), trailing: {
-                    Button("Edit…") { draft = store.settings.personalBlockFilters ?? ""; editingRules = true }
+                SettingsPlainRow("My filters", detail: "One domain, network rule, exception or element filter per line.", trailing: {
+                    Button("Edit") { draft = store.settings.personalBlockFilters ?? ""; editingRules = true }
                         .disabled(editingRules)
                 }) {
                     RuleCountLine(count: lists.personalCount(store.settings.personalBlockFilters))
@@ -110,7 +109,7 @@ struct BlockListRows: View {
         SettingsCardRow {
             SettingsField(placeholder: "https://example.com/list.txt", text: $text, onSubmit: addTyped)
         } trailing: {
-            Button("Choose File…", action: chooseFile)
+            Button("Choose File", action: chooseFile)
             Button("Cancel") { adding = false; error = nil }
             Button("Add", action: addTyped).buttonStyle(PestoButtonStyle(kind: .main, size: .small))
                 .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -152,7 +151,7 @@ private struct RuleCountLine: View {
 
     var body: some View {
         if let summary = count?.summary, !summary.isEmpty {
-            Text(summary).textLine(12, 16).foregroundStyle(Color.settingsFaint).monospacedDigit()
+            Text(summary).textLine(11, 14).foregroundStyle(Color.settingsFaint).monospacedDigit()
                 .accessibilityIdentifier("ruleCount")
         }
     }

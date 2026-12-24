@@ -197,8 +197,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         }
         store.hasPage = { [unowned self] in self.runtime(for: $0).map { !$0.discarded } ?? false }
-        // The commands of Open folders on cards and their keys only while cards are on (⌥⌘T goes to the page with them off).
-        bindings.offers = { [unowned self] in TabGroupEdits.offers(action: $0, cards: self.store.settings.folderCards) }
         // On the next turn: the incognito window's own caller may still bring itself forward (bug-412).
         store.pageLeftIncognito = { [unowned self] id in
             DispatchQueue.main.async {
@@ -282,7 +280,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeSystemWake()
         observeMemoryPressure()
         logSidebarProblems()
-        LiveFolderManager.shared.start(store: store)
         store.attributeHistoryProfiles()
         // An import's whole history goes into the profiles' Chromium history in the background (bug-1726); what a quit
         // cut short goes on once the launch has settled.
@@ -427,10 +424,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 return host
             }
         }
-        // chrome.tabs.group: an extension's group shows as a group in Today on Open folders on cards (EngineTabGroups).
-        EngineTabGroups.shared.install(store: store, tabID: { [weak self] page in
-            self?.mainWindows.lazy.compactMap { $0.browsers.tabID(of: page) }.first
-        }, hasPage: { [weak self] in self?.runtime(for: $0) != nil })
         PestoEngineRuntime.setRelaunchHandler { [weak self] urls in
             Task { @MainActor in
                 guard let self else { return }
@@ -2003,8 +1996,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if let ev = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                              windowNumber: window.windowNumber, context: nil, characters: chars, charactersIgnoringModifiers: chars,
                                              isARepeat: false, keyCode: code) {
-                    NSApp.sendEvent(ev)
+                    // An open menu reads the queue.
+                    if PestoMenu.isOpen { NSApp.postEvent(ev, atStart: false) } else { NSApp.sendEvent(ev) }
                 }
+            }
+        case "click":
+            // Scripted click the same way: `x` and `y` in points from the window's top left corner, `right=1` for the right button.
+            let settings = settingsWindow?.isUp == true ? settingsWindow : main.importWindow?.window
+            guard let x = q("x").flatMap(Double.init), let y = q("y").flatMap(Double.init), let window = settings ?? main.window else { break }
+            let right = q("right") == "1", now = ProcessInfo.processInfo.systemUptime
+            let types: [NSEvent.EventType] = right ? [.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp]
+            for (i, type) in types.enumerated() {
+                NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: now + Double(i) * 0.05,
+                                   windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1).map { NSApp.postEvent($0, atStart: false) }
             }
         case "import":
             // Headless import (scripting): pesto://import?source=arc&archive=1&settings=1, source any
@@ -2170,7 +2174,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "renameSpace", "deleteSpace", "nextSpace", "previousSpace", "changeProfile": return !main.isStandalone
         // A Blank Window has no favorites or pinned section to put a tab in (Arc).
         case "favoriteTab", "newFolder", "resetTab": return !main.isBlank
-        case let id? where LiveFolderPluginStore.shared.entry(forCommand: id) != nil: return !main.isStandalone
         case "joinNextMeeting": return LiveCalendarClient.shared.nextCall()?.meetingURL != nil
         case "closeLittleWindows": return !littleWindows.isEmpty
         case let id? where id.hasPrefix("moveTabToSpace"):
@@ -2640,37 +2643,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Arc: ⌘Z brings back the tab you closed last (closing registers an undo, bug-21), undoes
     /// the last Tidy, or puts back a favorite taken off with Remove Favorite (bug-806), unless the keyboard
     /// is in something with text to undo: a text field, or an editable element in a page (Chromium's
-    /// page view reports its ui::TextInputType, 0 = none). On an Easel, ⌘Z undoes canvas edits instead. On Open folders on
-    /// cards, ⌘Z right after New Group with Tab or New Group with N Tabs takes the group back, also from the group's name
-    /// field while nothing is typed there (TabGroupEdits.undoesFromNameField).
+    /// page view reports its ui::TextInputType, 0 = none). On an Easel, ⌘Z undoes canvas edits instead.
     private func undoClosedTab(_ event: NSEvent, in browser: MainWindowController? = nil) -> Bool {
         guard Shortcut("z", .command).matches(event), let owner = browser ?? main else { return false }
-        if textFieldHasKey(event) { return undoNewGroupFromNameField(event, in: owner) }
-        if undoNewGroup(in: owner) || undoRemoveFavorite(in: owner) { return true }
+        if textFieldHasKey(event) { return false }
+        if undoRemoveFavorite(in: owner) { return true }
         // ⇧⌘T's reopen, counted as its use, but with ⌘Z's own step after Delete Folder (bug-1207).
         store.recordCommandUse("reopenClosedTab")
         reopenClosedTab(undo: true, in: owner)
         return true
-    }
-
-    /// ⌘Z's undo of New Group with Tab or New Group with N Tabs in the front window, unless a Peek closed since comes back
-    /// first. A name field still open on the group closes as Escape closes it, whether or not it has the keyboard.
-    private func undoNewGroup(in owner: MainWindowController) -> Bool {
-        guard keyLittleWindow == nil else { return false }
-        let group = store.groupToUndo
-        let peek = owner.closedPeek.map { ReopenClosedTab.ClosedPeek(url: $0.url, tabID: $0.tabID, closedAt: $0.at) }
-        guard store.undoNewGroup(peek: peek) else { return false }
-        if owner.sidebarUI.renamingID == group { owner.sidebarUI.renamingID = nil }
-        return true
-    }
-
-    /// ⌘Z typed in the name field New Group opens, before a name is typed there: the group goes. Any other ⌘Z in a text
-    /// field is the field's.
-    private func undoNewGroupFromNameField(_ event: NSEvent, in owner: MainWindowController) -> Bool {
-        let typed = ((event.window ?? NSApp.keyWindow)?.firstResponder as? NSText)?.string ?? ""
-        let group = store.groupToUndo
-        return TabGroupEdits.undoesFromNameField(renaming: owner.sidebarUI.renamingID, typed: typed, made: group,
-                                                 name: group.flatMap { store.item($0)?.title }) && undoNewGroup(in: owner)
     }
 
     /// ⌘Z's Remove Favorite undo in the front window, unless something closed since comes back first.
@@ -2752,11 +2733,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if id == "pauseAllMedia" { pauseAllMediaFromCommand(); return }
         // A key Little Window takes the page/window actions first (⌘W, ⌘L, ⌘R…).
         if let little = keyLittleWindow, little.handle(action: id) { return }
-        if let entry = LiveFolderPluginStore.shared.entry(forCommand: id) {
-            guard !main.isStandalone else { return }
-            SidebarMenus.addPluginFolder(entry, space: store.focusedSpace.id, store: store, window: main.window)
-            return
-        }
         let current = store.selectedTabID
         switch id {
         case "newLittleWindow": openLittleWindow(url: "")
@@ -2777,11 +2753,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "editURL": main.openCommandBar(.editURL)
         case "newFolder":
             guard !main.isBlank else { break }
-            // On Open folders on cards Dia's New Group: an empty Group N at the top of Today, its name ready to type.
-            if store.settings.folderCards {
-                if let group = store.newGroup(inSpace: store.focusedSpace.id) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
-                break
-            }
             // Arc's New Folder: an empty folder at the end of Pinned, its name ready to type (bug-1649).
             if let f = store.newFolder(inSpace: store.focusedSpace.id) { main.sidebarUI.renamingID = f.id }
         case "newSpace": main.beginSpaceCreation()
@@ -2964,9 +2935,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             guard let c = current, OpenTabInLittleWindow.opens(tabHasPage: store.item(c)?.isEmptyTab == false,
                                                                littleWindowInFront: keyLittleWindow != nil) else { break }
             main.openTabInLittleWindow(c)
-        // Dia's New Group with Tab on the open tab, with its name ready to type, as the tab's menu does (Open folders on cards).
-        case "newGroupWithTab":
-            if let group = current.flatMap({ store.newGroup(with: $0) }) { main.sidebarUI.renamingID = group } else { NSSound.beep() }
         // Dia's New Tab in Group (⌥⌘T): ⌘T's bar for the open tab's group, as the group's menu opens it; the address typed
         // there opens at the group's end.
         case "newTabInGroup":
@@ -3004,7 +2972,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "focusPaneLeft", "focusPaneRight", "focusPaneUp", "focusPaneDown":
             if let direction = SplitPaneFocus.Direction(action: id) { main.focusSplitPane(direction) }
         case "settings": showSettingsWindow()
-        case "toolbarSettings": showSettingsWindow(on: .toolbar)
+        case "toolbarSettings": showSettingsWindow(on: .toolbarButtons)
         case "quickActions":
             showSettingsWindow()
             settingsController?.showQuickActions()

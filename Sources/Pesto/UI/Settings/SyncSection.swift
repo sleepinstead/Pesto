@@ -42,22 +42,20 @@ struct SyncSection: View {
         SettingsCard {
             if case .folder(let path)? = sync.location {
                 SettingsCardRow {
-                    SettingsRowName(SettingsPage.syncSwitch, detail: (path as NSString).abbreviatingWithTildeInPath, icon: SettingsIcon("folder.fill", .indigo))
+                    SettingsRowName(SettingsPage.syncSwitch, detail: (path as NSString).abbreviatingWithTildeInPath)
                 } trailing: {
                     Button("Stop Syncing") { sync.disable() }
                 }
             } else if sync.location == nil {
                 SettingsCardRow {
-                    SettingsRowName(SettingsPage.syncSwitch, detail: "Keep your Macs the same through iCloud Drive, Dropbox or OneDrive.",
-                                    icon: SettingsIcon("folder.fill", .indigo))
+                    SettingsRowName(SettingsPage.syncSwitch, detail: "Keep your Macs the same through iCloud Drive, Dropbox or OneDrive.")
                 } trailing: {
-                    Button("Choose…") { chooseFolder() }
+                    Button("Choose") { chooseFolder() }
                 }
             }
             if sync.location != nil {
                 SettingsCardDivider()
                 SettingsCardRow {
-                    SettingsIcon("arrow.triangle.2.circlepath", .indigo)
                     Text(status).textLine(13, 18).foregroundStyle(sync.error == nil ? Color.settingsFaint : Color.settingsError)
                 } trailing: {
                     if !sync.otherDevices.isEmpty {
@@ -67,11 +65,11 @@ struct SyncSection: View {
             }
             SettingsCardDivider()
             SettingsCardRow {
-                SettingsRowName("Settings file", icon: SettingsIcon("doc.fill", .indigo))
+                SettingsRowName("Settings file")
             } trailing: {
-                Button("Export…") { exportBundle() }
+                Button("Export") { exportBundle() }
                     .disabled(sync.transferring)
-                Button("Import…") { importBundle() }
+                Button("Import") { importBundle() }
                     .disabled(sync.transferring)
             }
         }

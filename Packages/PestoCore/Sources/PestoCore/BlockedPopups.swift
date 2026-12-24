@@ -79,7 +79,7 @@ public struct BlockedPopups: Equatable, Sendable {
     /// a link opened in front goes, and straight below it without. A pinned tab's or a favorite's
     /// (`pinnedPage`) line up in Today after the page's list with the setting on, the first one
     /// where new tabs go. When the page has no slot below it otherwise (`pageHasSlot`: a pinned
-    /// tab, a favorite, a live folder's) or a route sends the address to another space
+    /// tab, a favorite) or a route sends the address to another space
     /// (`routedSpace`, bug-868), they go where new tabs go in the Today of the page's space or the
     /// route's: the top with `newTabsAtTop`, the bottom without.
     ///

@@ -4,10 +4,9 @@ import Foundation
 /// a tab of a group opens as a tab in that group, where new tabs go (its top with Settings ▸ Tabs ▸ "New tabs at the top"
 /// on, its end with it off), behind the page, as a ⌘-clicked link opens one, and no Peek
 /// opens. Every kind of group counts, in Today or pinned, at any depth: a folder a person made, a ⌘-click group, a Tidy
-/// Tabs group. A pane of a split in a group opens it in the split's group. From a tab in no group, a favorite,
-/// or a tab of a live folder, which fills itself (nothing is dropped into one), the click stays what it was: a
-/// Shift-click, a Peek while Settings ▸ Links' Shift-click Peek is on. ⇧ alone is never taken. The rule doesn't read
-/// "Open folders on cards", so it holds with cards on or off.
+/// Tabs group. A pane of a split in a group opens it in the split's group. From a tab in no group or a favorite,
+/// the click stays what it was: a
+/// Shift-click, a Peek while Settings ▸ Links' Shift-click Peek is on. ⇧ alone is never taken.
 ///
 /// Chromium reports a ⌥⇧-click as a Shift-click (a new window: Blink's `NavigationPolicyFromEventModifiers` lets ⇧ win
 /// over ⌥) and hands Pesto no keys, so the keys are the click's own, the page's last mouse-up or Return, as
@@ -28,8 +27,7 @@ public enum GroupLinkClick {
     }
 
     /// Where new tabs go in the group `source` is in, or in the group its split is in: its top (`atTop`) or its end; nil
-    /// when that is no group: Today, Pinned or Favorites itself, a folder of favorites, or a live folder or a folder
-    /// inside one.
+    /// when that is no group: Today, Pinned or Favorites itself or a folder of favorites.
     public static func groupSlot(of source: UUID, atTop: Bool, item: (UUID) -> SidebarItem?) -> LinkTabPlacement.Slot? {
         guard let found = LinkTabPlacement.groupSlot(of: source, atTop: atTop, item: item) else { return nil }
         if case .favorites = found.section { return nil }

@@ -8,12 +8,12 @@ public enum NewItemMenu {
         public let enabled: Bool
     }
 
-    /// The rows, a line between the groups. `folder` is the command's name now (New Group with folders on cards).
-    public static func groups(folder: String, cards: Bool, canSplit: Bool, incognito: Bool) -> [[Row]] {
+    /// The rows, a line between the groups.
+    public static func groups(canSplit: Bool, incognito: Bool) -> [[Row]] {
         [
             [Row(action: "newTab", title: "New Tab", symbol: "plus", enabled: true),
              Row(action: "addSplitView", title: "New Split", symbol: "rectangle.split.2x1", enabled: canSplit)],
-            [Row(action: "newFolder", title: folder, symbol: cards ? "rectangle.stack" : "folder", enabled: true),
+            [Row(action: "newFolder", title: "New Folder", symbol: "folder", enabled: true),
              Row(action: "newNote", title: "New Note", symbol: "note.text", enabled: !incognito)],
             [Row(action: "newSpace", title: "New Space", symbol: "square.on.square", enabled: true)],
         ]

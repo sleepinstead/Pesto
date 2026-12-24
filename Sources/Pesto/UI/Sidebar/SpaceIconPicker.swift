@@ -1,9 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The icon picker of a space, tab, split, group and folder: Emoji | Icon | Image tabs and a trash button, a search field
-/// with the categories beside it, and a grid eight wide that opens on the current icon's row. A folder's under More folder
-/// icons is the same picker with its Icon tab on the folder's list and a footer (FolderIconPicker.showMore).
+/// The icon picker of a space, tab and split: Emoji | Icon | Image tabs and a trash button, a search field
+/// with the categories beside it, and a grid eight wide that opens on the current icon's row.
 struct SpaceIconPicker: View {
     let current: String
     let currentSymbol: String?
@@ -18,18 +17,9 @@ struct SpaceIconPicker: View {
     var currentImageTinted = false
     var onTintImage: ((Bool) -> Void)? = nil
     let onRemove: () -> Void
-    /// The Icon tab's grid before anything is typed, and what draws a cell that isn't an SF Symbol: a folder's opens on
-    /// Arc's folder glyphs (FolderIconPick.pickerSuggestions), as Arc's folder picker does.
-    var symbolSuggestions: [String] = SpaceSymbolGrid.symbols
-    var symbolArtwork: (String) -> (image: NSImage, title: String)? = { _ in nil }
-    /// (FolderIconSuggestionService).
-    /// Under both tabs: a folder's Inside Folder | Replace Folder (More folder icons).
-    var footer: AnyView? = nil
 
     /// Inside the panel's own inset.
     static let size = NSSize(width: 284, height: 300)
-    /// What a footer adds to the picker's height.
-    static let footerHeight: CGFloat = 42
 
     @State private var tab = 0
     @State private var query = ""
@@ -47,15 +37,13 @@ struct SpaceIconPicker: View {
             if tab == 0 {
                 emojiGrid
             } else if tab == 1 {
-                SpaceSymbolGrid(current: currentSymbol, query: $symbolQuery, searchFocused: $searchFocused,
-                                suggestions: symbolSuggestions, artwork: symbolArtwork, onPick: onPickSymbol)
+                SpaceSymbolGrid(current: currentSymbol, query: $symbolQuery, searchFocused: $searchFocused, onPick: onPickSymbol)
             } else {
                 SpaceImageTab(current: currentImage, tinted: currentImageTinted, onPick: onPickImage, onTint: onTintImage)
             }
-            if let footer { footer.frame(height: Self.footerHeight - 10) }
         }
         .padding(6)
-        .frame(width: Self.size.width, height: Self.size.height + (footer == nil ? 0 : Self.footerHeight))
+        .frame(width: Self.size.width, height: Self.size.height)
         .background(IconPickerEscapeWatch(searchText: tab == 0 ? query : tab == 1 ? symbolQuery : "") {
             query = ""
             symbolQuery = ""
@@ -77,13 +65,13 @@ struct SpaceIconPicker: View {
                     IconPickerSearchField(text: $query, focused: $searchFocused) {
                         if !query.isEmpty, let first = EmojiCatalog.search(query).first { onPick(first.emoji) }
                     }
-                    PickerMenuButton(symbol: "star", help: "Categories") {
-                        ForEach(EmojiCatalog.categories) { c in
-                            Button {
+                    PickerMenuButton(symbol: "star", help: "Categories") { menu in
+                        for c in EmojiCatalog.categories {
+                            MenuItems.add(menu, c.id.capitalized, image: SidebarSymbols.image(c.symbol, size: 14, weight: .regular)) {
                                 query = ""
                                 // The whole list is back before it scrolls.
                                 DispatchQueue.main.async { proxy.scrollTo(c.entries.first?.emoji, anchor: .top) }
-                            } label: { Label(c.id.capitalized, systemImage: c.symbol) }
+                            }
                         }
                     }
                 }
@@ -203,16 +191,19 @@ private struct PickerGlyphStyle: ButtonStyle {
 }
 
 /// The same button with a menu under it.
-private struct PickerMenuButton<Items: View>: View {
+private struct PickerMenuButton: View {
     let symbol: String
     let help: String
-    @ViewBuilder let items: Items
+    let fill: @MainActor (NSMenu) -> Void
 
     var body: some View {
-        Menu { items } label: { PestoSymbol(name: symbol, size: 14) }
-            .menuStyle(.button)
+        MenuButton {
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            fill(menu)
+            return menu
+        } label: { PestoSymbol(name: symbol, size: 14) }
             .buttonStyle(PickerGlyphStyle())
-            .menuIndicator(.hidden)
             .fixedSize()
             .help(help)
             .accessibilityLabel(help)
@@ -256,9 +247,9 @@ private struct PickerEmpty: View {
 @MainActor
 enum IconPickerPanel {
     @discardableResult
-    static func show<Picker: View>(_ picker: Picker, footer: Bool = false, relativeTo rect: NSRect, of view: NSView, above: Bool = false,
+    static func show<Picker: View>(_ picker: Picker, relativeTo rect: NSRect, of view: NSView, above: Bool = false,
                                    onClose: @escaping () -> Void = {}) -> ListPopover {
-        let height = SpaceIconPicker.size.height + (footer ? SpaceIconPicker.footerHeight : 0)
+        let height = SpaceIconPicker.size.height
         let host = NSHostingView(rootView: picker)
         host.sizingOptions = []
         var side: PopoverPlacement.Side = above ? .above : .below
@@ -453,17 +444,14 @@ struct SpaceSymbolGrid: View {
     }
 
     private var scopeMenu: some View {
-        PickerMenuButton(symbol: scopeIcon, help: "Categories") {
-            Picker("Icons", selection: $scope) {
-                Label("Suggested", systemImage: "star").tag(SFSymbolCatalog.Scope.suggested)
-                Label("All Icons", systemImage: "square.grid.2x2").tag(SFSymbolCatalog.Scope.all)
-                Divider()
-                ForEach(catalog.categories) { c in
-                    Label(c.title, systemImage: c.icon).tag(SFSymbolCatalog.Scope.category(c.id))
-                }
+        PickerMenuButton(symbol: scopeIcon, help: "Categories") { menu in
+            @MainActor func add(_ title: String, _ symbol: String, _ to: SFSymbolCatalog.Scope) {
+                MenuItems.add(menu, title, on: scope == to, image: SidebarSymbols.image(symbol, size: 14, weight: .regular)) { scope = to }
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
+            add("Suggested", "star", .suggested)
+            add("All Icons", "square.grid.2x2", .all)
+            menu.addItem(.separator())
+            for c in catalog.categories { add(c.title, c.icon, .category(c.id)) }
         }
     }
 

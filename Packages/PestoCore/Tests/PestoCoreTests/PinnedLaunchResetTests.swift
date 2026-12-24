@@ -5,19 +5,17 @@ import Testing
 /// Settings ▸ General ▸ "Reset pinned tabs when Pesto opens" (Pesto's own, not in Arc: Zen's, asked for by the reporter,
 /// 5 Dec 2026).
 struct PinnedLaunchResetTests {
-    private func tab(_ url: String, home: String, parent: UUID, title: String = "Away", homeTitle: String? = nil,
-                     live: String? = nil) -> SidebarItem {
+    private func tab(_ url: String, home: String, parent: UUID, title: String = "Away", homeTitle: String? = nil) -> SidebarItem {
         var t = TabData(url: home, title: title)
         t.url = url
         t.homeTitle = homeTitle
-        t.liveItemURL = live
         var item = SidebarItem.tab(home, parent: parent)
         item.data = .tab(t)
         return item
     }
 
     /// Every pinned tab and Favorite away from its pinned page goes back there, in a folder too, with its pinned page's
-    /// title. Today's tabs, tabs already home and live folder tabs stay as they are.
+    /// title. Today's tabs and tabs already home stay as they are.
     @Test func pinnedTabsAndFavoritesGoBackToTheirPinnedPage() {
         let space = UUID()
         let favorites = SidebarItem.container(.favorites(spaceID: space))
@@ -28,11 +26,10 @@ struct PinnedLaunchResetTests {
         let fav = tab("https://cal.example/week/9", home: "https://cal.example/", parent: favorites.id)
         let inFolder = tab("https://docs.example/d/1", home: "https://docs.example/", parent: folder.id)
         let home = tab("https://news.example/", home: "https://news.example/", parent: pinned.id, title: "News")
-        let live = tab("https://git.example/pr/7", home: "https://git.example/pr/1", parent: folder.id, live: "https://git.example/pr/7")
         let loose = tab("https://shop.example/cart", home: "https://shop.example/", parent: today.id)
-        folder.children = [inFolder.id, live.id]
+        folder.children = [inFolder.id]
         pinned.children = [pin.id, home.id, folder.id]
-        let items = [favorites, pinned, today, folder, pin, fav, inFolder, home, live, loose]
+        let items = [favorites, pinned, today, folder, pin, fav, inFolder, home, loose]
 
         let reset = PinnedLaunchReset.reset(items)
         let byID = Dictionary(uniqueKeysWithValues: reset.map { ($0.id, $0) })
@@ -52,6 +49,6 @@ struct PinnedLaunchResetTests {
         var on = AppSettings()
         on.resetPinnedTabsOnLaunch = true
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).resetPinnedTabsOnLaunch)
-        #expect(SettingsCatalog.row("Start on their pinned page", on: .pinnedTabs) != nil)
+        #expect(SettingsCatalog.row("Start on their pinned page", on: .tabs) != nil)
     }
 }

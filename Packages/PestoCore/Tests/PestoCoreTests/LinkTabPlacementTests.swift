@@ -327,11 +327,11 @@ struct LinkTabPlacementTests {
     }
 
     /// Today with Trip, a person's group, holding Museums, a group in it; a ⌘-click group; a Tidy Tabs group; Pinned
-    /// with a group in a group; a live folder; a loose tab and a loose split.
+    /// with a group in a group; a loose tab and a loose split.
     struct Groups {
         var s = Sidebar()
         let loose: UUID, loosePane: UUID, alpha: UUID, trip: UUID, museums: UUID, louvre: UUID, museumsPane: UUID
-        let links: UUID, linked: UUID, tidy: UUID, venus: UUID, pinnedTab: UUID, pinnedInner: UUID, fed: UUID
+        let links: UUID, linked: UUID, tidy: UUID, venus: UUID, pinnedTab: UUID, pinnedInner: UUID
 
         init() {
             loose = s.tab("https://loose.com", in: s.today)
@@ -357,73 +357,25 @@ struct LinkTabPlacementTests {
             pinnedTab = s.tab("https://work.com", in: pinnedGroup)
             let pinnedInnerGroup = s.add(.folder("Docs", parent: pinnedGroup))
             pinnedInner = s.tab("https://docs.com", in: pinnedInnerGroup)
-            var live = SidebarItem.folder("PRs", parent: s.today)
-            live.liveFolder = LiveFolderData()
-            let liveID = s.add(live)
-            fed = s.tab("https://github.com/pr/1", in: liveID)
         }
 
-        func slot(_ tab: UUID, atTop: Bool = true, cards: Bool) -> LinkTabPlacement.Slot? {
-            LinkTabPlacement.inGroup(of: tab, atTop: atTop, cards: cards) { s.items[$0] }
+        func slot(_ tab: UUID, atTop: Bool = true) -> LinkTabPlacement.Slot? {
+            LinkTabPlacement.inTabGroup(of: tab, atTop: atTop) { s.items[$0] }
         }
     }
 
-    /// With "Open folders on cards" on, a link from a tab in a group in Today opens in that group, as in Dia (2 Dec
-    /// 2026): a person's group, one in it, a ⌘-click group and a Tidy Tabs group alike. Off, only a Tidy Tabs group kept
-    /// the link; from the others it went to the top of Today, so on cards two groups that look alike placed it apart. A
-    /// split in a group counts as its pane's place.
-    @Test func onCardsALinkFromAGroupGoesIntoTheGroup() {
-        let g = Groups()
-        #expect(g.slot(g.louvre, atTop: false, cards: true) == .init(parent: g.museums, index: 3), "a group in a group: its own end")
-        #expect(g.slot(g.museumsPane, atTop: false, cards: true) == .init(parent: g.museums, index: 3))
-        #expect(g.slot(g.alpha, atTop: false, cards: true) == .init(parent: g.trip, index: 3), "a person's group: after Museums")
-        #expect(g.slot(g.linked, atTop: false, cards: true) == .init(parent: g.links, index: 2))
-        #expect(g.slot(g.venus, atTop: false, cards: true) == .init(parent: g.tidy, index: 2))
-        // "Group links you ⌘-click" makes no group in a group: a tab in a person's group or a Tidy Tabs group gets no
-        // plan, and one in a ⌘-click group joins its end.
-        func plan(_ tab: UUID) -> LinkGroupFolder.Plan {
-            LinkGroupFolder.plan(source: tab, item: { g.s.items[$0] }, folderTitles: [], today: g.s.today, pending: nil)
-        }
-        #expect(plan(g.louvre) == .none && plan(g.alpha) == .none && plan(g.venus) == .none)
-        #expect(plan(g.linked) == .append(folder: g.links, index: 1), "after linked's list, which the story it didn't open ends")
-    }
-
-    /// On cards the link goes where new tabs go in its group, as Settings ▸ Tabs ▸ "New tabs at the top" says (the owner, 5
-    /// Dec 2026, on bug-1223): the group's top with it on, before the tab it came from, its end with it off, as a Tidy
-    /// Tabs group already placed it (`inTabGroup`). The PR placed it at the end either way.
-    @Test func onCardsALinkFollowsNewTabsAtTheTop() {
-        let g = Groups()
-        for (tab, group) in [(g.louvre, g.museums), (g.museumsPane, g.museums), (g.alpha, g.trip), (g.linked, g.links), (g.venus, g.tidy)] {
-            #expect(g.slot(tab, atTop: true, cards: true) == .init(parent: group, index: 0))
-        }
-        #expect(g.slot(g.louvre, atTop: false, cards: true) == .init(parent: g.museums, index: 3))
-        // Cards on or off, a Tidy Tabs group places it the same.
-        for atTop in [true, false] {
-            #expect(g.slot(g.venus, atTop: atTop, cards: true) == g.slot(g.venus, atTop: atTop, cards: false))
-        }
-    }
-
-    /// On cards a loose tab, a loose split's pane, a pinned group's tab (bug-999 keeps its rule), a live folder's, a folder
-    /// and a gone tab have no group slot: their links go where they went.
-    @Test func onCardsOnlyAGroupInTodayHasASlot() {
-        let g = Groups()
-        for tab in [g.loose, g.loosePane, g.pinnedTab, g.pinnedInner, g.fed, g.trip, UUID()] {
-            #expect(g.slot(tab, cards: true) == nil)
-        }
-    }
-
-    /// With cards off, as before: a Tidy Tabs group keeps a link where new tabs go in it (`inTabGroup`), and every other
+    /// A Tidy Tabs group keeps a link where new tabs go in it (`inTabGroup`), and every other
     /// group has no slot.
-    @Test func withCardsOffOnlyATidyGroupHasASlot() {
+    @Test func onlyATidyGroupHasASlot() {
         let g = Groups()
-        #expect(g.slot(g.venus, atTop: true, cards: false) == .init(parent: g.tidy, index: 0))
-        #expect(g.slot(g.venus, atTop: false, cards: false) == .init(parent: g.tidy, index: 2))
-        for tab in [g.louvre, g.museumsPane, g.alpha, g.linked, g.loose, g.pinnedTab, g.fed] {
-            #expect(g.slot(tab, cards: false) == nil)
+        #expect(g.slot(g.venus, atTop: true) == .init(parent: g.tidy, index: 0))
+        #expect(g.slot(g.venus, atTop: false) == .init(parent: g.tidy, index: 2))
+        for tab in [g.louvre, g.museumsPane, g.alpha, g.linked, g.loose, g.loosePane, g.pinnedTab, g.pinnedInner, g.trip, UUID()] {
+            #expect(g.slot(tab) == nil)
         }
     }
 
-    /// Live folders keep no slot, and nor do pinned tabs and favorites outside Today: their links open where new tabs go.
+    /// Pinned tabs and favorites outside Today keep no slot: their links open where new tabs go.
     /// Given the space's Today, a pinned tab's later links line up there after its list (bug-532 kept every one of them with
     /// the new tabs; Arc 1.177.0 lines them up), and Open Link in New Tab, straight under the source, still has no slot.
     @Test(.bug(id: "bug-532"))
@@ -431,15 +383,10 @@ struct LinkTabPlacementTests {
         var s = Sidebar()
         let pinnedTab = s.tab("https://pinned.com", in: s.pinned)
         #expect(s.slot(below: pinnedTab) == nil)
-        var live = SidebarItem.folder("PRs", parent: s.today)
-        live.liveFolder = LiveFolderData()
-        let liveID = s.add(live)
-        let fed = s.tab("https://github.com/pr/1", in: liveID)
-        #expect(s.slot(below: fed) == nil)
         #expect(s.slot(below: UUID()) == nil, "a source tab that's gone")
         #expect(s.slot(below: s.today) == nil, "only a tab is a source")
         s.tab("https://one.com", in: s.today, from: pinnedTab)
-        #expect(s.slot(below: pinnedTab, today: s.today) == .init(parent: s.today, index: 2), "after the link it opened in Today")
+        #expect(s.slot(below: pinnedTab, today: s.today) == .init(parent: s.today, index: 1), "after the link it opened in Today")
         #expect(s.slot(below: pinnedTab, afterEarlierLinks: false, today: s.today) == nil)
     }
 
@@ -492,14 +439,14 @@ struct LinkTabPlacementTests {
     }
 
     /// A link that a page on Safari's engine opens in a new tab tries the slots a Chromium page's new tab tries, so it lands
-    /// where a Chromium page puts it. From Louvre in Museums with "Open folders on cards" on, a ⌘-click goes to Museums' top
+    /// where a Chromium page puts it. From Venus in a Tidy Tabs group a ⌘-click goes to the group's top
     /// with new tabs at the top and to its end with them at the bottom (bug-1223 left Safari's engine out); from a loose
     /// tab it goes where new tabs go, or right below it with "Open background tabs below the current tab" on. Before, it went
     /// right below its source, as the page menu's Open Link in New Tab, which keeps its order.
     @Test func aLinkOnSafarisEngineGoesWhereAChromiumPagePutsIt() {
         typealias P = LinkTabPlacement
         let g = Groups()
-        // The first of `kinds` that gives `source` a slot, asked in order as BrowserManager asks them, with cards on and
+        // The first of `kinds` that gives `source` a slot, asked in order as BrowserManager asks them, with
         // "Group links you ⌘-click" off.
         func place(_ kinds: [P.PopupSlot], from source: UUID, atTop: Bool = true) -> P.Slot? {
             for kind in kinds {
@@ -507,7 +454,7 @@ struct LinkTabPlacementTests {
                 switch kind {
                 case .linkGroup: slot = nil
                 case .belowSource(let afterEarlierLinks): slot = P.belowSource(source, afterEarlierLinks: afterEarlierLinks) { g.s.items[$0] }
-                case .sourcesTabGroup: slot = P.inGroup(of: source, atTop: atTop, cards: true) { g.s.items[$0] }
+                case .sourcesTabGroup: slot = P.inTabGroup(of: source, atTop: atTop) { g.s.items[$0] }
                 case .pinnedFolder: slot = P.inPinnedFolder(of: source) { g.s.items[$0] }
                 }
                 if let slot { return slot }
@@ -517,10 +464,8 @@ struct LinkTabPlacementTests {
         func safari(background: Bool, belowCurrent: Bool = false) -> [P.PopupSlot] {
             P.linkTabSlots(pagesNewTab: true, background: background, backgroundTabsBelowCurrent: belowCurrent, standalone: false)
         }
-        #expect(place(safari(background: true), from: g.louvre) == .init(parent: g.museums, index: 0), "⌘-click: Museums' top")
-        #expect(place(safari(background: true), from: g.louvre, atTop: false) == .init(parent: g.museums, index: 3), "its end")
-        #expect(place(safari(background: true), from: g.museumsPane) == .init(parent: g.museums, index: 0), "a pane of a split in it")
-        #expect(place(safari(background: true), from: g.venus) == .init(parent: g.tidy, index: 0))
+        #expect(place(safari(background: true), from: g.venus) == .init(parent: g.tidy, index: 0), "⌘-click: the group's top")
+        #expect(place(safari(background: true), from: g.venus, atTop: false) == .init(parent: g.tidy, index: 2), "its end")
         #expect(place(safari(background: true), from: g.loose) == nil, "from a loose tab: where new tabs go")
         #expect(place(safari(background: true, belowCurrent: true), from: g.loose) == .init(parent: g.s.today, index: 1))
         #expect(place(safari(background: false), from: g.louvre) == .init(parent: g.museums, index: 1), "⇧⌘-click: right below")
@@ -572,19 +517,14 @@ struct LinkTabPlacementTests {
         #expect(slot(g.pinnedTab) == .init(parent: work, index: 2), "after 1, its earlier link")
     }
 
-    /// Only a folder in Pinned keeps its links: a loose pinned tab, a favorite in a folder, a tab in a live folder in
-    /// Pinned, a tab in a Today folder and a gone tab have no slot, and their links go where they went.
+    /// Only a folder in Pinned keeps its links: a loose pinned tab, a favorite in a folder, a tab in a Today folder and a gone tab have no slot, and their links go where they went.
     @Test func onlyAPinnedFolderKeepsItsLinks() {
         var g = Groups()
         let loosePinned = g.s.tab("https://mail.com", in: g.s.pinned)
         let favoriteFolder = g.s.add(.folder("Faves", parent: g.s.favorites))
         let favorite = g.s.tab("https://fave.com", in: favoriteFolder)
-        var live = SidebarItem.folder("Issues", parent: g.s.pinned)
-        live.liveFolder = LiveFolderData()
-        let liveID = g.s.add(live)
-        let issue = g.s.tab("https://github.com/issue/1", in: liveID)
         let s = g.s
-        for tab in [loosePinned, favorite, issue, g.alpha, g.louvre, g.venus, g.loose, UUID()] {
+        for tab in [loosePinned, favorite, g.alpha, g.louvre, g.venus, g.loose, UUID()] {
             #expect(LinkTabPlacement.inPinnedFolder(of: tab) { s.items[$0] } == nil)
         }
     }

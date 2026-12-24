@@ -1,6 +1,6 @@
 import Foundation
 
-/// Arc's per-profile "Download location" (Settings ▸ Profiles, `DownloadLocationView`): a folder,
+/// Arc's per-profile "Download location" (there in Settings ▸ Profiles, `DownloadLocationView`; here in Settings ▸ Downloads): a folder,
 /// or ask where to save each file (`arc.promptForDownload`). bug-190.
 public struct DownloadLocation: Codable, Equatable, Sendable {
     /// The folder downloads go to; nil is the user's Downloads folder.

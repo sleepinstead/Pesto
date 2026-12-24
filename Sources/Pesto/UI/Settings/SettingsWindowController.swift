@@ -73,11 +73,12 @@ final class SettingsNavigation {
 
     var page: SettingsPage { history.current.page }
     var profile: UUID? { history.current.profile }
+    var space: UUID? { history.current.space }
     func didShow() { shown += 1 }
 
-    func open(_ page: SettingsPage, profile: UUID? = nil) {
+    func open(_ page: SettingsPage, profile: UUID? = nil, space: UUID? = nil) {
         endSearch()
-        history.open(.init(page, profile: profile))
+        history.open(.init(page, profile: profile, space: space))
     }
     func back() { searching ? endSearch() : history.back() }
     func forward() { if !searching { history.forward() } }
@@ -114,8 +115,7 @@ final class SettingsWindowController: NSWindowController {
     init(store: SidebarStore, bindings: KeyBindingRegistry, sync: SettingsSyncService, actions: SettingsActions) {
         var leave: () -> Void = {}
         nav.shortcuts = {
-            let cards = store.settings.folderCards
-            return bindings.actions.filter { $0.section != .help && TabGroupEdits.offers(action: $0.id, cards: cards) }
+            bindings.actions.filter { $0.section != .help }
                 .map { .init(id: $0.id, name: $0.name, menu: $0.section.title, keys: $0.shortcuts) }
         }
         root = SettingsRootView(context: SettingsContext(store: store, bindings: bindings, sync: sync, nav: nav, actions: actions)) { leave() }
@@ -145,7 +145,7 @@ final class SettingsWindowController: NSWindowController {
     /// Nothing while something is asked on it.
     func perform(_ command: SettingsOverlay.Command) { if panel.attachedSheet == nil { root.perform(command) } }
     func showQuickActions() {
-        nav.open(.commandBar)
+        nav.open(.general)
         nav.sheet = .quickActions
     }
     /// Shortcuts with `action` chosen.
@@ -160,10 +160,10 @@ final class SettingsWindowController: NSWindowController {
         if fresh { nav.reset() }
         panel.place(over: browser)
         nav.didShow()
-        SettingsAppControls.readAgain()
         if fresh { root.settle() }
         panel.comeUp()
         if fresh { root.takeKeys() }
+        SettingsAppControls.readAgain()
     }
 
     /// Builds the pages one by one while nothing else is going on, so the first look at each is as quick as the next.

@@ -40,13 +40,13 @@ struct AirTrafficControlView: View {
     private func routeRow(_ id: UUID) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("Link").textLine(13, 18, weight: .medium).frame(width: 52, alignment: .leading)
+                Text("Link").textLine(13, 18).frame(width: 52, alignment: .leading)
                 SettingsMenuPicker("Match", options: LinkMatchStyle.allCases.map { ($0.label, $0) }, selection: binding(id, \.match))
                 SettingsField(placeholder: "example.com", text: binding(id, \.text)).focused($focusedRoute, equals: id).accessibilityLabel("URL")
                 SettingsIconButton("minus.circle", "Remove") { removeRoute(id) }
             }
             HStack(spacing: 8) {
-                Text("Open in").textLine(13, 18, weight: .medium).frame(width: 52, alignment: .leading)
+                Text("Open in").textLine(13, 18).frame(width: 52, alignment: .leading)
                 destinationPicker(binding(id, \.destination))
                 Spacer(minLength: 0)
             }

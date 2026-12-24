@@ -60,7 +60,6 @@ final class SidebarView: NSView {
     // sidebar left, so where the pointer is now decides, and a floating sidebar shows its controls at once (bug-1331).
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        updatePlayerVisibility()
         if let w = window {
             pointerOver = bounds.contains(convert(PointerHover.pointer(w), from: nil))
         } else {
@@ -132,18 +131,9 @@ final class SidebarView: NSView {
 
     override var isFlipped: Bool { true }
 
-    // ⌘S slides the sidebar out of the window without hiding or resizing the player.
-    override var frame: NSRect {
-        didSet { updatePlayerVisibility() }
-    }
-
-    private func updatePlayerVisibility() {
-        player.sidebarVisible = window != nil && superview?.bounds.intersects(frame) == true
-    }
-
     private func observe() {
         var bannerHeight: CGFloat = 0
-        let (space, controlOpacity) = withObservationTracking {
+        let space = withObservationTracking {
             let space = store.focusedSpace(window: ui.windowID)
             // Settings ▸ Tabs ▸ Sidebar follows the page: the front page's colour (PageTint).
             _ = ui.pageTints
@@ -154,8 +144,7 @@ final class SidebarView: NSView {
             _ = ReduceTransparency.shared.isOn
             _ = ui.windowActive
             bannerHeight = UpdateBannerView.preferredHeight
-            return (space, SidebarControlGlass.isClear(in: store.settings) ? CGFloat(ClearGlass.controlStrength)
-                        : SidebarControlGlass.opacity(in: store.settings))
+            return space
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
@@ -165,7 +154,6 @@ final class SidebarView: NSView {
                           reduceTransparency: ReduceTransparency.shared.isOn,
                           active: !SidebarGlassSetting.shared.isOn || ui.windowActive)
         player.setStyle(store.settings.nowPlayingStyle)
-        player.controlOpacity = controlOpacity
         let changingSpace = lastSpaceID != nil && space.id != lastSpaceID
         let theme = ui.shownTheme(of: space)
         let paletteChanged = lastSpaceID == nil || theme.shown != shownTheme || changingSpace
@@ -498,10 +486,6 @@ final class SidebarTopBarView: NSView {
         }
         (chevron as? DevMenuChevron)?.tint = colors.textTertiary
         (chevron as? DevMenuChevron)?.hoverFill = colors.hoverFill
-        let clearGlass = SidebarControlGlass.isClear(in: store.settings)
-        pill.clearGlass = clearGlass
-        pill.glassOnlyWhenEditing = store.settings.sidebarGlassActiveOnly && !clearGlass
-        pill.glassOpacity = compact ? (clearGlass ? CGFloat(ClearGlass.controlStrength) : SidebarControlGlass.opacity(in: store.settings)) : nil
         let showsAddress = compact
         pill.isHidden = !showsAddress
         if !showsAddress { pill.endEditing(commit: false) }
@@ -849,11 +833,6 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private var accessoryWeight: NSFont.Weight { ToolbarComposition.urlPillGlyphWeight.nsWeight }
     var showAccessories = false { didSet { if showAccessories != oldValue { refreshAccessories(animated: true) } } }
     private let label = NSTextField.sidebarLabel(size: 13)
-    private let glassBackground = SidebarControlGlass()
-    var glassOnlyWhenEditing = false
-    var glassOpacity: CGFloat? { didSet { if glassOpacity != oldValue { refreshFill() } } }
-    /// Glass style ▸ Clear (ClearGlass): the field is the glass alone, lit while hovered or edited, with no fill under it.
-    var clearGlass = false { didSet { if clearGlass != oldValue { refreshFill() } } }
     /// The magnifier before "Search..." while there's no page (bug-1400).
     private let glass = SidebarFieldGlass()
     /// Arc's red crossed-out lock in the magnifier's place: an http page off this Mac (bug-1737).
@@ -1073,18 +1052,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private func refreshFill(hoverChanged: Bool = false) {
         let highlighted = hovering || field != nil
         let fade: SidebarHoverFade? = hoverChanged && window != nil ? .field : nil
-        if clearGlass, let glassOpacity {
-            SidebarHoverFade.fill(NSColor.clear.cgColor, on: layer)
-            let tint = ClearGlass.controlTint(highlighted ? .lit : .rest, dark: colors.isDark)
-            glassBackground.show(in: self, opacity: glassOpacity, dark: colors.isDark, tint: NSColor(tint))
-            return
-        }
         SidebarHoverFade.fill((highlighted ? colors.pillHoverFill : colors.pillFill).cgColor, on: layer, fade: fade)
-        if let glassOpacity, !glassOnlyWhenEditing || field != nil {
-            glassBackground.show(in: self, opacity: glassOpacity, dark: colors.isDark)
-        } else {
-            glassBackground.remove()
-        }
     }
 
     /// Whether the pins go in this field (else in the grid over the favorites), for its width.
@@ -1539,7 +1507,7 @@ final class SpaceDockView: NSView {
         roundSidebarButton(downloads.layer)
         downloads.action = { [actions] in actions.toggleDownloadsPanel() }
         addSubview(downloads)
-        ui.downloadsAnchors.add(downloads)
+        ui.downloadsAnchors.add(downloads, first: true)
         addSubview(plus)
         ui.observeSpaceSwipe { [weak self] in self?.spaceSwipeChanged() }
         sync()
@@ -1569,10 +1537,7 @@ final class SpaceDockView: NSView {
         guard !MenuPresses.shared.staysClosed("new") else { return }
         guard !store.isBlank(window: ui.windowID) else { return }
         let selected = store.selectedTabID(window: ui.windowID)
-        // On Open folders on cards New Group, an empty group at the top of Today, with no folder glyph, as no group shows one.
-        let cards = store.settings.folderCards
-        let groups = NewItemMenu.groups(folder: TabGroupEdits.commandName("newFolder", name: "New Folder", cards: cards), cards: cards,
-                                        canSplit: selected.map { store.paneTabIDs(for: $0).count < store.splitPaneLimit } ?? false,
+        let groups = NewItemMenu.groups(canSplit: selected.map { store.paneTabIDs(for: $0).count < store.splitPaneLimit } ?? false,
                                         incognito: store.isIncognito(space: store.focusedSpaceID(window: ui.windowID)))
         let rows = groups.map { $0.map { row in
             var out = ListPopover.Row(title: row.title, symbol: row.symbol)
@@ -1632,7 +1597,7 @@ final class SpaceDockView: NSView {
     /// Arc's ~0.2 s while the icons trade places.
     private func hoverChanged() {
         guard reorder == nil else { return refreshCells() }
-        guard SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow) else { return refreshCells(animated: true) }
+        guard SpaceDock.isSqueezed(count: order.count, room: room) else { return refreshCells(animated: true) }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -1649,7 +1614,7 @@ final class SpaceDockView: NSView {
     }
 
     private func refreshCells(animated: Bool = false, settleSwipe: Bool = false) {
-        let squeezed = SpaceDock.isSqueezed(count: order.count, room: room, narrow: narrow)
+        let squeezed = SpaceDock.isSqueezed(count: order.count, room: room)
         let wide = wide
         for (id, c) in cells {
             c.setState(selected: id == focused, hovered: hovered == id && reorder == nil, pressed: reorder?.id == id,
@@ -1697,9 +1662,6 @@ final class SpaceDockView: NSView {
     private var room: CGFloat { max(0, strip.width - 63 - searchRoom) }
     private var searchRoom: CGFloat { search == nil ? 0 : Self.buttonSide }
 
-    /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions bug-988): icons in narrower cells before dots.
-    private var narrow: Bool { SidebarDensitySetting.current.narrow }
-
     /// That setting changed: every dock lays its cells out again.
     static func densityChanged() {
         for d in all.allObjects { d.needsLayout = true }
@@ -1709,7 +1671,7 @@ final class SpaceDockView: NSView {
     /// (or the hovered one, bug-252) keeps 22 and the others split the rest. The strip stays centred,
     /// so it never runs past the buttons.
     private var cellWidths: [CGFloat] {
-        return SpaceDock.widths(count: order.count, open: wide.flatMap { order.firstIndex(of: $0) }, room: room, narrow: narrow)
+        return SpaceDock.widths(count: order.count, open: wide.flatMap { order.firstIndex(of: $0) }, room: room)
     }
 
     /// Left edges of the cells, in order.
@@ -2074,7 +2036,7 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         // Arc's planet, pizza and skull come from Ionicons (bug-944); an SF Symbol takes the view's configuration.
         symbol.image = name.flatMap { IoniconSpaceGlyph.image(forSymbol: $0, pointSize: 11) ?? NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
         symbol.isHidden = name == nil
-        // Down to fit a narrow sidebar's cell (bug-988); Arc's cells are wider than any icon, so it draws as is there.
+        // Arc's cells are wider than any icon, so it draws as is there.
         if symbol.superview == nil { symbol.imageScaling = .scaleProportionallyDown; emojiHolder.addSubview(symbol) }
     }
 
@@ -2099,9 +2061,8 @@ final class SpaceCellView: NSView, ArcTooltipTarget {
         super.layout()
         pressFill.place(in: bounds, corner: ButtonSize.corner(height: min(bounds.width, bounds.height)))
         emojiHolder.frame = bounds
-        // Arc's icon shows only in a cell of 22 pt or more (squeezed cells are dots), so it keeps its 13 pt there. A
-        // narrow sidebar's dock (bug-988) keeps icons in narrower cells, drawn smaller, the emoji let out past the cell's
-        // edges so the label doesn't clip its ink.
+        // Arc's icon shows only in a cell of 22 pt or more (squeezed cells are dots), so it keeps its 13 pt there. In
+        // a cell on its way there it is drawn smaller, let out past the cell's edges so the label doesn't clip its ink.
         let size = SpaceDock.iconSize(cellWidth: bounds.width)
         if emoji.font?.pointSize != size { emoji.font = .systemFont(ofSize: size) }
         let h = emoji.intrinsicContentSize.height

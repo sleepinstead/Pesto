@@ -852,12 +852,26 @@ final class PaneToolbarView: NSView {
     func splitMenu(for id: UUID) -> NSMenu {
         let menu = NSMenu()
         // Links ▸ "Stack panes in a split" (not in Arc): the layouts first, this pane the big one in a main layout.
-        if let layouts = SplitLayoutMenu.section(store: store, pane: id, choose: { [weak self] in self?.actions.applySplitLayout($0, id) }) {
-            layouts.items.forEach(menu.addItem)
-            menu.addItem(.separator())
+        let layouts = SplitLayoutMenu.section(store: store, pane: id, choose: { [weak self] in self?.actions.applySplitLayout($0, id) })
+        SidebarMenus.fill(menu, PaneMenu.sections(layouts: layouts != nil)) { row, menu in
+            switch row {
+            case .layouts: layouts?.items.forEach(menu.addItem)
+            case .flip:
+                menu.addItem(ToolbarMenuAction.item("Flip Split View Orientation", shortcut: "flipSplitOrientation", { [weak self] in self?.actions.performAction("flipSplitOrientation") }))
+            case .swap: swapItems(menu, id)
+            case .separate:
+                menu.addItem(ToolbarMenuAction.item("Separate Tab from Split", shortcut: "separateFromSplit", { [weak self] in self?.actions.separatePane(id) }))
+            case .minimize:
+                menu.addItem(ToolbarMenuAction.item("Minimize this Split Pane", shortcut: "minimizeSplitPane", { [weak self] in self?.actions.minimizePane(id) }))
+            case .close:
+                menu.addItem(ToolbarMenuAction.item("Close this Split Pane", shortcut: "closeSplitPane", { [weak self] in self?.actions.closePane(id) }))
+            }
         }
-        menu.addItem(ToolbarMenuAction.item("Separate Tab from Split", shortcut: "separateFromSplit", { [weak self] in self?.actions.separatePane(id) }))
-        // Two panes trade places (bug-1417): the old layout picker did it for a split of two, by making this pane the big one.
+        return menu
+    }
+
+    /// Two panes trade places (bug-1417): the old layout picker did it for a split of two, by making this pane the big one.
+    private func swapItems(_ menu: NSMenu, _ id: UUID) {
         switch SplitPaneSwap.menuEntry(pane: id, children: store.splitContaining(id)?.children ?? []) {
         case .swap(let other)?:
             menu.addItem(ToolbarMenuAction.item(SplitPaneSwap.swapTitle, { [weak self] in self?.actions.swapPanes(id, other) }))
@@ -873,19 +887,6 @@ final class PaneToolbarView: NSView {
         case nil:
             break
         }
-        let items: [(String, String, () -> Void)?] = [
-            ("Flip Split View Orientation", "flipSplitOrientation", { [weak self] in self?.actions.performAction("flipSplitOrientation") }),
-            nil,
-            ("Copy Link", "copyURL", { [weak self] in self?.actions.performAction("copyURL") }),
-            nil,
-            ("Minimize this Split Pane", "minimizeSplitPane", { [weak self] in self?.actions.minimizePane(id) }),
-            ("Close this Split Pane", "closeSplitPane", { [weak self] in self?.actions.closePane(id) }),
-        ]
-        for entry in items {
-            guard let (title, shortcut, run) = entry else { menu.addItem(.separator()); continue }
-            menu.addItem(ToolbarMenuAction.item(title, shortcut: shortcut, run))
-        }
-        return menu
     }
 
     // Arc 1.170 opens the command bar from the address only (ToolbarURLButton) or the no-tab
@@ -988,8 +989,8 @@ final class ToolbarGlyphButton: NSView {
         title.textColor = ink
         restFill = fill
         hover = fill.blended(withFraction: 0.13, of: ink) ?? fill
-        layer?.borderWidth = 0.75
-        layer?.borderColor = NSColor.white.withAlphaComponent(0.48).cgColor
+        box.borderWidth = 0.75
+        box.borderColor = NSColor.white.withAlphaComponent(0.48).cgColor
         refreshFill()
     }
     /// The glyph in place of its own while what it opens is open (Add's, as in Dia).
@@ -1010,7 +1011,10 @@ final class ToolbarGlyphButton: NSView {
     private var hover = NSColor.white.withAlphaComponent(0.1)
     private var iconBox: NSSize?
     fileprivate var iconOffset = NSPoint.zero
-    var cornerRadius: CGFloat = ButtonSize.medium.corner { didSet { layer?.cornerRadius = cornerRadius } }
+    var cornerRadius: CGFloat = ButtonSize.medium.corner { didSet { box.cornerRadius = cornerRadius } }
+    private let box = CALayer()
+    /// What lights up under the pointer: a square round the glyph, or the whole button where it has a fill at rest (Add, a pin's tile).
+    var hoverBox: NSRect { pillLabel != nil || restFill.alphaComponent > 0 ? bounds : ButtonSize.hoverBox(in: bounds.size) }
     /// Pinned extensions use the address field's press when they appear in the sidebar.
     var scalesOnPress = false
     /// The fill while not hovered (the sidebar's pinned extension grid draws its cells like tiles).
@@ -1022,8 +1026,9 @@ final class ToolbarGlyphButton: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = cornerRadius
-        layer?.cornerCurve = .continuous
+        box.cornerRadius = cornerRadius
+        box.cornerCurve = .continuous
+        layer?.insertSublayer(box, at: 0)
         imageView.imageScaling = .scaleNone
         imageView.setAccessibilityElement(false)
         addSubview(imageView)
@@ -1044,9 +1049,9 @@ final class ToolbarGlyphButton: NSView {
     override var canBecomeKeyView: Bool {
         ToolbarKeyboard.tabStops(fullKeyboardAccess: NSApp.isFullKeyboardAccessEnabled, enabled: enabled) && super.canBecomeKeyView
     }
-    override var focusRingMaskBounds: NSRect { bounds }
+    override var focusRingMaskBounds: NSRect { hoverBox }
     override func drawFocusRingMask() {
-        NSBezierPath(roundedRect: bounds, xRadius: cornerRadius, yRadius: cornerRadius).fill()
+        NSBezierPath(roundedRect: hoverBox, xRadius: cornerRadius, yRadius: cornerRadius).fill()
     }
     override func keyDown(with event: NSEvent) {
         guard enabled, ToolbarKeyboard.presses(event) else { return super.keyDown(with: event) }
@@ -1113,6 +1118,7 @@ final class ToolbarGlyphButton: NSView {
     override func layout() {
         super.layout()
         noteFocusRingMaskChanged()
+        refreshFill()
         let h = bounds.height
         if let pillLabel {
             imageView.frame = NSRect(x: pillLabel.isHidden ? (bounds.width - 16) / 2 : 10, y: 0, width: 16, height: h)
@@ -1125,7 +1131,11 @@ final class ToolbarGlyphButton: NSView {
     }
 
     private func refreshFill() {
-        layer?.backgroundColor = (hovering && enabled ? hover : restFill).cgColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        box.frame = hoverBox
+        box.backgroundColor = (hovering && enabled ? hover : restFill).cgColor
+        CATransaction.commit()
     }
 
     override var mouseDownCanMoveWindow: Bool { false }

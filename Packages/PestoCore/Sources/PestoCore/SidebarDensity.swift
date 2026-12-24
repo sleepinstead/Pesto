@@ -42,28 +42,18 @@ public struct TabSize: Equatable, Sendable {
     public let rowHeight: CGFloat
     /// Those rows' titles, in points.
     public let textSize: CGFloat
-    /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions bug-988, not in Arc, off by default): four
-    /// favorites per row, pinned extensions closer together and every space's icon in the dock
-    /// (`FavoritesLayout`, `PinnedExtensionGrid`, `SpaceDock`).
-    public let narrow: Bool
     /// Settings ▸ Tabs ▸ Favorites per row (Discord #help, Abid, 8 Dec 2026; not in Arc): the most favorites side by
     /// side, Arc's 4 to 8 (`FavoritesLayout`).
     public let favoritesPerRow: Int
-    /// Settings ▸ Tabs ▸ "Stretch the last row of favorites" (Discussions bug-1456, as in Zen; not in Arc, off by default):
-    /// a short last row's tiles share the whole width (`FavoritesLayout`).
-    public let stretchLastFavoritesRow: Bool
     /// Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners (Pesto's own, not in Arc): the rows' and tiles' corners as a share of Arc's
     /// (`CornerRoundness`).
     public let roundness: CornerRoundness
 
-    public init(height: Double = TabSize.arcHeight, text: Double = TabSize.arcText, narrow: Bool = false,
-                favoritesPerRow: Int = FavoritesLayout.arcPerRow, stretchLastFavoritesRow: Bool = false,
-                roundness: CornerRoundness = .arc) {
+    public init(height: Double = TabSize.arcHeight, text: Double = TabSize.arcText,
+                favoritesPerRow: Int = FavoritesLayout.arcPerRow, roundness: CornerRoundness = .arc) {
         rowHeight = CGFloat(Self.clampedHeight(height))
         textSize = CGFloat(Self.clampedText(text))
-        self.narrow = narrow
         self.favoritesPerRow = FavoritesLayout.clampedPerRow(favoritesPerRow)
-        self.stretchLastFavoritesRow = stretchLastFavoritesRow
         self.roundness = roundness
     }
 

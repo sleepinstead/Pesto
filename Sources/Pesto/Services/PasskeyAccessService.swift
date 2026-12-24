@@ -20,6 +20,16 @@ final class PasskeyAccessService {
                                authorization: Self.authorization)
     }
 
+    /// The same, for Settings opening: macOS takes its time to say.
+    func refreshOffMainThread() {
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let now = PasskeyAccess(hasEntitlement: Self.hasEntitlement, deviceConfigured: Self.deviceConfigured, authorization: Self.authorization)
+            await self?.took(now)
+        }
+    }
+
+    private func took(_ now: PasskeyAccess) { if access != now { access = now } }
+
     /// macOS's prompt, once; its answer then lives under Privacy & Security ▸ Passkeys Access for Web Browsers.
     func ask() {
         guard access.action == .ask, !isAsking else { return }

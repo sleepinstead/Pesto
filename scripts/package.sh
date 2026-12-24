@@ -30,7 +30,6 @@ if [ -n "$IDENTITY" ]; then
     sign ${entitlements:+--entitlements "$entitlements"} "$item"
   done
   sign "$FRAMEWORK"
-  sign "$APP/Contents/MacOS/PestoPluginHost"
   sign --entitlements resources/Pesto.entitlements "$APP"
   scripts/check-hardened-runtime.sh "$APP"
 fi

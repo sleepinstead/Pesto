@@ -21,7 +21,7 @@ In scope is what Pesto adds to Chromium:
 
 - the `pesto://` addresses and what a page or another app can reach through them
 - import from other browsers
-- extensions, live folder plugins and native messaging
+- extensions and native messaging
 - the layer and patches in `engine/chromium`, and the switches Pesto starts Chromium with
 - the storage of passwords and cookies
 
@@ -31,7 +31,6 @@ Report a bug in Chromium itself to the
 ## What protects you
 
 - Chromium's sandbox and site isolation are on for every page.
-- Live folder plugins run in a process with no file or network access of its own, and reach only the sites you accepted.
 - `scripts/fetch-engine.sh` refuses an engine whose contents differ from the pinned checksum.
 - A signed build uses the hardened runtime. `scripts/check-hardened-runtime.sh` fails a build that asks for more than Chrome does.
 

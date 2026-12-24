@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Installed unpacked extensions in Dia's card idiom, with the add/manage buttons under the
-/// card the way Dia places "Advanced Settings" under its Privacy card, then the Live Folder plugins.
+/// card the way Dia places "Advanced Settings" under its Privacy card.
 struct ExtensionsPane: View {
     let actions: SettingsActions
     @Environment(SidebarStore.self) private var store
@@ -22,7 +22,7 @@ struct ExtensionsPane: View {
                 }
             }
             // Shared across Profiles, then each profile's own, then Pesto's own copies (bug-595's follow-up). Each
-            // title after the first has a section's gap above it, the gap that Side panels and Live folder plugins get further down
+            // title after the first has a section's gap above it, the gap that Side panels get further down
             // the pane; the first has the pane's.
             ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
                 SettingsHeader(section.title)
@@ -41,17 +41,15 @@ struct ExtensionsPane: View {
                             ? (extensions.needsRestart ? "Restart Pesto to apply the change." : "Extensions load when Pesto starts.")
                             : "Extensions need Advanced ▸ Extensions and DevTools.").padding(.horizontal, 2).padding(.top, 10)
             HStack(spacing: 8) {
-                Button("Add Unpacked Extension…") { addExtension() }
+                Button("Add Unpacked Extension") { addExtension() }
                 // A signed package through Chrome's own installer, which checks it and keeps its updates (bug-1065).
-                Button("Install from .crx File…") { installCrx() }
+                Button("Install from .crx File") { installCrx() }
                     .disabled(!store.settings.chromeEngine)
                 Button("Chrome’s Extension Manager") { actions.openURL("chrome://extensions") }
                     .disabled(!store.settings.chromeEngine)
                 Spacer(minLength: 0)
             }
             .padding(.top, 10)
-            // Live Folder plugins have no Arc tab either: they sit under the extensions.
-            PluginsPane().padding(.top, SettingsMetrics.sectionGap)
         }
         .onAppear { extensions.reload() }
     }
@@ -73,21 +71,21 @@ struct ExtensionsPane: View {
                 logo(e)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(e.name).textLine(13, 18, weight: .medium).lineLimit(1)
-                        Text(e.version).textLine(12, 16).foregroundStyle(Color.settingsFaint).lineLimit(1)
+                        Text(e.name).textLine(13, 18).lineLimit(1)
+                        Text(e.version).textLine(11, 14).foregroundStyle(Color.settingsFaint).lineLimit(1)
                     }
                     if !e.description.isEmpty {
-                        Text(e.description).textLine(12, 16).foregroundStyle(Color.settingsFaint).lineLimit(2)
+                        Text(e.description).textLine(11, 14).foregroundStyle(Color.settingsFaint).lineLimit(2)
                     }
                     switch section {
                     case .shared:
-                        Text(profilesLine(e)).textLine(12, 16).foregroundStyle(Color.settingsFaint)
+                        Text(profilesLine(e)).textLine(11, 14).foregroundStyle(Color.settingsFaint)
                         if let home = ExtensionsLayout.homeLine(e.extensionID, shares: extensions.shares, names: names) {
-                            Text(home).textLine(12, 16).foregroundStyle(Color.settingsFaint)
+                            Text(home).textLine(11, 14).foregroundStyle(Color.settingsFaint)
                         }
                     case .pestoCopies:
                         // Which profiles load Pesto's copy (bug-595).
-                        Text(profilesLine(e)).textLine(12, 16).foregroundStyle(Color.settingsFaint)
+                        Text(profilesLine(e)).textLine(11, 14).foregroundStyle(Color.settingsFaint)
                     case .profile:
                         EmptyView()
                     }
@@ -103,14 +101,14 @@ struct ExtensionsPane: View {
                         .help("On or off in every profile it is shared with")
                 }
                 profilesMenu(e)
-                Button("Remove…") { confirmRemoveShared(e) }
+                Button("Remove") { confirmRemoveShared(e) }
             case .profile(let folder):
                 if e.fromWebStore && ExtensionStore.canShare {
-                    Button(ExtensionStore.canShareData ? "Share across Profiles…" : "Share…") {
+                    Button(ExtensionStore.canShareData ? "Share across Profiles" : "Share") {
                         if ExtensionStore.canShareData { pickProfiles(e, home: folder) } else { confirmShare(e) }
                     }
                 }
-                Button("Remove…") { openRemovalPage(e, profile: folder) }
+                Button("Remove") { openRemovalPage(e, profile: folder) }
             case .pestoCopies:
                 Button("Remove") { extensions.remove(e) }
             }

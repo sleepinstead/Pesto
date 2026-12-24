@@ -42,7 +42,7 @@ extension MainWindowController {
         guard let window, let current = store.space(space.id) else { return }
         let store = self.store, id = space.id
         let dialog = AppDialog(title: SpaceRenameDialog.title(current.title), actions: SpaceRenameDialog.actions,
-                               input: current.title, requiresInput: true)
+                               input: current.title, requiresInput: true, icon: .tile("pencil", .main))
         dialog.present(over: window) { response in
             guard response == .alertFirstButtonReturn, var s = store.space(id),
                   let name = SpaceRenameDialog.newName(dialog.input ?? "", current: s.title) else { return }
@@ -97,12 +97,6 @@ extension MainWindowController {
                 if !store.isStandalone(window: windowID) { store.focusSpace(space.id, window: windowID) }
             }, onCancel: close)
         }
-    }
-
-    /// Set Profile ▸ New Profile…: Dia's dialog, with a switch to use it in this space (its open pages reload in it).
-    func showNewProfileDialog(forSpace id: UUID) {
-        guard let window else { return }
-        showNewProfileDialog(over: window, space: store.space(id))
     }
 
     /// Settings ▸ Profiles ▸ Create Profile…: the same dialog over Settings, with no space to move.

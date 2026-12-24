@@ -102,8 +102,7 @@ public enum LinkGroupFolder {
     /// A link group with one tab or none left goes away.
     public static func dissolves(_ folder: SidebarItem) -> Bool { folder.isLinkGroup && folder.children.count <= 1 }
 
-    /// `group` once `child` is in it. A link group that gets a folder inside it, by New Folder Inside, by New Group on
-    /// Open folders on cards, or by a drag, is the person's from then on, as a renamed one is: it is no link group any
+    /// `group` once `child` is in it. A link group that gets a folder inside it, by New Folder Inside or by a drag, is the person's from then on, as a renamed one is: it is no link group any
     /// more, so it stays. Left one, `dissolves` would count the folder as a row, so the link group would stay at one tab
     /// beside it, or go while it still held it and leave the folder in its place. Any other child, or any other folder,
     /// leaves `group` as it is.

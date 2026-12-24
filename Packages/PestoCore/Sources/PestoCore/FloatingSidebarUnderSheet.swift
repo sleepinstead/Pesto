@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// The floating sidebar while a sheet hangs on its browser window (Delete Live Folder's confirmation, a share warning).
+/// The floating sidebar while a sheet hangs on its browser window (Delete Space's confirmation, a share warning).
 /// Arc's sidebar is part of its window, so the dim macOS lays over a window under a sheet covers it too, and its rows
 /// take no clicks until the sheet is answered. Pesto's floating sidebar is a panel of its own, which macOS leaves bright
 /// and live: a tab could be switched under the question (bug-1519). A cover lays the same dim over it.
@@ -17,7 +17,7 @@ public enum FloatingSidebarUnderSheet {
 
     /// Whether a sheet coming up on the window sends the floating sidebar away. Arc's slides away under Quit's sheet
     /// (⌘Q, the reporter's capture on bug-1841) and the scrim covers the window; a question asked from the sidebar
-    /// itself (Delete Live Folder) keeps it out under the dim (bug-1519). So does a blank window with no tab, which holds the
+    /// itself (Delete Space) keeps it out under the dim (bug-1519). So does a blank window with no tab, which holds the
     /// sidebar open (`SidebarPresentation.heldOpen`): Arc's stays out there whatever the sheet (bug-1977).
     public static func hidesSidebar(askedFromSidebar: Bool, heldOpen: Bool = false) -> Bool { !askedFromSidebar && !heldOpen }
 

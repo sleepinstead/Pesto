@@ -28,6 +28,26 @@ public enum ListPanelLayout {
     public static let line: CGFloat = 0.14
     public static let edge: CGFloat = 0.165
 
+    /// The Downloads menu: smaller than Dia's search list, as it opens by itself over the page.
+    public enum Small {
+        public static let width: CGFloat = 272
+        public static let search: CGFloat = 36
+        public static let searchText: CGFloat = 13
+        public static let row: CGFloat = 28
+        public static let rowText: CGFloat = 12
+        /// A download: a 26 pt picture, its name and its age.
+        public static let download: CGFloat = 40
+        public static let picture: CGFloat = 26
+        public static let nameText: CGFloat = 12
+        public static let ageText: CGFloat = 11
+        /// Nothing downloaded, or nothing found.
+        public static let note: CGFloat = 44
+
+        public static func height(downloads: Int, links: Int) -> CGFloat {
+            search + (downloads > 0 ? CGFloat(downloads) * download : note) + separator + CGFloat(links) * row + inset
+        }
+    }
+
     /// A panel's height for its rows: `lists` holds each heading's row count, `tail` the rows under the line.
     public static func height(lists: [Int], tail: Int) -> CGFloat {
         search + lists.reduce(0) { $0 + heading + CGFloat($1) * row } + (tail > 0 ? separator + CGFloat(tail) * row : 0) + inset

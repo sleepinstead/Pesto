@@ -1,5 +1,5 @@
 #!/bin/bash
-# SidebarRowView lazy shadow/hairline/glowFade layers, CGPath caching, scroll short-circuit, and SidebarJumpPill arrow caching.
+# SidebarRowView lazy shadow layer, CGPath caching, and SidebarJumpPill arrow caching.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pesto-sidebar-row-layers.XXXXXX")"

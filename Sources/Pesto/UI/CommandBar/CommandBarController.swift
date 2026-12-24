@@ -97,7 +97,7 @@ final class CommandBarController {
         self.store = store
     }
 
-    /// The group whose + row opened the bar (Open folders on cards), where its new tab goes; every opening sets it.
+    /// The folder whose New Tab in Folder opened the bar, where its new tab goes; every opening sets it.
     private(set) var group: UUID?
 
     /// How the bar is closing, read by `onClose`: a pick, or a dismissal (Esc, its ✕, a click past it). Add Split

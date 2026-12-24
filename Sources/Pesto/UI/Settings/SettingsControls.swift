@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The measures of Settings' pages: boxes of rows 44 pt and taller, 24 pt from the page's edges.
+/// The measures of Settings' pages: boxes of rows 42 pt and taller, as Dia's are, 24 pt from the page's edges.
 enum SettingsMetrics {
     static let corner: CGFloat = 14
     static let headerHeight: CGFloat = 52
@@ -9,11 +9,11 @@ enum SettingsMetrics {
     static let sectionGap: CGFloat = 24
     static let cardCorner: CGFloat = 10
     static let cardRowInset: CGFloat = 12
-    static let cardRowHeight: CGFloat = 44
+    static let cardRowHeight: CGFloat = 42
     static let rowGap: CGFloat = 10
-    /// Where a row's name starts after its tile: rows under another stand there too.
+    /// Where a name starts after the import window's 24 pt tile.
     static let nameInset: CGFloat = 46
-    static let tile: CGFloat = 24
+    static let tile: CGFloat = 20
 }
 
 /// Settings in the dialogs' colours, dark and light.

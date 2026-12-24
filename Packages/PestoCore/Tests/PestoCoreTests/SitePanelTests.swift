@@ -18,12 +18,14 @@ struct SitePanelTests {
     @Test(.bug(id: "bug-2291"))
     func itsTilesFillTheRowFourAcross() {
         typealias G = SitePanel.Grid
-        let first = G.frame(0), last = G.frame(3)
+        let first = G.frame(0), last = G.frame(G.across - 1)
+        #expect(first.width == first.height, "wide boxes until the owner asked for rounded squares, 24 Dec 2026")
+        #expect(G.across == 4 && SitePanel.width <= 260, "the page's four buttons fill the row")
         #expect(first.minX == G.inset)
         #expect(abs(last.maxX - (G.rowWidth - G.inset)) < 4, "as far from the right as from the left")
-        #expect(G.frame(4) == first.offsetBy(dx: 0, dy: G.height + G.gap))
-        #expect(G.height(count: 4) == G.top + G.height + G.bottom)
-        #expect(G.height(count: 5) == G.height(count: 4) + G.height + G.gap)
+        #expect(G.frame(G.across) == first.offsetBy(dx: 0, dy: G.side + G.gap))
+        #expect(G.height(count: G.across) == G.top + G.side + G.bottom)
+        #expect(G.height(count: G.across + 1) == G.height(count: G.across) + G.side + G.gap)
         #expect(G.height(count: 0) == 0)
     }
 

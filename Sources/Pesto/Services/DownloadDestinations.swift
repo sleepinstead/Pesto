@@ -2,7 +2,7 @@ import AppKit
 import PestoEngine
 
 /// Where a download is saved (bug-190): the profile's Download location from Settings ▸
-/// Profiles (Arc keeps one per profile), or a save panel when that profile asks for each file.
+/// Downloads (Arc keeps one per profile), or a save panel when that profile asks for each file.
 /// Chromium pages come in through PestoEngineRuntime's download destination handler, WebKit pages
 /// through WebKitBrowser.
 @MainActor

@@ -4,7 +4,8 @@ import Foundation
 /// The panel the address's sliders open: four buttons for the page, its extensions, the site's switches and the connection.
 /// It is one of Pesto's pop-up lists (ListPanelLayout); this is what it holds and where its tiles go.
 public enum SitePanel {
-    public static let width: CGFloat = 300
+    /// As wide as the page's four buttons.
+    public static let width: CGFloat = 260
 
     public enum Switch: String, Equatable, Sendable, CaseIterable {
         case adBlocking, developerMode, pictureInPicture, darkWebsite
@@ -13,7 +14,7 @@ public enum SitePanel {
             switch self {
             case .adBlocking: return "Ad Blocking"
             case .developerMode: return "Developer Mode"
-            case .pictureInPicture: return "Automatic Picture in Picture"
+            case .pictureInPicture: return "Auto Picture in Picture"
             case .darkWebsite: return "Dark Website"
             }
         }
@@ -41,15 +42,16 @@ public enum SitePanel {
         }
     }
 
-    /// The buttons and the extensions share one grid, in line with the headings.
+    /// The buttons and the extensions share one grid of squares, in line with the headings.
     public enum Grid {
         public static let across = 4
-        public static let height: CGFloat = 36, gap: CGFloat = 8, inset: CGFloat = 8, top: CGFloat = 4, bottom: CGFloat = 6
+        public static let gap: CGFloat = 8, inset: CGFloat = 8, top: CGFloat = 4, bottom: CGFloat = 6
         public static var rowWidth: CGFloat { width - 2 * ListPanelLayout.inset }
 
+        public static var side: CGFloat { ((rowWidth - 2 * inset - CGFloat(across - 1) * gap) / CGFloat(across)).rounded(.down) }
+
         public static func frame(_ i: Int) -> CGRect {
-            let w = ((rowWidth - 2 * inset - CGFloat(across - 1) * gap) / CGFloat(across)).rounded(.down)
-            return CGRect(x: inset + CGFloat(i % across) * (w + gap), y: top + CGFloat(i / across) * (height + gap), width: w, height: height)
+            return CGRect(x: inset + CGFloat(i % across) * (side + gap), y: top + CGFloat(i / across) * (side + gap), width: side, height: side)
         }
 
         public static func height(count: Int) -> CGFloat { count == 0 ? 0 : frame(count - 1).maxY + bottom }

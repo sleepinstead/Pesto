@@ -7,19 +7,19 @@ import Testing
 struct SettingsMergeTests {
     @Test(.bug(id: "bug-1723")) func olderBundleCannotResetFieldsItNeverWrote() throws {
         var base = AppSettings()
-        base.liquidGlassSidebarControls = true
-        base.sidebarGlassOpacity = 35
-        base.newFoldersAtTop = true
+        base.translucentSidebar = true
+        base.tabHeight = 36
+        base.newTabsAtTop = false
         base.homeHiddenSites = ["example.com"]
         base.autoArchive = .ninetyDays
         var local = base
-        local.sidebarGlassOpacity = 80
+        local.tabHeight = 44
         let data = Data(#"{"warnBeforeQuitting":true,"autoArchive":"thirtyDays"}"#.utf8)
         let remote = try JSONDecoder().decode(AppSettings.self, from: data)
         let result = SettingsMerge.merge(base: base, local: local, remote: remote, remoteData: data)
-        #expect(result.liquidGlassSidebarControls)
-        #expect(result.sidebarGlassOpacity == 80)
-        #expect(result.newFoldersAtTop)
+        #expect(result.translucentSidebar)
+        #expect(result.tabHeight == 44)
+        #expect(!result.newTabsAtTop)
         #expect(result.homeHiddenSites == ["example.com"])
         #expect(result.warnBeforeQuitting)
         // 90 days is encoded as 30 days plus autoArchiveDays. An old Mac can echo just the 30.
@@ -31,13 +31,13 @@ struct SettingsMergeTests {
 
     @Test(.bug(id: "bug-1723")) func currentBundleCanResetToDefaultsAndClearOptionalValues() throws {
         var base = AppSettings()
-        base.liquidGlassSidebarControls = true
-        base.sidebarGlassOpacity = 35
+        base.translucentSidebar = true
+        base.tabHeight = 36
         let remote = AppSettings()
         let data = try JSONEncoder().encode(remote)
         let result = SettingsMerge.merge(base: base, local: base, remote: remote, remoteData: data)
-        #expect(!result.liquidGlassSidebarControls)
-        #expect(result.sidebarGlassOpacity == 65)
+        #expect(!result.translucentSidebar)
+        #expect(result.tabHeight == AppSettings().tabHeight)
     }
 
     @Test func eachMacKeepsWhatItChanged() {

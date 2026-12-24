@@ -2,7 +2,7 @@ import AppKit
 
 /// A flat tile of the site's panel: a page's button, an extension or Add. Pesto's own button, an icon in a rounded square.
 class SiteTile: PressView {
-    static let corner: CGFloat = 8
+    static let corner = ButtonSize.corner(height: SitePanel.Grid.side)
     private let glyph = NSImageView()
     private var glyphSize: CGFloat?
     private let name: String
@@ -18,7 +18,7 @@ class SiteTile: PressView {
         layer?.cornerCurve = .continuous
         addSubview(glyph)
         toolTip = help ?? name
-        if let symbol { setGlyph(SidebarSymbols.image(symbol, size: 15, weight: .regular)) }
+        if let symbol { setGlyph(SidebarSymbols.image(symbol, size: 18, weight: .regular)) }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -74,7 +74,7 @@ final class SiteExtensionTile: SiteTile {
     func show(icon: NSImage?) {
         guard shownIcon.map({ $0 !== icon }) ?? true else { return }
         shownIcon = .some(icon)
-        if let icon { setGlyph(icon, size: 16) } else { setGlyph(SidebarSymbols.image("puzzlepiece.extension", size: 14, weight: .regular)) }
+        if let icon { setGlyph(icon, size: 20) } else { setGlyph(SidebarSymbols.image("puzzlepiece.extension", size: 17, weight: .regular)) }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? { contextMenu?() }

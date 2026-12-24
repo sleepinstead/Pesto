@@ -6,8 +6,7 @@ import CoreGraphics
 /// fill and its ✕, which cut its title shorter, so the rows changed under every move. Neither was measured on Arc: both
 /// came with the first AppKit sidebar (0.1.18).
 ///
-/// Dia's gap on Settings ▸ Tabs ▸ "Open folders on cards" (SidebarDragGap) still moves the rows apart, and a rest on a
-/// tab's middle still offers Arc's split (SidebarSplitHold).
+/// A rest on a tab's middle still offers Arc's split (SidebarSplitHold).
 public enum SidebarDragStill {
     /// How far the rows either side of Arc's insertion line move apart.
     public static let lineNudge: CGFloat = 0

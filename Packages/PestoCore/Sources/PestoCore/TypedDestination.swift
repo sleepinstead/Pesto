@@ -1,8 +1,8 @@
 import Foundation
 
 /// Where an address entered in ⌘T opens, worked out before it opens: the tab in front (⌘L, an empty split pane), the
-/// space an Air Traffic Control route sends it to (bug-421), the end of the group whose + row opened the bar (Open folders
-/// on cards), or a new tab in the space in use. The address counts for
+/// space an Air Traffic Control route sends it to (bug-421), the end of the folder whose New Tab in Folder opened the
+/// bar, or a new tab in the space in use. The address counts for
 /// typed completion (bug-667) in the profile of the space it opens in. Counting it in the typing space's profile, as
 /// Pesto did, made a profile complete an address Air Traffic Control had sent to another profile, which Arc doesn't
 /// (bug-864).

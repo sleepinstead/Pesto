@@ -14,20 +14,19 @@ struct WindowFoldersTests {
         return prefs
     }
 
-    /// A folder closed in one window stays open in the other, and a Tidy Tabs group closed on cards and a peek too.
+    /// A folder closed in one window stays open in the other, and a peek too. A Tidy Tabs group is always open.
     @Test(.bug(id: "bug-1664"))
     func aFolderClosedInOneWindowStaysOpenInTheOther() {
         var prefs = Self.twoWindows(sharing: FolderState(expandedFolders: [Self.folder]))
         prefs.changeFolders(in: Self.second) {
-            $0.setExpanded(Self.folder, false, tabGroup: false)
-            $0.setExpanded(Self.group, false, tabGroup: true)
+            $0.setExpanded(Self.folder, false)
             $0.peekedFolders[Self.folder] = [Self.tab]
         }
         let first = prefs.folders(in: Self.first), second = prefs.folders(in: Self.second)
-        #expect(first.isExpanded(Self.folder, tabGroup: false, cards: true), "still open in the first window")
-        #expect(first.isExpanded(Self.group, tabGroup: true, cards: true) && first.peekedFolders.isEmpty)
-        #expect(!second.isExpanded(Self.folder, tabGroup: false, cards: true), "closed in the window it was closed in")
-        #expect(!second.isExpanded(Self.group, tabGroup: true, cards: true) && second.peekedFolders == [Self.folder: [Self.tab]])
+        #expect(first.isExpanded(Self.folder, tabGroup: false), "still open in the first window")
+        #expect(first.isExpanded(Self.group, tabGroup: true) && first.peekedFolders.isEmpty)
+        #expect(!second.isExpanded(Self.folder, tabGroup: false), "closed in the window it was closed in")
+        #expect(second.isExpanded(Self.group, tabGroup: true) && second.peekedFolders == [Self.folder: [Self.tab]])
         #expect(prefs.lastFolders == second, "builds before bug-1664 find the folders of the window changed last")
         // A change that changes nothing (a tab picked outside any folder) leaves what older builds read as it was.
         prefs.changeFolders(in: Self.first) { $0.peekedFolders = $0.peekedFolders }
@@ -38,7 +37,7 @@ struct WindowFoldersTests {
     @Test(.bug(id: "bug-1664"))
     func eachWindowsFoldersAreSaved() throws {
         var prefs = Self.twoWindows(sharing: FolderState(expandedFolders: [Self.folder]))
-        prefs.changeFolders(in: Self.first) { $0.setExpanded(Self.folder, false, tabGroup: false) }
+        prefs.changeFolders(in: Self.first) { $0.setExpanded(Self.folder, false) }
         let loaded = try JSONDecoder().decode(WindowPrefs.self, from: JSONEncoder().encode(prefs))
         #expect(loaded == prefs)
         #expect(!loaded.folders(in: Self.first).expandedFolders.contains(Self.folder))

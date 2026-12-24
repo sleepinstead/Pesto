@@ -92,14 +92,13 @@ final class SpacePagerView: SpaceClipView {
                 let shown = presentedPage
                 let origin = shown ?? CGFloat(index)
                 let moving = shown.map { abs($0 - CGFloat(index)) > 0.002 } ?? false
-                let glassPages = SpacePagerWindow.glassPages(index: index, origin: origin)
                 let visiblePages = SpacePagerWindow.visiblePages(count: ids.count, index: index, origin: origin, moving: moving)
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 let stripSize = NSSize(width: CGFloat(max(1, ids.count)) * bounds.width, height: bounds.height)
                 if strip.frame.size != stripSize { strip.setFrameSize(stripSize) }
                 materializeColumns(ids: ids, index: index, origin: origin, width: bounds.width, height: bounds.height,
-                                   glassPages: glassPages, visiblePages: visiblePages)
+                                   visiblePages: visiblePages)
                 CATransaction.commit()
                 placeStrip(at: index, from: shown)
             }
@@ -114,14 +113,13 @@ final class SpacePagerView: SpaceClipView {
         let index = ids.firstIndex { $0 == focused } ?? placedIndex
         if placedWidth > 0, !ids.isEmpty {
             let target = CGFloat(index) + swipe
-            let glassPages = SpacePagerWindow.glassPages(index: index, origin: target)
             let visiblePages = SpacePagerWindow.visiblePages(count: ids.count, index: index, origin: target, moving: true)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             let stripSize = NSSize(width: CGFloat(max(1, ids.count)) * placedWidth, height: bounds.height)
             if strip.frame.size != stripSize { strip.setFrameSize(stripSize) }
             materializeColumns(ids: ids, index: index, origin: target, width: placedWidth, height: bounds.height,
-                               glassPages: glassPages, visiblePages: visiblePages)
+                               visiblePages: visiblePages)
             CATransaction.commit()
         }
         stopSettle()
@@ -213,7 +211,7 @@ final class SpacePagerView: SpaceClipView {
     }
 
     private func materializeColumns(ids: [UUID], index: Int, origin: CGFloat, width: CGFloat, height: CGFloat,
-                                    glassPages: ClosedRange<Int>, visiblePages: ClosedRange<Int>) {
+                                    visiblePages: ClosedRange<Int>) {
         guard !ids.isEmpty else { return }
         let needed = SpacePagerWindow.materializedRange(count: ids.count, index: index, origin: origin)
         for (i, id) in ids.enumerated() {
@@ -228,7 +226,6 @@ final class SpacePagerView: SpaceClipView {
             } else {
                 continue
             }
-            c.prepareControlGlass(glassPages.contains(i))
             let caughtUp = c.setPagerVisible(visiblePages.contains(i))
             let f = NSRect(x: CGFloat(i) * width, y: 0, width: width, height: height)
             let resized = c.frame != f
@@ -257,11 +254,10 @@ final class SpacePagerView: SpaceClipView {
         let index = ids.firstIndex(of: store.focusedSpaceID(window: ui.windowID)) ?? 0
         let shown = presentedPage
         let origin = shown ?? CGFloat(index)
-        let glassPages = SpacePagerWindow.glassPages(index: index, origin: origin)
         let moving = ui.spaceSwipe != 0 || settling != nil || (shown.map { abs($0 - CGFloat(index)) > 0.002 } ?? false)
         let visiblePages = SpacePagerWindow.visiblePages(count: ids.count, index: index, origin: origin, moving: moving)
         materializeColumns(ids: ids, index: index, origin: origin, width: width, height: height,
-                           glassPages: glassPages, visiblePages: visiblePages)
+                           visiblePages: visiblePages)
         CATransaction.commit()
         placeStrip(at: index, from: shown)
     }

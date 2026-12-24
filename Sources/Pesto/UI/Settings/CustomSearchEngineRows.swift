@@ -28,10 +28,9 @@ struct CustomSearchEngineRows: View {
 
     private func row(_ engine: CustomSearchEngine) -> some View {
         SettingsCardRow {
-            SettingsIcon("magnifyingglass", .gray)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(engine.name).textLine(13, 18, weight: .medium).lineLimit(1)
-                Text(engine.keyword).textLine(12, 16).foregroundStyle(Color.settingsFaint).lineLimit(1).truncationMode(.middle)
+                Text(engine.name).textLine(13, 18).lineLimit(1)
+                Text(engine.keyword).textLine(11, 14).foregroundStyle(Color.settingsFaint).lineLimit(1).truncationMode(.middle)
             }
             .help(engine.address)
         } trailing: {
@@ -50,7 +49,7 @@ struct CustomSearchEngineRows: View {
             }
             problemLine
             HStack(spacing: 8) {
-                Text(verbatim: engine.address).textLine(12, 16).foregroundStyle(Color.settingsFaint).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: engine.address).textLine(11, 14).foregroundStyle(Color.settingsFaint).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 Button("Cancel") { stopEditing() }
                 Button("Save") { save(engine) }.buttonStyle(PestoButtonStyle(kind: .main, size: .small))

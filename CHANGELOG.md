@@ -2,6 +2,16 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.0.8
+
+- Settings is reorganized, with fewer and shorter pages. Appearance, Spaces and Downloads have pages of their own, and it opens faster.
+- A download flies into the Downloads button in the sidebar as it starts, and its list opens there.
+- Right-click menus and drop-downs have Pesto's own look, and keep to what you use most, with the rest under More.
+- Icon buttons in the toolbar and Site Settings have rounded square boxes, and Site Settings is narrower.
+- The open tab's name no longer turns bold.
+- Live folders are gone. Folders in the sidebar are normal tab folders.
+- The Liquid Glass settings, the small sidebar looks and the extra folder settings are gone. Your folders and tabs stay as they are.
+
 ## 0.0.7
 
 - Buttons have a new look everywhere: white on dark and black on light, with slightly rounder corners. Red is only for deleting.

@@ -355,30 +355,24 @@ final class SuggestionEngine {
         let historyHits: [Int]
     }
 
-    /// A space's Show in Sidebar rows, made once per opening, and again when Open folders on cards is turned on or off
-    /// or Site icons on folders while the bar is open, as either changes the icon of every group (`cards`, `siteIcons`).
-    private var folderRows: (space: UUID, cards: Bool, siteIcons: Bool, rows: [Suggestion])?
+    /// A space's Show in Sidebar rows, made once per opening.
+    private var folderRows: (space: UUID, rows: [Suggestion])?
 
     private func searchableFolders(in space: Space) -> [Suggestion] {
-        let cards = store.settings.folderCards, siteIcons = store.settings.siteIconsOnFolders
-        if let folderRows, folderRows.space == space.id, folderRows.cards == cards, folderRows.siteIcons == siteIcons {
-            return folderRows.rows
-        }
+        if let folderRows, folderRows.space == space.id { return folderRows.rows }
         var rows: [Suggestion] = []
         func collect(in parent: UUID) {
             for folder in store.children(of: parent) where folder.isFolder && !folder.isTabGroup {
-                // The icon its sidebar row draws (GroupIcon): on cards a group's logo or picked icon, and Group under it.
-                let icon = GroupIcon.shown(folder, item: store.item, cards: cards, siteIcons: siteIcons).commandBar
                 rows.append(Suggestion(id: "reveal:\(folder.id)", kind: .revealFolder(folder.id),
-                                       title: folder.displayTitle, subtitle: TabGroupEdits.containerName(cards: cards),
-                                       url: nil, faviconKey: icon.key,
-                                       symbol: icon.symbol, trailing: "Show in Sidebar", score: 0))
+                                       title: folder.displayTitle, subtitle: "Folder",
+                                       url: nil, faviconKey: nil,
+                                       symbol: "folder", trailing: "Show in Sidebar", score: 0))
                 collect(in: folder.id)
             }
         }
         collect(in: space.pinnedContainerID)
         collect(in: space.todayContainerID)
-        folderRows = (space.id, cards, siteIcons, rows)
+        folderRows = (space.id, rows)
         return rows
     }
 
@@ -1007,14 +1001,10 @@ final class SuggestionEngine {
             if n.contains(q) { return 50 }
             return 0
         }
-        // The commands of cards only while Open folders on cards is on (TabGroupEdits.offers).
-        let cards = store.settings.folderCards
-        for a in bindings.actions where a.inCommandBar && TabGroupEdits.offers(action: a.id, cards: cards) {
-            // On cards New Folder is New Group (TabGroupEdits.commandName).
-            let name = TabGroupEdits.commandName(a.id, name: a.name, cards: cards)
-            let s = nameScore(name, triggers: a.triggers)
+        for a in bindings.actions where a.inCommandBar {
+            let s = nameScore(a.name, triggers: a.triggers)
             guard s > 0 else { continue }
-            out.append((Suggestion(id: "cmd:\(a.id)", kind: .command(a.id), title: name, subtitle: "Command",
+            out.append((Suggestion(id: "cmd:\(a.id)", kind: .command(a.id), title: a.name, subtitle: "Command",
                                    url: nil, faviconKey: nil, symbol: a.symbol ?? "command", trailing: a.primary?.display, score: s,
                                    startsName: s >= Self.startsNameScore),
                         store.ranking.commandUsage[a.id] ?? 0))
@@ -1032,7 +1022,7 @@ final class SuggestionEngine {
         }
         // Arc's "Replace Pin with Current Page" (bug-1537): the tab in front, a pin away from its pinned page.
         if let id = currentTabID, let tab = store.item(id)?.tab,
-           ReplacePinCommand.offered(pinned: store.isPinned(id), liveItem: tab.liveItemURL != nil, url: tab.url, savedURL: tab.savedURL) {
+           ReplacePinCommand.offered(pinned: store.isPinned(id), url: tab.url, savedURL: tab.savedURL) {
             let s = nameScore(ReplacePinCommand.title, triggers: ReplacePinCommand.triggers)
             if s > 0 {
                 let cid = ReplacePinCommand.id
@@ -1075,15 +1065,14 @@ final class SuggestionEngine {
         }
         // Arc's "Pin to <space> / <folder path>" (bug-1040): every folder of every space, nested ones too, found by the start
         // of a word in its own name (not its path, so "Blandet" doesn't list every folder inside it), or by the row's own
-        // words, "pin to rel" (bug-1832; FolderMoveTarget.score). Group on cards.
+        // words, "pin to rel" (bug-1832; FolderMoveTarget.score).
         if currentTabID != nil {
-            let kind = TabGroupEdits.containerName(cards: store.settings.folderCards)
             let spaces = incognito ? [] : store.orderedSpaces
             for target in FolderMoveTarget.all(in: spaces, children: { self.store.children(of: $0) }) {
                 let m = target.score(query: q)
                 if m > 0 {
                     out.append((Suggestion(id: "folder:\(target.folderID)", kind: .moveToFolder(target.folderID), title: target.title,
-                                           subtitle: kind, url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5, spaceID: target.spaceID), 0))
+                                           subtitle: "Folder", url: nil, faviconKey: nil, symbol: "folder", trailing: nil, score: m - 5, spaceID: target.spaceID), 0))
                 }
             }
         }

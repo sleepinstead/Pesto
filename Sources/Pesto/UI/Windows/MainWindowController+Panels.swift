@@ -165,18 +165,30 @@ extension MainWindowController {
 
     func toggleDownloadsPanel() { if !closesOpenPanel("downloads") { showDownloadsPanel() } }
 
-    func showDownloadsPanel() {
+    /// A starting download's glyph reached the Downloads button: the menu opens from it, without taking the keyboard, and
+    /// goes by itself.
+    func downloadLanded() {
+        guard !isTornDown, let window else { return }
+        if let open = listPopover, open.kind == "downloads" { return open.stay() }
+        let key = NSApp.keyWindow
+        guard DownloadBin.opensList(landed: true, panelOpen: listPopover != nil || siteControlCenter.isShown || PestoMenu.isOpen,
+                                    dialogOpen: window.attachedSheet != nil,
+                                    otherWindowInFront: key != nil && key !== window && key?.parent !== window) else { return }
+        showDownloadsPanel(byItself: true)
+    }
+
+    func showDownloadsPanel(byItself: Bool = false) {
         listPopover?.dismiss()
-        guard let anchor = panelAnchor(sidebarUI.downloadsAnchor) else { return }
+        guard let anchor = panelAnchor(byItself ? sidebarUI.downloadsAnchors.shownFirst : sidebarUI.downloadsAnchor) else { return }
         let opens = opens(anchor)
         var views: [String: DownloadsTrayRowView] = [:]
         let panel = ListPopover(kind: "downloads", anchor: anchor.view, anchorRect: opens.rect, side: opens.side,
-                                alignedRight: opens.alignedRight, search: ("Search downloads", "")) { [weak self] query in
+                                alignedRight: opens.alignedRight, search: ("Search downloads", ""), width: ListPanelLayout.Small.width, look: .small) { [weak self] query in
             guard let self else { return [] }
             let history = DownloadHistory.shared
             let found = history.library(query: query, incognito: self.isIncognito)
-            var rows: [ListPopover.Row] = found.prefix(100).map { listed in
-                let view = views[listed.key] ?? DownloadsTrayRowView()
+            var rows: [ListPopover.Row] = found.prefix(query.isEmpty ? DownloadBin.listed : 100).map { listed in
+                let view = views[listed.key] ?? DownloadsTrayRowView(small: true)
                 views[listed.key] = view
                 var colors = SidebarColors()
                 colors.isDark = SystemAppearance.shared.isDark
@@ -186,7 +198,7 @@ extension MainWindowController {
                 view.now = Date()
                 view.listOpen = true
                 view.show(listed)
-                return .init(title: listed.name, view: view)
+                return .init(title: listed.name, view: view, viewHeight: ListPanelLayout.Small.download)
             }
             if rows.isEmpty { rows = [.note(query.isEmpty ? "No downloads yet" : "No Results")] }
             rows += [.separator, .init(title: "Open Downloads Folder", symbol: "folder") {
@@ -202,6 +214,7 @@ extension MainWindowController {
             }
             return rows
         } onClose: { [weak self] in self?.listPopover = nil }
+        panel.leavesByItself = byItself
         open(panel) { _ = (DownloadHistory.shared.entries.count, DownloadHistory.shared.live.map(\.percent)) }
     }
 

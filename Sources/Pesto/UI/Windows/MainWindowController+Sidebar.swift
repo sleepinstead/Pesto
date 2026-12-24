@@ -70,7 +70,6 @@ extension MainWindowController {
         })
         f.tintTransmission = SpaceBackground.transmission
         // bug-1277: the line around a dark floating panel can be turned off.
-        f.outline = { [weak self] in self?.store.settings.floatingSidebarOutline ?? true }
         // Settings ▸ General ▸ "Show the hidden sidebar without waiting" (bug-1229): no wait at the edge.
         f.revealWait = { [weak self] in
             FloatingSidebarGeometry.revealWait(atOnce: self?.app.store.settings.revealHiddenSidebarAtOnce == true)
@@ -110,7 +109,7 @@ extension MainWindowController {
                                                   fromPanel: Self.popoverFrames(f?.panelWindow),
                                                   fromWindow: FloatingSidebarController.inWindow ? Self.popoverFrames(self?.window) : [],
                                                   panelFrame: f?.panelWindow?.frame),
-                                              // A sheet on the window (Delete Live Folder's confirmation) keeps it under the dim (bug-1519).
+                                              // A sheet on the window (Delete Space's confirmation) keeps it under the dim (bug-1519).
                                               sheetOpen: f?.sheetUp == true)
             if keep.revealedByKey == false { self?.floatingRevealedAt = nil }
             if keep.popupArrived { self?.floatingSidebarPopupHold = nil }

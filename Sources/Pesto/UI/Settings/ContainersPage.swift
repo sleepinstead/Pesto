@@ -47,24 +47,24 @@ struct ContainersPage: View {
     private func row(_ c: TabContainer) -> some View {
         SettingsCardRow {
             HStack(spacing: 8) {
-                Menu {
-                    ForEach(TabContainer.Color.allCases, id: \.self) { color in
-                        Button { var e = c; e.color = color; store.updateContainer(e) } label: {
-                            Label { Text(color.title) } icon: { Image(nsImage: SidebarMenus.containerDot(color)) }
-                        }
+                MenuButton {
+                    let menu = NSMenu()
+                    menu.autoenablesItems = false
+                    for color in TabContainer.Color.allCases {
+                        MenuItems.add(menu, color.title, on: color == c.color, image: SidebarMenus.containerDot(color)) { var e = c; e.color = color; store.updateContainer(e) }
                     }
+                    return menu
                 } label: {
-                    // An image, not a SwiftUI shape: a borderless menu on macOS draws no shape as its label.
-                    Image(nsImage: SidebarMenus.containerDot(c.color, size: 14))
+                    Image(nsImage: SidebarMenus.containerDot(c.color, size: 14)).contentShape(Rectangle())
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .buttonStyle(.plain).fixedSize()
                 .help("Colour")
                 TextField("Name", text: Binding(get: { c.name }, set: { var e = c; e.name = $0; store.updateContainer(e) }))
                     .textFieldStyle(.plain).font(.system(size: 13, weight: .medium))
             }
         } trailing: {
             HStack(spacing: 8) {
-                Button("Clear Data…") { actions.clearContainerData(c.id) }
+                Button("Clear Data") { actions.clearContainerData(c.id) }
                     .help("Choose what to delete from this container, such as its cookies and cached files. The container and its tabs stay.")
                 Button("Remove") { store.removeContainer(c.id) }
                     .help("Its tabs go back to their space’s profile; its cookies and site data are deleted.")

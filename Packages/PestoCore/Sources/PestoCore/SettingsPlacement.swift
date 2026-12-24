@@ -1,13 +1,14 @@
 import CoreGraphics
 
-/// Where Settings' card stands in the browser window it opens over: in the middle, 880 × 640 where there is room and as
+/// Where Settings' card stands in the browser window it opens over: in the middle, Dia's 780 × 600 where there is room and as
 /// big as the window lets it be where there isn't.
 public struct SettingsPlacement: Equatable, Sendable {
-    public static let size = CGSize(width: 880, height: 640)
+    public static let size = CGSize(width: 780, height: 600)
     /// Clear room between the card and the window's edges.
     public static let margin: CGFloat = 24
     /// Narrower than this the list is icons alone, with the search beside the page's name.
-    public static let fullListFrom: CGFloat = 760
+    public static let fullListFrom: CGFloat = 700
+    public static let fullList: CGFloat = 196
 
     public let card: CGRect
     public let compact: Bool
@@ -19,7 +20,31 @@ public struct SettingsPlacement: Equatable, Sendable {
         compact = width < Self.fullListFrom
     }
 
-    public var listWidth: CGFloat { compact ? 54 : 210 }
+    public var listWidth: CGFloat { compact ? 54 : Self.fullList }
+}
+
+/// The pages down Settings' left side, from the card's top, with Chromium Settings under a line at the foot. In a card too low
+/// for all of them the rows stand closer, so the last page is always there. Pages that belong together stand together, as in Dia.
+public struct SettingsList: Equatable, Sendable {
+    public static let rowHeight: CGFloat = 28
+    private static let gap: CGFloat = 2, groupGap: CGFloat = 10
+
+    private let top, step: CGFloat
+    /// The rows a new group starts with, where there is room for the space before them.
+    private let groups: [Int]
+    /// Where Chromium Settings starts, and the line over it.
+    public let foot, line: CGFloat
+
+    public init(height: CGFloat, compact: Bool, count: Int, groups: [Int] = []) {
+        top = compact ? 12 : 96
+        foot = height - 12 - Self.rowHeight
+        line = foot - 10
+        step = min(Self.rowHeight + Self.gap, max(0, (line - 9 + Self.gap - top) / CGFloat(max(count, 1))).rounded(.down))
+        self.groups = top + CGFloat(count) * step + CGFloat(groups.count) * Self.groupGap <= line - 9 + Self.gap ? groups : []
+    }
+
+    /// In the lowest windows the rows touch, so a name still fits.
+    public func row(_ index: Int) -> (y: CGFloat, height: CGFloat) { (top + CGFloat(index) * step + CGFloat(groups.filter { $0 <= index }.count) * Self.groupGap, step < 20 ? step : step - Self.gap) }
 }
 
 /// Settings is a card over the browser window, so what a key or a command does depends on what the card has on it.

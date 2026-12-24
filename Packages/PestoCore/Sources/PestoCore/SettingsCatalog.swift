@@ -70,7 +70,7 @@ public enum SettingsAppControl: String, CaseIterable, Sendable {
 public struct SettingsSection: Identifiable {
     /// A block the window draws itself, because it is a list of things and not of settings.
     public enum Hosted: String, CaseIterable, Sendable {
-        case profiles, profile, extensions, shortcuts, containers, blockLists, data, performance
+        case profiles, profile, spaces, space, downloads, extensions, shortcuts, containers, blockLists, data, performance
         /// It fills the page and scrolls by itself.
         public var fillsPage: Bool { self == .shortcuts }
     }
@@ -156,8 +156,8 @@ public enum SettingsCatalog {
         }
     }
 
-    private static func open(_ page: SettingsPage, _ help: String = "", keywords: String = "") -> SettingsRow {
-        row(page.title, help, .page(page), keywords: keywords)
+    private static func open(_ page: SettingsPage, _ help: String = "", tile: SettingsRow.Tile? = nil, keywords: String = "") -> SettingsRow {
+        row(page.title, help, .page(page), tile: tile, keywords: keywords)
     }
 
     private static func usesToolbar(_ s: AppSettings) -> Bool { s.addressBarPlacement == .toolbar }
@@ -166,54 +166,32 @@ public enum SettingsCatalog {
 
     public static func sections(_ page: SettingsPage) -> [SettingsSection] { all[page] ?? [] }
 
-    /// The pages with each row's icon on it.
-    private static let all: [SettingsPage: [SettingsSection]] = {
-        var pages = plain
-        for page in pages.keys {
-            for s in pages[page]!.indices {
-                for r in pages[page]![s].rows.indices where pages[page]![s].rows[r].tile == nil {
-                    pages[page]![s].rows[r].tile = SettingsIcons.tile(pages[page]![s].rows[r].title, on: page)
-                }
-            }
-        }
-        return pages
-    }()
-
-    private static let plain: [SettingsPage: [SettingsSection]] = [
+    private static let all: [SettingsPage: [SettingsSection]] = [
         .general: [
             SettingsSection("Pesto", rows: [
-                row("Default browser", "Links you click in other apps open in your default browser.", .app(.defaultBrowser)),
-                row("Open at login", "Pesto opens by itself when you log in to your Mac.", .app(.openAtLogin), keywords: "startup launch"),
-                row("Import from another browser", "Bring over bookmarks, tabs, passwords and extensions.", .button("Import…", .importData),
-                    keywords: "arc dia chrome safari bookmarks"),
+                row("Default browser", "", .app(.defaultBrowser), keywords: "links other apps"),
+                row("Open at login", "", .app(.openAtLogin), keywords: "startup launch"),
+                row("Import from another browser", "", .button("Import", .importData),
+                    keywords: "passwords extensions tabs arc dia chrome safari bookmarks"),
             ]),
-            SettingsSection("Appearance", rows: [
-                choice("Theme", WebsiteAppearance.allCases.map { ($0.title, $0) }, \.websiteAppearance,
-                       "Light or Dark for Pesto and for websites. Automatic follows your Mac.",
-                       pictures: [.themeAutomatic, .themeLight, .themeDark], keywords: "dark mode light appearance"),
-                toggle("Darken light websites", \.darkenWebsites, "Websites without a dark look of their own are drawn dark.", keywords: "dark websites mode"),
-                row("Sites kept light", "These sites stay as they are while Darken light websites is on.", .button("Edit…", .lightSites),
-                    shows: { $0.darkenWebsites }, on: "Darken light websites"),
-                row("Page edges", "The space around pages. All the way left, pages touch the window’s edges.",
-                    .slider(range: PageEdges.range, step: 1, label: PageEdges.label, get: PageEdges.value, set: { $0 = PageEdges.applied($1, to: $0) }),
-                    keywords: "margin edge to edge padding"),
-                toggle("Rounded corners", \.edgeToEdgeRoundedCorners, "Pages keep their rounded corners at the window’s edges.",
-                       shows: { $0.edgeToEdgeContent }, on: "Page edges"),
-            ]),
-            SettingsSection("Startup", rows: [
-                toggle("Restore windows from last time", \.restoreWindows, "Reopen every window you had open when you quit.", keywords: "session reopen"),
+            SettingsSection("Opening and quitting", rows: [
+                toggle("Restore windows from last time", \.restoreWindows, keywords: "session reopen quit"),
                 toggle("Start on a new tab", \.startOnNewTab, "Instead of the tab you used last."),
+                toggle("Warn before quitting", \.warnBeforeQuitting, keywords: "quit",
+                       enabled: { !$0.keepInMenuBar }),
+                toggle("Keep in the menu bar", \.keepInMenuBar, "⌘Q closes the windows and leaves Pesto in the menu bar.", keywords: "quit background"),
             ]),
-            SettingsSection("New tabs and search", rows: [
-                choice("New tab opens", [("Home Page", NewTabOpens.homePage), ("Command Bar", .commandBar), ("Web Page", .webPage)], \.newTabOpens,
-                       "The page or panel that ⌘T opens.", pictures: [.newTabHome, .newTabCommandBar, .newTabWebPage]),
-                row("Web page", "Leave it empty for Chrome’s new tab page, which an extension can replace.",
-                    .text(placeholder: NewTabPage.chromeNewTab, get: { $0.newTabPageAddress }, set: { $0.newTabPageAddress = $1 }),
-                    keywords: "address url", shows: { $0.newTabOpens == .webPage }, on: "New tab opens"),
+            SettingsSection("Search", rows: [
                 row("Search engine", "Each profile can have its own, in Profiles.", .app(.searchEngine), keywords: "google duckduckgo kagi"),
-                toggle("Search suggestions", \.searchSuggestions, "What you type is sent to your search engine to suggest searches. Off keeps it on your Mac.",
+                toggle("Search suggestions", \.searchSuggestions, "What you type goes to your search engine.",
                        keywords: "privacy autocomplete"),
-                open(.commandBar),
+                row("Quick Actions", "Short words that open an address.", .button("Edit", .quickActions), keywords: "alias keyword"),
+            ]),
+            SettingsSection("Command Bar", rows: [
+                choice("Recent tabs", (CommandBarRowWindow.recentRowChoices + [0]).map { ($0 == 0 ? "None" : "\($0)", $0) }, \.commandBarRecentRows,
+                       "Listed before you type."),
+                choice("Results", CommandBarRowWindow.rowChoices.map { ("\($0)", $0) }, \.commandBarRows, "Listed as you type."),
+                toggle("Only this space’s tabs", \.commandBarCurrentSpaceOnly, "Leave out open tabs of other spaces."),
             ]),
             SettingsSection("Updates", rows: [
                 row("Software update", "", .app(.softwareUpdate), keywords: "version new release check upgrade"),
@@ -221,39 +199,19 @@ public enum SettingsCatalog {
                 toggle("Get beta versions", \.betaUpdates, "New features earlier, with more bugs.", keywords: "prerelease preview"),
             ]),
         ],
-        .commandBar: [
+        .appearance: [
             SettingsSection(rows: [
-                choice("Recent tabs", (CommandBarRowWindow.recentRowChoices + [0]).map { ($0 == 0 ? "None" : "\($0)", $0) }, \.commandBarRecentRows,
-                       "Listed before you type."),
-                choice("Results", CommandBarRowWindow.rowChoices.map { ("\($0)", $0) }, \.commandBarRows, "Listed as you type."),
-                toggle("Only this space’s tabs", \.commandBarCurrentSpaceOnly, "Leave out open tabs of other spaces."),
-            ]),
-            SettingsSection(rows: [
-                row("Quick Actions", "Short words that open an address.", .button("Edit…", .quickActions), keywords: "alias keyword"),
-            ]),
-        ],
-        .tabs: [
-            SettingsSection("New tabs", rows: [
-                choice("Add new tabs", [("At the top", true), ("At the bottom", false)], \.newTabsAtTop, "Above your other tabs, or below them.",
-                       pictures: [.tabsAtTop, .tabsAtBottom], keywords: "new tabs at the top bottom position"),
-                toggle("New Tab button above tabs", \.newTabButtonAtTop),
-                toggle("Switch to new tabs right away", \.openLinksInForeground, "“Open Link in New Tab” brings the new tab to the front.", keywords: "foreground links"),
-                toggle("Background tabs below the current tab", \.backgroundTabsBelowCurrent, "⌘-clicked links open under the tab you’re reading."),
-            ]),
-            SettingsSection("Tab groups", rows: [
-                toggle("⌘-clicking links creates a group", \.groupCommandClickedLinks, "The page and its links go in one folder.", keywords: "folder command"),
-                toggle("⌥⇧-click opens links in the group", \.optionShiftClickOpensTabInGroup, "Instead of opening a Peek."),
-                toggle("Links from pinned folders stay in them", \.linksStayInPinnedFolders),
-            ]),
-            SettingsSection("Media", rows: [
-                toggle("Picture in Picture when you leave a video", \.autoPictureInPicture, keywords: "pip"),
-                toggle("Also when you switch spaces", \.autoPictureInPictureOnSpaceSwitch,
-                       shows: { $0.autoPictureInPicture }, on: "Picture in Picture when you leave a video"),
-                toggle("Full-screen videos in their own Space", \.fullscreenVideosOwnSpace, "The browser window stays where it is."),
-            ]),
-            SettingsSection("More", rows: [
-                open(.tabSwitching), open(.pinnedTabs), open(.previews), open(.links), open(.peek), open(.splitView), open(.littleWindow),
-                open(.containers),
+                choice("Theme", WebsiteAppearance.allCases.map { ($0.title, $0) }, \.websiteAppearance,
+                       "For Pesto and for websites.",
+                       pictures: [.themeAutomatic, .themeLight, .themeDark], keywords: "dark mode light appearance"),
+                toggle("Darken light websites", \.darkenWebsites, "Websites without a dark look of their own are drawn dark.", keywords: "dark websites mode"),
+                row("Sites kept light", "These sites stay as they are while Darken light websites is on.", .button("Edit", .lightSites),
+                    shows: { $0.darkenWebsites }, on: "Darken light websites"),
+                row("Page edges", "The space around pages.",
+                    .slider(range: PageEdges.range, step: 1, label: PageEdges.label, get: PageEdges.value, set: { $0 = PageEdges.applied($1, to: $0) }),
+                    keywords: "margin edge to edge padding"),
+                toggle("Rounded corners", \.edgeToEdgeRoundedCorners, "Pages keep their rounded corners at the window’s edges.",
+                       shows: { $0.edgeToEdgeContent }, on: "Page edges"),
             ]),
         ],
         .tabSwitching: [
@@ -271,35 +229,15 @@ public enum SettingsCatalog {
                 toggle("Switch tabs from behind other apps", \.switchTabsFromBehind, "One click brings Pesto forward and opens the tab."),
             ]),
         ],
-        .pinnedTabs: [
-            SettingsSection(rows: [
-                toggle("Load when Pesto opens", \.loadPinnedTabsOnLaunch, "Pinned tabs load in the background."),
-                toggle("Start on their pinned page", \.resetPinnedTabsOnLaunch, "When Pesto opens, pinned tabs go back to the page you pinned."),
-                toggle("Renamed tabs show the page you’re on", \.renamedPinnedTabsShowPage, "Once you browse away from the pinned page."),
-            ]),
-        ],
         .previews: [
             SettingsSection("Show a preview when you hover", rows: [
                 toggle("Folders", \.folderPreviews),
-                toggle("GitHub pull requests", \.pullRequestPreviews),
                 toggle("Google Calendar", \.calendarHoverPreview),
                 toggle("Gmail", \.favoritePreviews, keywords: "google mail"),
                 toggle("Outlook Calendar", \.outlookCalendarPreviews),
                 toggle("Outlook Mail", \.outlookMailPreviews),
                 toggle("Notion Calendar", \.notionCalendarPreviews),
                 toggle("Recent pages in Linear, Notion and Figma", \.recentPagesPreviews),
-            ]),
-        ],
-        .links: [
-            SettingsSection("Links from other apps", rows: [
-                toggle("Open in a Little Window", \.openExternalLinksInLittleWindow),
-                row("Link rules", "Send links to a space by what their address contains.", .button("Edit…", .airTraffic), keywords: "air traffic control routes"),
-            ]),
-            SettingsSection("Websites as apps", rows: [
-                row("Installed sites", "Each has its own window and Dock icon.", .button("Show…", .installedApps), keywords: "web apps pwa"),
-                choice("Links to other sites", WebAppLinkPolicy.allCases.map { ($0.label, $0) }, \.appLinks, "Clicked in an installed site’s window."),
-                row("Websites that open links", "Sites like Gmail that open email links instead of an app.", .button("Show…", .linkHandlers),
-                    keywords: "mailto protocol handlers"),
             ]),
         ],
         .peek: [
@@ -338,6 +276,39 @@ public enum SettingsCatalog {
             ]),
             SettingsSection(.containers),
         ],
+        .sidebar: [
+            SettingsSection("Layout", rows: [
+                choice("Position", [("Left", SidebarSide.left), ("Right", .right)], \.sidebarSide, pictures: [.sidebarLeft, .sidebarRight], keywords: "side"),
+                choice("Space name", SpaceHeaderChoice.allCases.map { ($0.title, $0) }, get: SpaceHeaderChoice.init, set: { $0.applied(to: $1) },
+                       "When it shows above your tabs.", keywords: "header"),
+                toggle("Follow the page’s color", \.sidebarFollowsPage, keywords: "tint"),
+                toggle("Translucent", \.translucentSidebar, "The desktop shows through.", keywords: "glass transparent blur"),
+                toggle("Show at once when hidden", \.revealHiddenSidebarAtOnce, "The hidden sidebar slides out without a short pause."),
+            ]),
+            SettingsSection("Tabs and favorites", rows: [
+                slider("Tab height", \.tabHeight, TabSize.heightRange, clamp: TabSize.clampedHeight),
+                slider("Text size", \.tabTextSize, TabSize.textRange, clamp: TabSize.clampedText),
+                slider("Corners", \.cornerRoundness, CornerRoundness.percentRange, clamp: CornerRoundness.clampedPercent, unit: .percent, step: CornerRoundness.percentStep),
+                row("Favorites per row", "", .slider(range: Double(FavoritesLayout.perRowRange.lowerBound)...Double(FavoritesLayout.perRowRange.upperBound), step: 1,
+                                           label: { "\(FavoritesLayout.clampedPerRow($0.favoritesPerRow))" },
+                                           get: { Double(FavoritesLayout.clampedPerRow($0.favoritesPerRow)) },
+                                           set: { $0.favoritesPerRow = FavoritesLayout.clampedPerRow(Int($1.rounded())) }), keywords: "columns"),
+                toggle("Tab card on hover", \.tabHoverCard, "The tab’s name, address and quick actions."),
+                row("Fade tabs that aren’t loaded", "", .checks(UnloadedTabFadeChoice.Kind.allCases.map { kind in
+                    SettingsRow.Check(title: kind.title, get: { UnloadedTabFadeChoice($0).kinds.contains(kind) },
+                                      set: { s, on in
+                                          let now = UnloadedTabFadeChoice(s)
+                                          if now.kinds.contains(kind) != on { s = now.toggling(kind).applied(to: s) }
+                                      })
+                }, label: { UnloadedTabFadeChoice($0).title }), keywords: "sleeping dim"),
+            ]),
+            SettingsSection("Media player", rows: [
+                toggle("Show in the sidebar", \.sidebarPlayer, keywords: "media music"),
+                choice("Style", [("Simple", false), ("With artwork", true)], \.playerWithArtwork, "Artwork comes with progress and 15-second skips.",
+                       pictures: [.playerSimple, .playerArtwork], keywords: "show artwork cover", shows: { $0.sidebarPlayer }, on: "Show in the sidebar"),
+                toggle("Use the space’s color", \.playerInSpaceColor, shows: { $0.sidebarPlayer }, on: "Show in the sidebar"),
+            ]),
+        ],
         .toolbar: [
             SettingsSection("Address bar", rows: [
                 choice("Show in", [("Toolbar", AddressBarPlacement.toolbar), ("Sidebar", .sidebar)], \.addressBarPlacement, "⇧⌘D switches it too.",
@@ -357,9 +328,16 @@ public enum SettingsCatalog {
                 choice("Icon size", ToolbarOptions.IconSize.allCases.map { ($0.title, $0) }, \.toolbar.iconSize),
                 toggle("Use the website’s color", \.websiteToolbarColor, "Off, it is black in dark mode and white in light mode.", keywords: "tint"),
                 toggle("Line under the toolbar", \.toolbar.showsLine, keywords: "separator divider"),
+                toggle("“Add” beside the plus", \.toolbar.labelsAdd, keywords: "label", enabled: { $0.toolbar.shows(.add) }),
                 toggle("Hide until you need it", \.autoHideToolbar, "It slides in when the pointer reaches the top.", keywords: "auto hide", shows: usesToolbar, on: "Show in"),
                 toggle("Slide in without waiting", \.revealToolbarAtOnce, shows: { usesToolbar($0) && $0.autoHideToolbar }, on: "Hide until you need it"),
             ]),
+            SettingsSection("Buttons", rows: [
+                open(.toolbarButtons, keywords: "customize choose order"),
+                row("Start over", "Every button and look of the toolbar as it came.", .button("Reset Toolbar", .resetToolbar), keywords: "reset default"),
+            ]),
+        ],
+        .toolbarButtons: [
             SettingsSection("Left buttons", rows: ToolbarOptions.Button.navigation.map { button in
                 row(button.title, "", .toggle(get: { $0.toolbar.shows(button) }, set: { $0.toolbar.set(button, shown: $1) }),
                     tile: .init(button.symbol, .gray))
@@ -368,81 +346,70 @@ public enum SettingsCatalog {
                 row("Toolbar buttons", "", .app(.toolbarButtons),
                     keywords: ToolbarOptions.Button.trailing.map(\.title).joined(separator: " ") + " customize order"),
             ]),
-            SettingsSection("Downloads and Add", rows: [
-                choice("Downloads button", ToolbarOptions.Downloads.allCases.map { ($0.title, $0) }, \.toolbar.downloads,
-                       enabled: { $0.toolbar.shows(.downloads) }),
-                toggle("“Add” beside the plus", \.toolbar.labelsAdd, keywords: "label", enabled: { $0.toolbar.shows(.add) }),
+        ],
+        .tabs: [
+            SettingsSection("New tabs", rows: [
+                choice("New tab opens", [("Home Page", NewTabOpens.homePage), ("Command Bar", .commandBar), ("Web Page", .webPage)], \.newTabOpens,
+                       pictures: [.newTabHome, .newTabCommandBar, .newTabWebPage]),
+                row("Web page", "Leave it empty for Chrome’s new tab page, which an extension can replace.",
+                    .text(placeholder: NewTabPage.chromeNewTab, get: { $0.newTabPageAddress }, set: { $0.newTabPageAddress = $1 }),
+                    keywords: "address url", shows: { $0.newTabOpens == .webPage }, on: "New tab opens"),
+                choice("Add new tabs", [("At the top", true), ("At the bottom", false)], \.newTabsAtTop,
+                       pictures: [.tabsAtTop, .tabsAtBottom], keywords: "new tabs at the top bottom position"),
+                toggle("New Tab button above tabs", \.newTabButtonAtTop),
             ]),
-            SettingsSection(rows: [
-                row("Start over", "Every button and look of the toolbar as it came.", .button("Reset Toolbar", .resetToolbar), keywords: "reset default"),
+            SettingsSection("Pinned tabs", rows: [
+                toggle("Load when Pesto opens", \.loadPinnedTabsOnLaunch, keywords: "background"),
+                toggle("Start on their pinned page", \.resetPinnedTabsOnLaunch, "When Pesto opens."),
+                toggle("Renamed tabs show the page you’re on", \.renamedPinnedTabsShowPage, "Once you browse away from the pinned page."),
+            ]),
+            SettingsSection("Video", rows: [
+                toggle("Picture in Picture when you leave a video", \.autoPictureInPicture, keywords: "pip"),
+                toggle("Also when you switch spaces", \.autoPictureInPictureOnSpaceSwitch,
+                       shows: { $0.autoPictureInPicture }, on: "Picture in Picture when you leave a video"),
+                toggle("Full-screen videos in their own Space", \.fullscreenVideosOwnSpace, "The browser window stays where it is."),
+            ]),
+            SettingsSection("More", rows: [
+                open(.tabSwitching), open(.previews), open(.splitView), open(.containers),
             ]),
         ],
-        .sidebar: [
-            SettingsSection("Layout", rows: [
-                choice("Position", [("Left", SidebarSide.left), ("Right", .right)], \.sidebarSide, pictures: [.sidebarLeft, .sidebarRight], keywords: "side"),
-                choice("Space name", SpaceHeaderChoice.allCases.map { ($0.title, $0) }, get: SpaceHeaderChoice.init, set: { $0.applied(to: $1) },
-                       "When it shows above your tabs.", keywords: "header"),
-                toggle("Follow the page’s color", \.sidebarFollowsPage, keywords: "tint"),
-                toggle("Translucent", \.translucentSidebar, "The desktop shows through.", keywords: "glass transparent blur"),
-                toggle("Show at once when hidden", \.revealHiddenSidebarAtOnce, "The hidden sidebar slides out without a short pause."),
-                toggle("Outline when it floats", \.floatingSidebarOutline, "A thin light edge in dark mode."),
+        .links: [
+            SettingsSection("Clicking links", rows: [
+                toggle("Switch to new tabs right away", \.openLinksInForeground, "“Open Link in New Tab” brings the new tab to the front.", keywords: "foreground links"),
+                toggle("Background tabs below the current tab", \.backgroundTabsBelowCurrent, "⌘-clicked links open under the tab you’re reading."),
+                toggle("⌘-clicking links creates a group", \.groupCommandClickedLinks, "The page and its links go in one folder.", keywords: "folder command"),
+                toggle("⌥⇧-click opens links in the group", \.optionShiftClickOpensTabInGroup, "Instead of opening a Peek."),
+                toggle("Links from pinned folders stay in them", \.linksStayInPinnedFolders),
             ]),
-            SettingsSection("Tabs", rows: [
-                slider("Tab height", \.tabHeight, TabSize.heightRange, clamp: TabSize.clampedHeight),
-                slider("Text size", \.tabTextSize, TabSize.textRange, clamp: TabSize.clampedText),
-                slider("Corners", \.cornerRoundness, CornerRoundness.percentRange, clamp: CornerRoundness.clampedPercent, unit: .percent, step: CornerRoundness.percentStep),
-                choice("Glow on the open tab", SelectedTabGlow.allCases.map { ($0.title, $0) }, \.selectedTabGlow),
-                toggle("Tab card on hover", \.tabHoverCard, "The tab’s name, address and quick actions."),
-                row("Fade tabs that aren’t loaded", "", .checks(UnloadedTabFadeChoice.Kind.allCases.map { kind in
-                    SettingsRow.Check(title: kind.title, get: { UnloadedTabFadeChoice($0).kinds.contains(kind) },
-                                      set: { s, on in
-                                          let now = UnloadedTabFadeChoice(s)
-                                          if now.kinds.contains(kind) != on { s = now.toggling(kind).applied(to: s) }
-                                      })
-                }, label: { UnloadedTabFadeChoice($0).title }), keywords: "sleeping dim"),
+            SettingsSection("Links from other apps", rows: [
+                toggle("Open in a Little Window", \.openExternalLinksInLittleWindow),
+                row("Link rules", "Send links to a space by what their address contains.", .button("Edit", .airTraffic), keywords: "air traffic control routes"),
             ]),
-            SettingsSection("Favorites", rows: [
-                row("Per row", "", .slider(range: Double(FavoritesLayout.perRowRange.lowerBound)...Double(FavoritesLayout.perRowRange.upperBound), step: 1,
-                                           label: { "\(FavoritesLayout.clampedPerRow($0.favoritesPerRow))" },
-                                           get: { Double(FavoritesLayout.clampedPerRow($0.favoritesPerRow)) },
-                                           set: { $0.favoritesPerRow = FavoritesLayout.clampedPerRow(Int($1.rounded())) }), keywords: "favorites columns"),
-                toggle("Stretch the last row", \.stretchLastFavoritesRow, "A short last row fills the width."),
-                toggle("Outline in the site’s colors", \.favoriteLogoOutline, "On the open favorite."),
-                row("Share across spaces", "Spaces with the same profile have the same favorites.", .app(.shareFavorites), keywords: "favorites"),
-                toggle("Fit more in a narrow sidebar", \.narrowSidebar, "Smaller tiles under 200 pt."),
+            SettingsSection("Websites as apps", rows: [
+                row("Installed sites", "Each has its own window and Dock icon.", .button("Show", .installedApps), keywords: "web apps pwa"),
+                choice("Links to other sites", WebAppLinkPolicy.allCases.map { ($0.label, $0) }, \.appLinks, "Clicked in an installed site’s window."),
+                row("Websites that open links", "Sites like Gmail that open email links instead of an app.", .button("Show", .linkHandlers),
+                    keywords: "mailto protocol handlers"),
             ]),
-            SettingsSection("Spaces", rows: [
+            SettingsSection("More", rows: [
+                open(.peek), open(.littleWindow),
+            ]),
+        ],
+        .spaces: [
+            SettingsSection(.spaces),
+            SettingsSection("Switching", rows: [
                 toggle("Swipe to switch spaces", \.swipeBetweenSpaces, "Two fingers sideways over the sidebar.", keywords: "gesture trackpad"),
                 toggle("Haptic feedback when switching", \.hapticFeedbackOnSpaceSwipe),
             ]),
-            SettingsSection("More", rows: [open(.folders), open(.player), open(.glass)]),
-        ],
-        .folders: [
-            SettingsSection(rows: [
-                toggle("Open folders on cards", \.folderCards, "An open folder sits on a card in its color."),
-                toggle("Site icons on folders", \.siteIconsOnFolders, "A folder shows its first tab’s icon.", shows: { $0.folderCards }, on: "Open folders on cards"),
-                toggle("Loaded tabs stay in sight", \.showLoadedTabsInClosedFolders, "When their folder is closed."),
-                toggle("New folders at the top", \.newFoldersAtTop, "Above your pinned tabs."),
-                toggle("Emoji and more icons", \.moreFolderIcons, "In a folder’s Change Icon menu."),
+            SettingsSection("Favorites", rows: [
+                row("Share across spaces", "Spaces with the same profile have the same favorites.", .app(.shareFavorites), keywords: "favorites"),
             ]),
         ],
-        .player: [
+        .downloads: [
+            SettingsSection(.downloads),
             SettingsSection(rows: [
-                toggle("Show in the sidebar", \.sidebarPlayer, "What other tabs are playing.", keywords: "media music"),
-                choice("Style", [("Simple", false), ("With artwork", true)], \.playerWithArtwork, "Artwork comes with progress and 15-second skips.",
-                       pictures: [.playerSimple, .playerArtwork], keywords: "show artwork cover", shows: { $0.sidebarPlayer }, on: "Show in the sidebar"),
-                toggle("Use the space’s color", \.playerInSpaceColor, shows: { $0.sidebarPlayer }, on: "Show in the sidebar"),
-            ]),
-        ],
-        .glass: [
-            SettingsSection(note: "Needs macOS 26 or later.", rows: [
-                choice("Sidebar controls", GlassControlsChoice.allCases.map { ($0.title, $0) }, get: GlassControlsChoice.init, set: { $0.applied(to: $1) },
-                       "Favorites, the address field and the player."),
-                toggle("Only on active items", \.sidebarGlassActiveOnly, shows: usesTintedGlass, on: "Sidebar controls"),
-                toggle("Without color", \.sidebarGlassMonochromeTint, "The open favorite has the tab’s neutral fill.", keywords: "monochrome tint",
-                       shows: { usesTintedGlass($0) && $0.sidebarGlassActiveOnly }, on: "Only on active items"),
-                slider("Opacity", \.sidebarGlassOpacity, 0...100, clamp: AppSettings.clampedSidebarGlassOpacity, unit: .percent, step: AppSettings.sidebarGlassOpacityStep,
-                       shows: usesTintedGlass, on: "Sidebar controls"),
+                choice("Downloads button", ToolbarOptions.Downloads.allCases.map { ($0.title, $0) }, \.toolbar.downloads, "When the toolbar shows it.",
+                       enabled: { $0.toolbar.shows(.downloads) }),
             ]),
         ],
         .privacy: [
@@ -454,22 +421,23 @@ public enum SettingsCatalog {
                 toggle("Block cookie banners", \.blockCookieBanners, tile: .init("xmark.rectangle.fill", .yellow), keywords: "consent"),
                 toggle("Fingerprinting protection", \.fingerprintingProtection, "Adds faint noise to what sites use to recognize your Mac.",
                        tile: .init("touchid", .purple)),
-                open(.blockLists, "Choose lists one by one, add your own or write filters.", keywords: "easylist filters"),
+                open(.blockLists, "Choose lists one by one, add your own or write filters.", tile: .init("list.bullet", .gray), keywords: "easylist filters"),
             ]),
             SettingsSection("Connection", rows: [
-                toggle("Always use secure connections", \.httpsOnly, "A warning shows when a site has no HTTPS.", tile: .init("lock.fill", .green), keywords: "https"),
-                row("Secure DNS", "Encrypted lookups of site addresses.", .app(.secureDNS), tile: .init("network", .blue), keywords: "dns over https"),
+                toggle("Always use secure connections", \.httpsOnly, "A warning shows when a site has no HTTPS.", keywords: "https"),
+                row("Secure DNS", "Encrypted lookups of site addresses.", .app(.secureDNS), keywords: "dns over https"),
             ]),
             SettingsSection("Data", rows: [
-                row("Passkeys", "Passkeys saved on this Mac.", .app(.passkeys), tile: .init("person.badge.key.fill", .gray)),
-                toggle("Share your space’s colors with websites", \.shareThemeWithWebsites, tile: .init("paintpalette.fill", .indigo), keywords: "theme data"),
-                row("Clear browsing data", "History, cookies and cache of this space’s profile.", .button("Clear…", .clearBrowsingData),
-                    tile: .init("trash.fill", .red), keywords: "history cookies cache delete"),
+                row("Passkeys", "Passkeys saved on this Mac.", .app(.passkeys)),
+                toggle("Share your space’s colors with websites", \.shareThemeWithWebsites, keywords: "theme data"),
+                row("Clear browsing data", "History, cookies and cache of this space’s profile.", .button("Clear", .clearBrowsingData),
+                    keywords: "history cookies cache delete"),
             ]),
         ],
         .blockLists: [SettingsSection(.blockLists)],
         .profiles: [SettingsSection(.profiles)],
         .profile: [SettingsSection(.profile)],
+        .space: [SettingsSection(.space)],
         .extensions: [
             SettingsSection(.extensions),
             SettingsSection("Look", rows: [
@@ -479,44 +447,32 @@ public enum SettingsCatalog {
         ],
         .shortcuts: [SettingsSection(.shortcuts)],
         .advanced: [
-            SettingsSection(rows: [
-                toggle("Sound effects", \.soundEffects, tile: .init("speaker.wave.2.fill", .blue)),
-                toggle("Haptic feedback when moving tabs", \.hapticFeedbackOnReorder, tile: .init("hand.tap.fill", .purple)),
-                toggle("Move the window by the top of a page", \.pageTopWindowDrag, tile: .init("arrow.up.and.down.and.arrow.left.and.right", .teal), keywords: "drag"),
+            SettingsSection("Sound and touch", rows: [
+                toggle("Sound effects", \.soundEffects),
+                toggle("Haptic feedback when moving tabs", \.hapticFeedbackOnReorder),
+                toggle("Move the window by the top of a page", \.pageTopWindowDrag, keywords: "drag"),
             ]),
-            SettingsSection(rows: [
-                toggle("Warn before quitting", \.warnBeforeQuitting, tile: .init("exclamationmark.triangle.fill", .orange), keywords: "quit",
-                       enabled: { !$0.keepInMenuBar }),
-                toggle("Keep in the menu bar", \.keepInMenuBar, "⌘Q closes the windows and leaves Pesto in the menu bar.",
-                       tile: .init("menubar.arrow.up.rectangle", .gray), keywords: "quit background"),
+            SettingsSection("Memory and power", note: "Tabs that play sound, record or hold text you typed always stay in memory.", rows: [
+                toggle("Free memory from unused tabs", \.tabSleepTimerEnabled, "They reload when you open them.", keywords: "sleep discard"),
+                choice("After", TabSleepThreshold.allCases.map { ($0.label, $0) }, \.tabSleepAfter, shows: { $0.tabSleepTimerEnabled }, on: "Free memory from unused tabs"),
+                toggle("Free memory when the Mac runs short", \.tabSleepOnMemoryPressure, "The tabs hidden the longest go first."),
+                row("Sites that stay active", "They never sleep.", .button("Edit", .keepActiveSites), keywords: "keep awake"),
+                choice("Power saving", PowerSaving.allCases.map { ($0.title, $0) }, \.powerSaving, "Windows drop their shadow to save power.", keywords: "battery"),
             ]),
-            SettingsSection(rows: [
-                open(.memory), open(.data, keywords: "export backup sync folder"), open(.performance, keywords: "reports freezes"),
+            SettingsSection("Data", rows: [
+                open(.data, keywords: "export backup sync folder"), open(.performance, keywords: "reports freezes"),
             ]),
             SettingsSection("Chromium", rows: [
                 toggle("Extensions and DevTools", \.chromeEngine, "Applies after you restart Pesto.", keywords: "chrome engine developer"),
             ]),
             SettingsSection("Pesto", rows: [
                 row("Version", "", .button("Copy", .copyVersion), keywords: "about build"),
-                row("Diagnostics", "A file for a bug report. Nothing is sent.", .button("Export…", .exportDiagnostics)),
-            ]),
-        ],
-        .memory: [
-            SettingsSection("Memory", note: "Tabs that play sound, record or hold text you typed always stay in memory.", rows: [
-                toggle("Free memory from unused tabs", \.tabSleepTimerEnabled, "They reload when you open them.", keywords: "sleep discard"),
-                choice("After", TabSleepThreshold.allCases.map { ($0.label, $0) }, \.tabSleepAfter, shows: { $0.tabSleepTimerEnabled }, on: "Free memory from unused tabs"),
-                toggle("Free memory when the Mac runs short", \.tabSleepOnMemoryPressure, "The tabs hidden the longest go first."),
-                row("Sites that stay active", "They never sleep.", .button("Edit…", .keepActiveSites), keywords: "keep awake"),
-            ]),
-            SettingsSection("Power", rows: [
-                choice("Power saving", PowerSaving.allCases.map { ($0.title, $0) }, \.powerSaving, "Windows drop their shadow to save power.", keywords: "battery"),
+                row("Diagnostics", "A file for a bug report. Nothing is sent.", .button("Export", .exportDiagnostics)),
             ]),
         ],
         .data: [SettingsSection(.data)],
         .performance: [SettingsSection(.performance)],
     ]
-
-    private static func usesTintedGlass(_ s: AppSettings) -> Bool { s.liquidGlassSidebarControls && s.glassStyle == .tinted }
 
     /// A right-hand toolbar button's row, one of those `SettingsAppControl.toolbarButtons` stands for.
     public static func toolbarRow(_ button: ToolbarOptions.Button) -> SettingsRow {
@@ -536,29 +492,23 @@ public enum SettingsCatalog {
         return (entry.page, entry.listed ? nil : title)
     }
 
-    /// The tile a search result on `page` has when it has none of its own: the one of the row that opens the page, or its section's icon.
-    public static func tile(of page: SettingsPage) -> SettingsRow.Tile {
-        let opener = page.parent.flatMap { sections($0).lazy.flatMap(\.rows).first { if case .page(page) = $0.control { return true } else { return false } } }
-        return opener?.tile ?? .init(page.symbol, .gray)
-    }
-
     /// Chromium's settings page, under the list of sections on every page.
     public static let chromium = SettingsEntry(page: .advanced, section: "", title: "Chromium Settings", detail: "chrome languages fonts own", listed: true,
-                                               tile: .init("globe", .gray), command: .chromiumSettings)
+                                               command: .chromiumSettings)
 
     // MARK: Search
 
     /// What search looks through: every row, every page, and what the lists the window draws itself hold.
     public static let entries: [SettingsEntry] = {
         var out: [SettingsEntry] = []
-        for page in SettingsPage.allCases where page != .profile {
+        for page in SettingsPage.allCases where page != .profile && page != .space {
             out.append(SettingsEntry(page: page, section: "", title: page.title, detail: "", listed: true))
         }
         for page in SettingsPage.allCases {
             for section in sections(page) {
                 for row in section.rows {
                     if case .page = row.control { continue }
-                    out.append(SettingsEntry(page: page, section: section.title, title: row.title, detail: row.help + " " + row.keywords, tile: row.tile))
+                    out.append(SettingsEntry(page: page, section: section.title, title: row.title, detail: row.help + " " + row.keywords))
                 }
             }
         }
@@ -569,14 +519,17 @@ public enum SettingsCatalog {
         return out
     }()
 
-    /// Things in the lists the window draws itself. A profile's own settings are found on Profiles, which lists them.
+    /// Things in the lists the window draws itself. A profile's own settings are found on Profiles, which lists them, and a space's on Spaces.
     private static let listed: [(SettingsPage, [(String, String)])] = [
-        (.profiles, [("Create Profile…", "new"), ("Archive tabs after", "auto archive profile"), ("Download location", "folder ask where to save"),
+        (.profiles, [("Create Profile", "new"), ("Archive tabs after", "auto archive profile"),
                      ("New documents", "docs notion"), ("Website languages", "translate"), ("Check spelling while typing", "spell"),
                      ("Custom search engines", "site search"), ("Passwords", "logins"), ("Notifications", "sites permissions")]),
-        (.extensions, [("Add an extension", "chrome web store unpacked crx"), ("Live folder plugins", "plugin")]),
+        (.spaces, [("Space’s profile", "set change"), ("Space’s search engine", ""), ("Default container", "space tabs"),
+                   ("Turn into a folder", "export space")]),
+        (.downloads, [("Download location", "folder ask where to save profile")]),
+        (.extensions, [("Add an extension", "chrome web store unpacked crx plugin")]),
         (.shortcuts, [("Reset All Shortcuts", "keyboard default"), ("Extension Shortcuts…", "keyboard")]),
-        (.blockLists, [("My filters", "custom rules"), ("Add List…", "subscription")]),
+        (.blockLists, [("My filters", "custom rules"), ("Add List", "subscription")]),
         (.data, [(SettingsPage.syncSwitch, "dropbox onedrive icloud drive"), ("Export spaces and pinned tabs", "bookmarks html"),
                  ("Export spaces and tabs as text", "markdown"), ("Settings file", "export import backup")]),
         (.performance, [("Record performance", "freezes cpu memory")]),

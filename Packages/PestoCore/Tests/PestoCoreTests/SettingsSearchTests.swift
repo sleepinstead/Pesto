@@ -79,17 +79,17 @@ import Testing
 
     /// Settings finds people's words for things, on the page that has them.
     @Test(.bug(id: "bug-1089"), arguments: [
-        ("peek", SettingsPage.peek), ("little window", .littleWindow), ("plugin", .extensions), ("edge", .general), ("margin", .general),
-        ("dark mode", .general), ("adblock", .privacy), ("pip", .tabs), ("customize toolbar", .toolbar), ("downloads", .toolbar),
-        ("air traffic", .links), ("quit", .advanced), ("battery", .memory), ("markdown", .data), ("spelling", .profiles),
+        ("peek", SettingsPage.peek), ("little window", .littleWindow), ("plugin", .extensions), ("edge", .appearance), ("margin", .appearance),
+        ("dark mode", .appearance), ("adblock", .privacy), ("pip", .tabs), ("customize toolbar", .toolbarButtons), ("downloads", .downloads),
+        ("air traffic", .links), ("quit", .general), ("battery", .advanced), ("markdown", .data), ("spelling", .profiles),
     ])
     func commonWordsFindTheirPage(query: String, page: SettingsPage) {
         #expect(SettingsSearch.results(for: query).contains { $0.page == page }, "\(query)")
     }
 
     @Test func aResultSaysWhereItIs() {
-        #expect(SettingsEntry(page: .folders, section: "", title: "Open folders on cards", detail: "").trail == "Sidebar, Folders")
-        #expect(SettingsEntry(page: .folders, section: "", title: "Folders", detail: "", listed: true).trail == "Sidebar")
+        #expect(SettingsEntry(page: .splitView, section: "", title: "Four panes", detail: "").trail == "Tabs, Split View")
+        #expect(SettingsEntry(page: .splitView, section: "", title: "Split View", detail: "", listed: true).trail == "Tabs")
         #expect(entry(.privacy, "Passkeys", section: "Data").trail == "Privacy, Data")
     }
 
@@ -97,7 +97,7 @@ import Testing
     @Test func chromiumSettingsOpensATab() throws {
         let found = try #require(SettingsSearch.results(for: "chromium").first)
         #expect(found == SettingsCatalog.chromium && found.command == .chromiumSettings)
-        #expect(found.trail == "Opens in a tab" && found.tile.symbol == "globe")
+        #expect(found.trail == "Opens in a tab")
         #expect(SettingsSearch.results(for: "fonts").contains(SettingsCatalog.chromium))
     }
 
@@ -109,13 +109,5 @@ import Testing
         let archive = SettingsSearch.results(for: "archive", shortcuts: all)
         #expect(archive.first?.shortcut == nil && archive.last?.shortcut == "archive" && archive.last?.page == .shortcuts && archive.last?.trail == "Shortcuts, History")
         #expect(SettingsSearch.results(for: " ", shortcuts: all).isEmpty)
-    }
-
-    /// A result has its row's own tile, a page the one of the row that opens it.
-    @Test func resultsHaveTheirRowsTile() {
-        #expect(SettingsCatalog.tile(of: .folders) == SettingsCatalog.row("Folders", on: .sidebar)?.tile)
-        #expect(SettingsCatalog.tile(of: .general) == .init("gearshape", .gray))
-        let row = SettingsCatalog.row("Theme", on: .general)
-        #expect(SettingsCatalog.entries.first { $0.title == "Theme" }?.tile == row?.tile && row?.tile != nil)
     }
 }

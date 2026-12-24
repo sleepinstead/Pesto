@@ -4,7 +4,7 @@ import Testing
 
 /// The command bar's "Pin to <space> / <folder path>" rows, as Arc 1.174.3 offers them (bug-1040).
 struct FolderMoveTargetTests {
-    /// Two spaces: Work's pinned holds Blandet > Release > Deep, a live folder and a tab; Home's holds Tourr > Mulige
+    /// Two spaces: Work's pinned holds Blandet > Release > Deep and a tab; Home's holds Tourr > Mulige
     /// links; Work's Today holds a tab group.
     private static func sidebar() -> (spaces: [Space], items: [UUID: SidebarItem], ids: [String: UUID]) {
         var items: [UUID: SidebarItem] = [:]
@@ -30,10 +30,6 @@ struct FolderMoveTargetTests {
         add(.tab("https://example.com/a", title: "A", parent: blandet), "A")
         let release = add(.folder("Release", parent: blandet), "Release")
         add(.folder("Deep", parent: release), "Deep")
-        var live = SidebarItem.folder("PRs", parent: work.pinnedContainerID)
-        live.liveFolder = LiveFolderData()
-        let liveID = add(live, "PRs")
-        add(.folder("Inside live", parent: liveID), "Inside live")
         add(.tab("https://example.com/b", title: "B", parent: work.pinnedContainerID), "B")
         var group = SidebarItem.folder("Group", parent: work.todayContainerID)
         group.tabGroup = true
@@ -77,20 +73,20 @@ struct FolderMoveTargetTests {
     }
 
     @Test(.bug(id: "bug-987"))
-    func theTabMenuLeavesOutOtherSpacesLiveFoldersAndTabGroups() {
+    func theTabMenuLeavesOutOtherSpacesFoldersAndTabGroups() {
         let s = Self.sidebar()
         let offered = Set(FolderMoveTarget.menu(in: s.spaces[0]) { id in (s.items[id]?.children ?? []).compactMap { s.items[$0] } }.map(\.folderID))
-        for name in ["Tourr", "Mulige links", "PRs", "Inside live", "Group"] { #expect(!offered.contains(s.ids[name]!), "\(name)") }
+        for name in ["Tourr", "Mulige links", "Group"] { #expect(!offered.contains(s.ids[name]!), "\(name)") }
         let home = FolderMoveTarget.menu(in: s.spaces[1]) { id in (s.items[id]?.children ?? []).compactMap { s.items[$0] } }
         #expect(home.map(\.name) == ["Tourr", "Mulige links"])
         #expect(home.map(\.depth) == [0, 1])
     }
 
     @Test(.bug(id: "bug-1040"))
-    func liveFoldersTabGroupsAndTabsAreNot() {
+    func tabGroupsAndTabsAreNot() {
         let (all, ids, _) = Self.targets()
         let offered = Set(all.map(\.folderID))
-        for name in ["PRs", "Inside live", "Group", "A", "B"] { #expect(!offered.contains(ids[name]!), "\(name)") }
+        for name in ["Group", "A", "B"] { #expect(!offered.contains(ids[name]!), "\(name)") }
     }
     /// bug-1832: the row is found by its own words too. "pin to rel" and "pin to work / bl" find it, "pin to"
     /// alone lists every folder, and the folder's name still finds it by itself; a parent's name doesn't find the folders

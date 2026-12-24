@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import PestoCore
 
@@ -91,6 +92,12 @@ struct DialogPaletteTests {
         #expect([ButtonSize.large, .medium, .small].map(\.corner) == [10, 9, 8])
         for size in [ButtonSize.large, .medium, .small] { #expect(ButtonSize.corner(height: size.height) == size.corner) }
         #expect([32, 26, 22, 18, 12].map { ButtonSize.corner(height: $0) } == [10, 9, 7, 6, 4])
+    }
+
+    /// Back, Forward and Reload are 35.5 pt wide and 28 tall, and lit up as wide boxes.
+    @Test func aGlyphLightsUpInASquare() {
+        #expect(ButtonSize.hoverBox(in: CGSize(width: 35.5, height: 28)) == CGRect(x: 3.75, y: 0, width: 28, height: 28))
+        #expect(ButtonSize.hoverBox(in: CGSize(width: 26, height: 28)) == CGRect(x: 0, y: 1, width: 26, height: 26))
     }
 
     /// The command bar shows more of the page than a dialog, and its addresses still read over a white page or a black one

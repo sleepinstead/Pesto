@@ -18,7 +18,7 @@ public enum LinkTabPlacement {
     }
 
     /// The slot below `source` for a tab a link in it opened, or nil when the tab goes where new tabs
-    /// go (`newTabsAtTop`). A live folder fills itself. A pinned tab's or a favorite's links open in
+    /// go (`newTabsAtTop`). A pinned tab's or a favorite's links open in
     /// Today, the space's (`today`): the first where new tabs go, each later one after its list there
     /// while that list is still where new tabs go (`listWhereNewTabsGo`), as Arc 1.177.0 lines them up.
     /// Without `today` they all go where new tabs go.
@@ -34,10 +34,9 @@ public enum LinkTabPlacement {
         if let p = anchor.parentID, let split = item(p), split.isSplit { anchor = split }
         guard let parentID = anchor.parentID, let parent = item(parentID),
               let at = parent.children.firstIndex(of: anchor.id) else { return nil }
-        // Up to the root: Today, outside any live folder, or Pinned or Favorites, whose links line up in `today`.
+        // Up to the root: Today, or Pinned or Favorites, whose links line up in `today`.
         var cur: SidebarItem? = parent, hops = 0
         while let c = cur, hops < 64 {
-            if c.isLiveFolder { return nil }
             if let kind = c.container {
                 guard case .today = kind else {
                     guard afterEarlierLinks, let today, let index = listWhereNewTabsGo(
@@ -118,22 +117,12 @@ public enum LinkTabPlacement {
         return Slot(parent: groupID, index: atTop ? 0 : group.children.count)
     }
 
-    /// The slot in the group `source` (or the split it's a pane of) is in for a tab a link in it opened. With "Open
-    /// folders on cards" on (`cards`) it is where new tabs go in that group, its top or its end as Settings ▸ Tabs ▸ "New
-    /// tabs at the top" says (`atTop`), for every group in Today at any depth: one a person made, a ⌘-click group or a
-    /// (`inTabGroup`), as before.
-    public static func inGroup(of source: UUID, atTop: Bool, cards: Bool, item: (UUID) -> SidebarItem?) -> Slot? {
-        guard cards else { return inTabGroup(of: source, atTop: atTop, item: item) }
-        guard let found = groupSlot(of: source, atTop: atTop, item: item), case .today = found.section else { return nil }
-        return found.slot
-    }
-
     /// Settings ▸ Links ▸ "Keep links in pinned folders" (Pesto's own, off by default): the slot for a tab a link in `source`
     /// opened when `source` (or the split it's a pane of) is in a folder in Pinned, at any depth: right below `source` in
     /// that folder, after the tabs it opened before, as a Today tab's links line up (`belowSource`) and as Chrome and
     /// Firefox put a link's tab after its opener. Not the folder's top: "New tabs at the top" is for ⌘T's tabs, and a
-    /// link's tab above its source read backwards. Nil for a loose pinned tab, a tab in Today or Favorites, and a tab in a
-    /// live folder, which fills itself; their links keep Arc's rule (`belowSource`, bug-999).
+    /// link's tab above its source read backwards. Nil for a loose pinned tab and a tab in Today or Favorites;
+    /// their links keep Arc's rule (`belowSource`, bug-999).
     public static func inPinnedFolder(of source: UUID, item: (UUID) -> SidebarItem?) -> Slot? {
         guard let found = groupSlot(of: source, atTop: false, item: item), case .pinned = found.section,
               let folder = item(found.slot.parent), var anchor = item(source) else { return nil }
@@ -143,16 +132,14 @@ public enum LinkTabPlacement {
     }
 
     /// Where new tabs go in the group `source` (or the split it's a pane of) is in, at any depth: its top (`atTop`) or its
-    /// end, and the section that group is in. Nil when `source` is no tab, is loose in a section, or is in a live folder
-    /// or a folder inside one, which fills itself.
+    /// end, and the section that group is in. Nil when `source` is no tab or is loose in a section.
     static func groupSlot(of source: UUID, atTop: Bool, item: (UUID) -> SidebarItem?) -> (slot: Slot, section: ContainerKind)? {
         guard let tab = item(source), tab.isTab, var group = tab.parentID.flatMap(item) else { return nil }
         if group.isSplit, let holder = group.parentID.flatMap(item) { group = holder }
         guard group.isFolder else { return nil }
-        // Up to the root, outside any live folder.
+        // Up to the root.
         var cur: SidebarItem? = group, hops = 0
         while let c = cur, hops < 64 {
-            if c.isLiveFolder { return nil }
             if let section = c.container { return (Slot(parent: group.id, index: atTop ? 0 : group.children.count), section) }
             cur = c.parentID.flatMap(item)
             hops += 1

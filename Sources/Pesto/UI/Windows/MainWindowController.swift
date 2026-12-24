@@ -75,8 +75,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     var shownLightMaterial: Bool?
     /// macOS's own Dark, which picks an inactive window's grey under the sidebar (bug-876).
     var shownMacOSDark: Bool?
-    /// Settings ▸ General ▸ "Floating sidebar outline" as the panel last drew it (bug-1277).
-    var shownFloatingSidebarOutline: Bool?
     var lastSidebarWidth: CGFloat = 0
     var commandBarOpenedAt = Date.distantPast
     /// The extension whose popup was open as the command bar came up over it, taking its focus (bug-1654).
@@ -699,11 +697,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
             if mode == .editURL, let peek = self?.sidebarPeek { peek.openCommandBar() } else { self?.openCommandBar(mode, fromSidebarAddress: true) }
         }
         sidebarActions.closeTab = { [weak self] id in self?.closeTab(id, asking: true) }
-        sidebarActions.closeTabAsCommandW = { [weak self] id in self?.closeTab(id, asking: true, commandW: true) }
         sidebarActions.closeTabFromItsMenu = { [weak self] id in self?.closeTab(id, fromItsMenu: true, asking: true) }
         sidebarActions.archiveTab = { [weak self] id in self?.archiveTabAsking(id) }
         sidebarActions.clearToday = { [weak self] space in self?.clearToday(space, fromSidebar: true) }
-        sidebarActions.closeGroup = { [weak self] id, closing in self?.closeGroupAsking(id, closing: closing) }
         sidebarActions.moveBlankWindow = { [weak self] space in
             guard let self else { return }
             self.app.moveBlankWindow(self, toSpace: space)
@@ -754,7 +750,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         sidebarActions.changeSpaceIcon = { [weak self] s, anchor in self?.showSpaceIconPicker(space: s, anchor: anchor) }
         sidebarActions.renameSpace = { [weak self] s in self?.showRenameSpaceDialog(space: s) }
-        sidebarActions.newProfile = { [weak self] id in self?.showNewProfileDialog(forSpace: id) }
         sidebarActions.deleteSpace = { [weak self] s in self?.app.confirmDeleteSpace(s, in: self?.window) }
         sidebarActions.toggleSidebar = { [weak self] in self?.toggleSidebar() }
         // Restoring an archived tab: a toast says where it went and shows it when clicked.
@@ -1269,6 +1264,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         let sourceTab = browsers.downloadSourceTab
         let sourceBrowser = sourceTab.flatMap { browsers.runtime(for: $0)?.browser }
+        defer { if let sourceTab, onlyDownloads(sourceTab, download) { closeTabThatOnlyDownloads(sourceTab, download) } }
         if download.state == .removed {
             // Chrome dropped it from its own list: an extension took it over (Free Download Manager cancels and erases
             // each download it takes) or chrome://downloads removed it. Its row goes (bug-1382). Ids only,
@@ -1313,6 +1309,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         downloadWatchdog.report(download.identifier, active: placed && download.state == .inProgress && !download.paused)
     }
 
+    private func onlyDownloads(_ tab: UUID, _ download: PestoDownloadInfo) -> Bool {
+        guard let browser = browsers.runtime(for: tab)?.browser else { return false }
+        return PeekDownload.closesTab(pinned: store.isPinned(tab), pageCommitted: browser.hasCommittedLoad, canGoBack: browser.canGoBack,
+                                      navigationStarts: browser.navigationStarts,
+                                      placed: download.state != .inProgress || !download.fullPath.isEmpty)
+    }
+
+    /// A turn later: Chromium is still telling of the download, with the page in hand.
+    private func closeTabThatOnlyDownloads(_ tab: UUID, _ download: PestoDownloadInfo) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isTornDown, self.onlyDownloads(tab, download) else { return }
+            PestoLog.note("tab \(tab.uuidString.prefix(8)): its link only downloads, the blank tab closes")
+            self.store.archiveTab(tab, reason: .manual)
+            // ⇧⌘T would download it again.
+            self.store.removeFromArchive(tab)
+        }
+    }
+
     lazy var downloadWatchdog = DownloadWatchdog(history: .shared) { [weak self] t, ending, size in
         guard let self else { return }
         let state: PestoDownloadState = ending == .complete ? .complete : .cancelled
@@ -1334,14 +1348,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     /// Arc's download animation: a download glyph is thrown at the Downloads button from the pointer (DownloadFlight). The
     /// button shows the running downloads' ring (DownloadsButtonView).
     private func flyDownload(_ download: PestoDownloadInfo) {
-        let anchor = sidebarUI.downloadsAnchor, host = anchor?.window
+        let anchor = sidebarUI.downloadsAnchors.shownFirst, host = anchor?.window
         let onSpace = window?.isOnActiveSpace == true && !debugOffActiveSpace
         let shown = host?.isVisible == true && anchor?.isHiddenOrHasHiddenAncestor == false
         // Never at a window on a Space that isn't in front: the flight's panel brought it into view (bug-1459).
         if let window, let anchor, let host,
            DownloadBin.flies(windowVisible: window.isVisible, onActiveSpace: onSpace, buttonShown: shown) {
             let glyph = host.convertToScreen(anchor.convert(anchor.bounds, to: nil))
-            DownloadFlight.launch(over: window, from: NSEvent.mouseLocation, to: NSPoint(x: glyph.midX, y: glyph.midY))
+            let landed = { [weak self, weak anchor] in
+                if !ReduceMotion.isOn, let anchor { DownloadFlight.bounce(anchor) }
+                self?.downloadLanded()
+            }
+            if ReduceMotion.isOn { landed() } else {
+                DownloadFlight.launch(over: window, from: NSEvent.mouseLocation, to: NSPoint(x: glyph.midX, y: glyph.midY), landed: landed)
+            }
             PestoLog.note("Download \(download.identifier) flight: thrown")
         } else {
             PestoLog.note("Download \(download.identifier) flight: none (visible=\(window?.isVisible == true ? 1 : 0) onSpace=\(onSpace ? 1 : 0) button=\(shown ? 1 : 0))")

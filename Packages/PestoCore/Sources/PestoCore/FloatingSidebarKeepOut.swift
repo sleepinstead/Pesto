@@ -25,7 +25,7 @@ public struct FloatingSidebarKeepOut: Equatable {
     /// A popover hanging from it (Change Space Icon…'s picker, a tab's or a folder's), wider than the sidebar: its far
     /// part lies past where the pointer sends the sidebar away, which took the popover along before a pick (bug-1487).
     public var popoverOpen = false
-    /// A sheet on its browser window (Delete Live Folder's confirmation, a share warning): Arc keeps the sidebar out
+    /// A sheet on its browser window (Delete Space's confirmation, a share warning): Arc keeps the sidebar out
     /// under the dim until it is answered, wherever the pointer goes (Arc 1.176, the reporter's capture on bug-1519).
     public var sheetOpen = false
 

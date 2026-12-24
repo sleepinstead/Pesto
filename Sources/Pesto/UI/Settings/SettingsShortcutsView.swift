@@ -35,9 +35,8 @@ final class SettingsShortcutsView: NSView {
 
     private func follow() {
         gate.track({
-            // The commands of cards only while Open folders on cards is on (TabGroupEdits.offers).
-            let bindings = context.bindings, cards = context.store.settings.folderCards
-            rows = bindings.actions.filter { TabGroupEdits.offers(action: $0.id, cards: cards) }
+            let bindings = context.bindings
+            rows = bindings.actions
                 .map { .init(id: $0.id, name: $0.name, section: $0.section, keys: $0.shortcuts, changed: bindings.isOverridden($0.id)) }
             openRequested()
             showList()
@@ -356,7 +355,7 @@ private final class SettingsShortcutList: SettingsLayerView, NSTableViewDataSour
         required init?(coder: NSCoder) { fatalError() }
         override var isFlipped: Bool { true }
         override func draw(_ dirtyRect: NSRect) {
-            Draw.text(title, .systemFont(ofSize: 12, weight: .title), SettingsPalette.faint, in: NSRect(x: 12, y: bounds.height - 23, width: bounds.width - 24, height: 16))
+            Draw.text(title, .systemFont(ofSize: 11, weight: .title), SettingsPalette.faint, in: NSRect(x: 12, y: bounds.height - 23, width: bounds.width - 24, height: 16))
         }
     }
 
@@ -375,7 +374,7 @@ private final class SettingsShortcutList: SettingsLayerView, NSTableViewDataSour
         override func draw(_ dirtyRect: NSRect) {
             let on = (superview as? NSTableRowView)?.isSelected == true
             let caps = row.keys.first?.caps ?? [], keys = caps.isEmpty ? 0 : SettingsKeyCaps.width(caps)
-            Draw.text(row.name, .systemFont(ofSize: 13, weight: .medium), on ? SettingsPalette.mainInk : SettingsPalette.title,
+            Draw.text(row.name, .systemFont(ofSize: 13), on ? SettingsPalette.mainInk : SettingsPalette.title,
                       in: NSRect(x: 12, y: 0, width: bounds.width - 24 - (keys == 0 ? 0 : keys + 10), height: bounds.height))
             SettingsKeyCaps.draw(caps, at: NSPoint(x: bounds.width - 12 - keys, y: (bounds.height - 22) / 2), fill: on ? DialogPalette.dynamic { NSColor($0.button(.main).keyCap) } : SettingsPalette.chosenRow,
                                  ink: on ? SettingsPalette.mainInk : SettingsPalette.title)
@@ -390,15 +389,15 @@ private final class SettingsShortcutDetails: NSView {
     private let bindings: KeyBindingRegistry
     private var id = ""
     private var hasKeys = false
-    private let name = settingsLabel("", 17, 22, .title, SettingsPalette.title, lines: 0)
+    private let name = settingsLabel("", 15, 20, .title, SettingsPalette.title, lines: 0)
     private let about = settingsLabel("", 13, 19, .regular, SettingsPalette.body, lines: 0)
     private let keys = SettingsKeyField()
     private let sharedMark = NSImageView()
-    private let shared = settingsLabel("", 12, 16, .regular, SettingsPalette.warning, lines: 0)
+    private let shared = settingsLabel("", 11, 14, .regular, SettingsPalette.warning, lines: 0)
     private let line = SettingsLayerView(fill: SettingsPalette.hairline)
-    private let asks = settingsLabel("If a site uses it too", 13, 18, .medium, SettingsPalette.title)
+    private let asks = settingsLabel("If a site uses it too", 13, 18, .regular, SettingsPalette.title)
     private let priority = SettingsPopup(label: "If a site uses it too")
-    private let means = settingsLabel("", 12, 16, .regular, SettingsPalette.faint, lines: 0)
+    private let means = settingsLabel("", 11, 14, .regular, SettingsPalette.faint, lines: 0)
     private var reset: FlatButton!
 
     init(bindings: KeyBindingRegistry) {

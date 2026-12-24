@@ -21,8 +21,10 @@ final class DownloadsTrayRowView: NSView, NSDraggingSource {
     /// The Little Window's card (bug-1928): its ✕ shows only while the pointer is over the row.
     private let cancelOnHover: Bool
     private let cancel = DownloadsTrayCancelButton()
-    private let name = NSTextField.sidebarLabel(size: 14)
-    private let age = NSTextField.sidebarLabel(size: 12)
+    /// The Downloads menu's row; the Little Window's card is the larger one.
+    private let small: Bool
+    private let name: NSTextField
+    private let age: NSTextField
     private var downAt: NSPoint?
     /// The hover card (bug-896): the space's hover fill under the pointer, the selected tab's while pressed.
     private let card = CALayer()
@@ -44,17 +46,20 @@ final class DownloadsTrayRowView: NSView, NSDraggingSource {
         }
     }
 
-    init(badgeSide: CGFloat = DownloadBin.rowBadgeSize, cancelOnHover: Bool = false) {
+    init(badgeSide: CGFloat = DownloadBin.rowBadgeSize, cancelOnHover: Bool = false, small: Bool = false) {
+        self.small = small
+        name = .sidebarLabel(size: small ? ListPanelLayout.Small.nameText : 14)
+        age = .sidebarLabel(size: small ? ListPanelLayout.Small.ageText : 12)
         badge = DownloadProgressBadgeView(side: badgeSide)
         self.cancelOnHover = cancelOnHover
         super.init(frame: .zero)
         wantsLayer = true
-        card.cornerRadius = DownloadsTrayRow.corner
+        card.cornerRadius = small ? 8 : DownloadsTrayRow.corner
         card.cornerCurve = .continuous
         card.actions = ["backgroundColor": NSNull(), "position": NSNull(), "bounds": NSNull()]
         layer?.addSublayer(card)
         thumb.wantsLayer = true
-        thumb.layer?.cornerRadius = 6
+        thumb.layer?.cornerRadius = small ? 5 : 6
         thumb.layer?.cornerCurve = .continuous
         thumb.layer?.masksToBounds = true
         thumb.layer?.contentsGravity = .resizeAspectFill
@@ -75,6 +80,8 @@ final class DownloadsTrayRowView: NSView, NSDraggingSource {
     required init?(coder: NSCoder) { fatalError() }
 
     override var isFlipped: Bool { true }
+    /// In a menu that opened by itself the first click counts.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     /// Also when only a thumbnail arrived, and on every progress report.
     func show(_ l: DownloadHistory.Listed) {
@@ -165,8 +172,9 @@ final class DownloadsTrayRowView: NSView, NSDraggingSource {
 
     override func layout() {
         super.layout()
-        let t = DownloadsTrayMetrics.thumbnail, pad = DownloadsTrayRow.pad
-        card.frame = bounds.insetBy(dx: pad, dy: 0)
+        let t = small ? ListPanelLayout.Small.picture : DownloadsTrayMetrics.thumbnail, pad = small ? (bounds.height - t) / 2 : DownloadsTrayRow.pad
+        // In the menu it lights as wide as the rows under it.
+        card.frame = bounds.insetBy(dx: small ? ListPanelLayout.pickInset : pad, dy: small ? ListPanelLayout.pickInset : 0)
         thumb.frame = NSRect(x: 8, y: pad, width: t, height: t)
         let b = badge.side
         badge.frame = NSRect(x: thumb.frame.midX - b / 2, y: thumb.frame.midY - b / 2, width: b, height: b)
@@ -175,8 +183,13 @@ final class DownloadsTrayRowView: NSView, NSDraggingSource {
         // HStack(spacing: 13); VStack(spacing: -1) of 17 + 15 with 1 pt on top, centred. The name ends
         // 8 pt inside the hover card, as it starts 8 pt in from the card's thumbnail, or before the ✕.
         let end = cancel.isHidden ? card.frame.maxX : cancel.frame.minX
-        let x = 8 + t + 13, w = max(0, end - 8 - x)
+        let x = 8 + t + (small ? 9 : 13), w = max(0, end - 8 - x)
         let top = pad + (t - 32) / 2 + 1
+        if small {
+            name.frame = NSRect(x: x - SidebarText.inset, y: 5, width: w + 2 * SidebarText.inset, height: 16)
+            age.frame = NSRect(x: x - SidebarText.inset, y: 20, width: w + 2 * SidebarText.inset, height: 14)
+            return
+        }
         name.frame = NSRect(x: x - SidebarText.inset, y: top, width: w + 2 * SidebarText.inset, height: 17)
         age.frame = NSRect(x: x - SidebarText.inset, y: top + 16, width: w + 2 * SidebarText.inset, height: 15)
     }
@@ -286,6 +299,7 @@ private final class DownloadsTrayCancelButton: NSView {
 
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     private func refresh() {
         layer?.backgroundColor = boxShown ? boxFill.cgColor : nil

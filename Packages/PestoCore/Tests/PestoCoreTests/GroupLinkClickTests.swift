@@ -149,17 +149,11 @@ struct GroupLinkClickTests {
         }
     }
 
-    /// A live folder fills itself and takes nothing dropped into it, and a folder of favorites isn't a sidebar group: a
-    /// ⌥⇧-click from their tabs stays a Shift-click. A split loose in Today is no group either.
-    @Test func liveFoldersFavoritesFoldersAndLooseSplitsAreNoGroup() {
+    /// A folder of favorites isn't a sidebar group: a
+    /// ⌥⇧-click from its tabs stays a Shift-click. A split loose in Today is no group either.
+    @Test func favoritesFoldersAndLooseSplitsAreNoGroup() {
         var pinned = SidebarItem.container(.pinned(spaceID: space))
-        var live = SidebarItem.folder("Pull requests", parent: pinned.id)
-        live.liveFolder = LiveFolderData()
-        var inLive = SidebarItem.folder("Repo", parent: live.id)
-        let livePage = tab(live.id), innerPage = tab(inLive.id)
-        inLive.children = [innerPage.id]
-        live.children = [livePage.id, inLive.id]
-        pinned.children = [live.id]
+        pinned.children = []
         var favorites = SidebarItem.container(.favorites(spaceID: space))
         var favoriteFolder = SidebarItem.folder("Daily", parent: favorites.id)
         let favoritePage = tab(favoriteFolder.id)
@@ -170,8 +164,8 @@ struct GroupLinkClickTests {
         let pane = tab(split.id)
         split.children = [pane.id]
         today.children = [split.id]
-        let item = lookup([pinned, live, inLive, livePage, innerPage, favorites, favoriteFolder, favoritePage, today, split, pane])
-        for id in [livePage.id, innerPage.id, favoritePage.id, pane.id] {
+        let item = lookup([pinned, favorites, favoriteFolder, favoritePage, today, split, pane])
+        for id in [favoritePage.id, pane.id] {
             #expect(GroupLinkClick.slot(Self.link, from: id, clickModifiers: Self.option | Self.shift, clickAge: 0.05, enabled: true,
                                         atTop: false, item: item) == nil)
         }

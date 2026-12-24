@@ -9,10 +9,10 @@ import Testing
     }
 
     @Test func everyPageHasSomethingAndAWayThere() {
-        #expect(SettingsPage.sections == [.general, .tabs, .toolbar, .sidebar, .privacy, .profiles, .extensions, .shortcuts, .advanced])
+        #expect(SettingsPage.sections == [.general, .appearance, .sidebar, .toolbar, .tabs, .links, .spaces, .profiles, .downloads, .privacy, .extensions, .shortcuts, .advanced])
         for page in SettingsPage.allCases {
             #expect(!SettingsCatalog.sections(page).isEmpty, "\(page)")
-            guard let parent = page.parent, page != .profile else { continue }   // a profile opens from the list of them
+            guard let parent = page.parent, page != .profile, page != .space else { continue }   // these open from the list of them
             #expect(parent.parent == nil, "\(page) is one row deep")
             let opened = SettingsCatalog.sections(parent).flatMap(\.rows).contains {
                 if case .page(page) = $0.control { return true }
@@ -21,7 +21,18 @@ import Testing
             #expect(opened, "\(parent) has a row for \(page)")
         }
         #expect(Set(SettingsPage.allCases.map(\.title)).count == SettingsPage.allCases.count)
-        #expect(SettingsPage.folders.path == "sidebar/folders" && SettingsPage.privacy.path == "privacy")
+        #expect(SettingsPage.peek.path == "links/peek" && SettingsPage.privacy.path == "privacy")
+    }
+
+    /// The owner's own pages (24 Dec 2026): how Pesto looks was a box on General, and downloads were split between Toolbar and each profile.
+    @Test func appearanceAndDownloadsHaveTheirOwnPages() throws {
+        for title in ["Theme", "Darken light websites", "Sites kept light", "Page edges", "Rounded corners"] {
+            #expect(SettingsCatalog.row(title, on: .appearance) != nil && SettingsCatalog.row(title, on: .general) == nil, "\(title)")
+        }
+        #expect(SettingsCatalog.sections(.downloads).first?.hosted == .downloads, "where each profile saves its files")
+        #expect(SettingsCatalog.row("Downloads button", on: .downloads) != nil && SettingsCatalog.row("Downloads button", on: .toolbar) == nil)
+        #expect(SettingsCatalog.entries.filter { $0.title == "Download location" }.map(\.page) == [.downloads])
+        #expect(Set(SettingsPage.sections.map(\.symbol)).count == SettingsPage.sections.count, "a symbol each")
     }
 
     @Test func rowsHaveTheirOwnNamesAndNoPageIsAWall() {
@@ -32,14 +43,22 @@ import Testing
         }
     }
 
-    /// Every row has an icon, and every icon named is a row's: a renamed row would lose its own without a word.
-    @Test func everyRowHasAnIcon() {
+    /// The owner's choice (24 Dec 2026): "Import", not "Import…".
+    @Test func buttonsHaveNoDots() {
         for (page, row) in Self.rows {
-            if case .app(.toolbarButtons) = row.control { continue }   // a row for each button, with the button's glyph
-            #expect(row.tile != nil, "\(page) \(row.title)")
+            if case .button(let title, _) = row.control { #expect(!title.contains("…") && !title.contains("..."), "\(page) \(row.title): \(title)") }
         }
-        for (page, title) in SettingsIcons.named {
-            #expect(SettingsCatalog.row(title, on: page) != nil, "\(page) has no row “\(title)”")
+    }
+
+    /// As in Dia (the owner, 24 Dec 2026: "not everywhere an icon is needed"): content blocking, and the toolbar's buttons, whose
+    /// glyph is what the row is about. A box has them on all its rows or on none, so its names line up.
+    @Test func iconsOnlyWhereTheySayMore() {
+        for page in SettingsPage.allCases {
+            for section in SettingsCatalog.sections(page) {
+                let tiles = section.rows.filter { if case .app(.toolbarButtons) = $0.control { return false } else { return true } }.map { $0.tile != nil }
+                let expected = section.title == "Content blocking" || section.title == "Left buttons"
+                #expect(tiles.allSatisfy { $0 == expected }, "\(page) \(section.title)")
+            }
         }
         for button in ToolbarOptions.Button.trailing { #expect(SettingsCatalog.toolbarRow(button).tile != nil) }
     }
@@ -59,7 +78,7 @@ import Testing
         #expect(Set(used).count == used.count)
         #expect(Set(used) == Set(SettingsPicture.allCases))
         func pictures(_ title: String, _ page: SettingsPage) -> [SettingsPicture]? { SettingsCatalog.row(title, on: page)?.pictures }
-        #expect(pictures("Theme", .general) == [.themeAutomatic, .themeLight, .themeDark])
+        #expect(pictures("Theme", .appearance) == [.themeAutomatic, .themeLight, .themeDark])
         #expect(pictures("Add new tabs", .tabs) == [.tabsAtTop, .tabsAtBottom])
         #expect(pictures("Position", .sidebar) == [.sidebarLeft, .sidebarRight])
         #expect(pictures("Show in", .toolbar) == [.addressInToolbar, .addressInSidebar])
@@ -68,7 +87,7 @@ import Testing
     /// The switches that became pictures write the setting they always did.
     @Test func picturesThatWereSwitches() throws {
         for (title, page, path) in [("Add new tabs", SettingsPage.tabs, \AppSettings.newTabsAtTop), ("Four panes", .splitView, \.splitGrid),
-                                    ("Style", .player, \.playerWithArtwork)] {
+                                    ("Style", .sidebar, \.playerWithArtwork)] {
             let row = try #require(SettingsCatalog.row(title, on: page))
             guard case .choice(let titles, _, let set) = row.control else { return #expect(Bool(false), "\(title)") }
             let on = title == "Add new tabs" ? 0 : 1
@@ -127,13 +146,13 @@ import Testing
             if let on = row.hangsOn { #expect(SettingsCatalog.row(on, on: page) != nil && on != row.title, "\(page) \(row.title)") }
             if !row.shows(AppSettings()) { #expect(row.hangsOn != nil, "\(page) \(row.title)") }
         }
-        let entry = try #require(SettingsCatalog.entries.first { $0.title == "Site icons on folders" })
+        let entry = try #require(SettingsCatalog.entries.first { $0.title == "Links to other sites from every tab" })
         var s = AppSettings()
-        s.folderCards = false
-        #expect(SettingsCatalog.target(for: entry, in: s).highlight == "Open folders on cards")
-        s.folderCards = true
-        #expect(SettingsCatalog.target(for: entry, in: s).highlight == "Site icons on folders")
-        #expect(SettingsCatalog.target(for: entry, in: s).page == .folders)
+        s.peekLinksToOtherSites = false
+        #expect(SettingsCatalog.target(for: entry, in: s).highlight == "Links to other sites from pinned tabs")
+        s.peekLinksToOtherSites = true
+        #expect(SettingsCatalog.target(for: entry, in: s).highlight == "Links to other sites from every tab")
+        #expect(SettingsCatalog.target(for: entry, in: s).page == .peek)
         // Two deep: its parent is hidden as well while the address bar is in the sidebar.
         let wait = try #require(SettingsCatalog.entries.first { $0.title == "Slide in without waiting" })
         s.addressBarPlacement = .sidebar
@@ -145,13 +164,13 @@ import Testing
     @Test func backAndForward() {
         var h = SettingsHistory()
         #expect(h.current.page == .general && !h.canGoBack && !h.canGoForward)
-        h.open(.init(.sidebar))
-        h.open(.init(.folders))
-        h.open(.init(.folders))
+        h.open(.init(.links))
+        h.open(.init(.peek))
+        h.open(.init(.peek))
         h.back()
-        #expect(h.current.page == .sidebar && h.canGoForward)
+        #expect(h.current.page == .links && h.canGoForward)
         h.forward()
-        #expect(h.current.page == .folders && !h.canGoForward)
+        #expect(h.current.page == .peek && !h.canGoForward)
         h.back()
         h.open(.init(.privacy))
         #expect(!h.canGoForward, "a new page ends what was ahead")
@@ -164,6 +183,68 @@ import Testing
         h.open(.init(.profile, profile: b))
         h.back()
         #expect(h.current.profile == a)
+        h.open(.init(.space, space: b))
+        #expect(h.current.space == b && h.current.profile == nil)
+    }
+
+    /// What the space's right-click menu no longer has is found on Spaces (the owner, 24 Dec 2026).
+    @Test func aSpacesOptionsAreInSettings() {
+        #expect(SettingsPage.space.parent == .spaces && SettingsCatalog.sections(.spaces).first?.hosted == .spaces)
+        for words in ["space profile", "space search engine", "default container", "turn space into folder"] {
+            #expect(SettingsSearch.results(for: words).contains { $0.page == .spaces }, "\(words)")
+        }
+    }
+
+    /// The owner found Settings cluttered (24 Dec 2026): what belongs together is on one page, and only long lists open another.
+    @Test func whatBelongsTogetherIsOnOnePage() {
+        func has(_ page: SettingsPage, _ titles: String...) {
+            for t in titles { #expect(SettingsCatalog.row(t, on: page) != nil, "\(page) has “\(t)”") }
+        }
+        has(.general, "Restore windows from last time", "Warn before quitting", "Keep in the menu bar", "Search engine", "Quick Actions", "Recent tabs")
+        has(.tabs, "New tab opens", "Add new tabs", "Load when Pesto opens", "Picture in Picture when you leave a video")
+        has(.links, "Switch to new tabs right away", "Link rules", "Installed sites")
+        has(.sidebar, "Tab height", "Favorites per row", "Show in the sidebar")
+        has(.spaces, "Swipe to switch spaces", "Share across spaces")
+        has(.advanced, "Free memory from unused tabs", "Power saving")
+        #expect(SettingsPage.allCases.count - SettingsPage.sections.count <= 12, "pages behind a row")
+        for page in SettingsPage.sections where page != .toolbar {
+            #expect(SettingsCatalog.sections(page).flatMap(\.rows).count <= 16, "\(page) is short enough to look through")
+        }
+    }
+
+    /// The owner took these out of Settings (24 Dec 2026).
+    @Test func whatWasTakenOutIsNotListed() {
+        for title in ["Liquid Glass", "Sidebar controls", "Glow on the open tab", "Outline when it floats", "Outline in the site’s colors", "Stretch the last row",
+                      "Fit more in a narrow sidebar", "Open folders on cards", "Site icons on folders", "Loaded tabs stay in sight", "New folders at the top",
+                      "Emoji and more icons"] {
+            #expect(!SettingsCatalog.entries.contains { $0.title == title }, "\(title)")
+        }
+    }
+
+    /// A settings.json from before, and one another Mac still sends, load as if those were never there, and saving drops them.
+    @Test func whatWasTakenOutIsReadPast() throws {
+        let old = Data(#"""
+        {"tabHeight": 40, "liquidGlassSidebarControls": true, "glassStyle": "clear", "sidebarGlassActiveOnly": true,
+         "sidebarGlassMonochromeTint": true, "sidebarGlassOpacity": 20, "selectedTabGlow": "full", "floatingSidebarOutline": false,
+         "favoriteLogoOutline": true, "stretchLastFavoritesRow": true, "narrowSidebar": true, "folderCards": true,
+         "siteIconsOnFolders": false, "moreFolderIcons": true, "showLoadedTabsInClosedFolders": true, "newFoldersAtTop": true,
+         "recentGroupColors": ["#12A5A8", 3]}
+        """#.utf8)
+        let kept = try JSONDecoder().decode(AppSettings.self, from: Data(#"{"tabHeight": 40}"#.utf8))
+        let loaded = try JSONDecoder().decode(AppSettings.self, from: old)
+        #expect(loaded == kept && loaded.tabHeight == 40, "the rest as it was")
+        #expect(SettingsMerge.merge(base: kept, local: kept, remote: loaded, remoteData: old) == kept)
+        let saved = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(loaded)) as? [String: Any])
+        for key in ["liquidGlassSidebarControls", "glassStyle", "sidebarGlassOpacity", "selectedTabGlow", "narrowSidebar", "folderCards",
+                    "moreFolderIcons", "newFoldersAtTop", "recentGroupColors"] {
+            #expect(saved[key] == nil, "\(key)")
+        }
+    }
+
+    /// The pages that are lists were built on the first look at them, which took a moment.
+    @Test func pagesAreMadeAhead() {
+        #expect(Set(SettingsPage.sections).isSubset(of: SettingsPage.madeAhead))
+        #expect(Set(SettingsPage.allCases).subtracting(SettingsPage.madeAhead) == [.profile, .space, .performance])
     }
 
     @Test func resettingTheToolbar() {

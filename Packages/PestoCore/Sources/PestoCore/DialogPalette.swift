@@ -45,7 +45,7 @@ public struct DialogPalette: Equatable, Sendable {
     /// How dark the browser window goes under Settings.
     public var dimOpacity: Double
 
-    /// The command bar's tint, thinner than `glass`: as large as it is over the page, the dialogs' looked solid.
+    /// The command bar's tint and the menus', thinner than `glass`: over the page, the dialogs' looked solid on them.
     public var barGlass: ButtonColors.Fill { .init(glass.color, isDark ? 0.50 : 0.60) }
     /// The command bar's words that come second, as `ink` at this opacity: readable on a white page and a black one.
     public var barQuietOpacity: Double { isDark ? 0.60 : 0.56 }
@@ -188,6 +188,12 @@ public struct ButtonSize: Equatable, Sendable {
         if height >= 32 { return large.corner }
         if height >= 26 { return medium.corner }
         return min(small.corner, (height / 3).rounded())
+    }
+
+    /// The box behind a glyph under the pointer: a square in the button's middle, however wide the room it takes.
+    public static func hoverBox(in size: CGSize) -> CGRect {
+        let side = min(size.width, size.height)
+        return CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
     }
 }
 

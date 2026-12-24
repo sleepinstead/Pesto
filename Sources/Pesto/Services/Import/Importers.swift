@@ -14,12 +14,8 @@ struct ImportedItem {
     var createdAt = Date()
     /// Cached favicon file in the source browser, if any.
     var faviconPath: String?
-    /// A live folder's source and filter (Arc's GitHub live folder, bug-215): it keeps refreshing.
-    var liveFolder: LiveFolderData?
     /// An imported folder's custom icon (Arc: `data.list.customInfo.iconType`).
     var folderIconPick: FolderIconPick? = nil
-    /// The live item a tab in a live folder stands for (Arc: `liveItemID.url`).
-    var liveItemURL: String?
     /// The source's list a favorite came from, when it isn't its space's (Arc: the Top Apps
     /// container a space shows or borrows). The favorites tile counts each list once.
     var favoritesList: String?
@@ -290,14 +286,14 @@ enum ArcImporter {
                     return nil
                 }
                 return ImportedItem(customTitle: custom, pageTitle: tab["savedTitle"] as? String ?? "", url: u, createdAt: created,
-                                    faviconPath: faviconFile(forItemID: id), liveItemURL: tagged(tab["liveItemID"], "url"))
+                                    faviconPath: faviconFile(forItemID: id))
             }
             if let list = dataDict["list"] as? [String: Any] {
                 let iconType = (list["customInfo"] as? [String: Any])?["iconType"] as? [String: Any]
                 let folderIcon = FolderIconPick.fromArcIconType(iconType, symbolExists: { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil })
                 return ImportedItem(customTitle: custom, pageTitle: custom ?? "Folder", url: nil, isFolder: true,
                                     children: childIDs.compactMap(convert), createdAt: created,
-                                    liveFolder: liveFolder(list["automaticLiveFolderData"]), folderIconPick: folderIcon)
+                                    folderIconPick: folderIcon)
             }
             if dataDict["splitView"] != nil || dataDict["tabGroup"] != nil {
                 // A split view comes over as a split of its panes (bug-979); with one pane left it is that
@@ -418,23 +414,6 @@ enum ArcImporter {
             plan.settings.linkRoutes = (lroot["rules"] as? [[String: Any]] ?? []).compactMap { linkRoute($0, spaceTitles: spaceTitleByID) }
         }
         return plan
-    }
-
-    /// Arc's `automaticLiveFolderData` for a GitHub folder: `dataSource {github: {}}`, `filter
-    /// {github: {_0: {attributes, hiddenRepositories [{owner, name}]}}}`, `hiddenItems [{url: {_0}}]`.
-    /// Its `lastFetch` stays behind, so the folder refreshes as soon as Pesto runs (bug-215).
-    static func liveFolder(_ value: Any?) -> LiveFolderData? {
-        guard let data = value as? [String: Any], (data["dataSource"] as? [String: Any])?["github"] != nil else { return nil }
-        var live = LiveFolderData()
-        if let filter: [String: Any] = tagged(data["filter"], "github") {
-            if let bits = filter["attributes"] as? Int { live.filter.attributes = GitHubLiveFilter.Attributes(rawValue: bits).intersection(.all) }
-            live.filter.hiddenRepositories = (filter["hiddenRepositories"] as? [[String: Any]] ?? []).compactMap { r in
-                guard let owner = r["owner"] as? String, let name = r["name"] as? String else { return nil }
-                return "\(owner)/\(name)"
-            }
-        }
-        live.hiddenItems = (data["hiddenItems"] as? [Any] ?? []).compactMap { tagged($0, "url") }
-        return live
     }
 
     /// One Air Traffic Control rule: `sourceComponents[0].componentType.urlMatch` is
@@ -690,9 +669,7 @@ extension SidebarStore {
         func insert(_ items: [ImportedItem], into parent: UUID, skip: Set<String>, pinned: Bool) {
             var skip = skip
             for it in items {
-                if let live = it.liveFolder {
-                    insertLiveFolder(it, live, into: parent, pinned: pinned)
-                } else if let layout = it.split {
+                if let layout = it.split {
                     // Arc's split (bug-979): its panes as tabs, then one split of them in their place. Panes
                     // already here (an earlier import) stay where they are.
                     var ids: [UUID: Int] = [:]
@@ -743,33 +720,12 @@ extension SidebarStore {
             // not from when the tab was made (Dia keeps tabs for weeks with auto-clean off).
             if var t = tab.tab {
                 t.timeLastActiveAt = pinned ? it.createdAt : clock.now
-                if self.items[parent]?.isLiveFolder == true { t.liveItemURL = it.liveItemURL }
                 if let key = ownIconKey(it.faviconPath, url: it.url, tabID: tab.id) { t.faviconKey = key }
                 tab.data = .tab(t)
             }
             insertItem(tab, into: parent, at: nil)
             result.tabs += 1
             return tab.id
-        }
-
-        // A space has one GitHub live folder: importing again fills the one it has.
-        func insertLiveFolder(_ it: ImportedItem, _ live: LiveFolderData, into parent: UUID, pinned: Bool) {
-            guard let sid = self.spaceID(ofItem: parent), !isIncognito(space: sid) else { return }
-            let folder: SidebarItem
-            if let existing = self.liveFolder(live.source, inSpace: sid) {
-                folder = existing
-            } else {
-                folder = createFolder(named: it.customTitle ?? it.pageTitle, in: parent, open: false)
-                self.items[folder.id]?.liveFolder = live
-                result.folders += 1
-            }
-            // A child that stands for no live item stays out, a folder with every tab in it.
-            func tabs(_ item: ImportedItem) -> [ImportedItem] { item.isFolder ? item.children.flatMap(tabs) : [item] }
-            for tab in it.children.filter({ $0.liveItemURL == nil }).flatMap(tabs) {
-                result.report[.tabs].copied -= 1
-                if let url = tab.url { result.report[.tabs].skipped.append(ImportSkip(title: tab.customTitle ?? tab.pageTitle, url: url, reason: .notALiveItem)) }
-            }
-            insert(it.children.filter { $0.liveItemURL != nil }, into: folder.id, skip: existingURLs(under: folder.id), pinned: pinned)
         }
 
         let current = focusedSpace.favoritesContainerID

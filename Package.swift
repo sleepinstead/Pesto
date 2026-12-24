@@ -10,15 +10,12 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .executable(name: "Pesto", targets: ["Pesto"]),
-        .executable(name: "PestoPluginHost", targets: ["PestoPluginHost"]),
     ],
     targets: [
         // The desktop build names the shared model module PestoCore. The standalone
         // package retains its own module name for existing external consumers.
         .target(name: "PestoCore", path: "Packages/PestoCore/Sources/PestoCore",
                 swiftSettings: [.unsafeFlags(["-file-prefix-map", "\(Context.packageDirectory)/Packages/PestoCore/Sources/PestoCore=PestoCore"])]),
-        .executableTarget(name: "PestoPluginHost", path: "Sources/PestoPluginHost",
-                          linkerSettings: [.linkedFramework("JavaScriptCore")]),
         // The bridge lives in Chrome's framework (engine/chromium/pesto/bridge.mm); this target is its header.
         .target(
             name: "PestoEngine",

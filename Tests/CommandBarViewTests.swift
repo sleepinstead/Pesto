@@ -91,6 +91,7 @@ enum CommandBarViewTests {
         aNarrowSidebarsButtonStandsStill(favicons: favicons)
         sidebarButtonDoesNotHop(favicons: favicons)
         addressShowsItsButtonsUnderThePointer()
+        theToolbarsHoverBoxesAreSquare()
         suggestionsHangUnderTheAddress(engine: engine, store: store, favicons: favicons)
         floatingToolbarStaysWhileItsAddressIsEdited()
         tipShowsWhereTheBarDoesNotFit(favicons: favicons)
@@ -264,6 +265,7 @@ enum CommandBarViewTests {
         dock.layoutSubtreeIfNeeded()
         window.orderFront(nil)
         expect(ui.downloadsAnchor === toolbars, "from the keyboard it is the toolbar's")
+        expect(ui.downloadsAnchors.shownFirst !== toolbars, "a download that starts flies to the sidebar's")
         guard let downloads = all(SidebarGlyphButton.self, in: dock).first(where: { $0.accessibilityLabel() == "Downloads" }) else { return expect(false, "the dock has Downloads") }
         click(downloads.convert(NSPoint(x: downloads.bounds.midX, y: downloads.bounds.midY), to: nil), in: window)
         expect(from === downloads, "pressed in the sidebar, the list hangs from the sidebar's button")
@@ -539,6 +541,22 @@ enum CommandBarViewTests {
     }
 
     /// A press and release at a point of the window, as AppKit routes the pointer's.
+    /// Back, Forward and Reload are 35.5 pt wide and 28 tall, and lit up as wide boxes under the pointer.
+    // promise: bug-2295
+    @MainActor private static func theToolbarsHoverBoxesAreSquare() {
+        let store = SidebarStore(), ui = SidebarUIState()
+        ui.windowID = store.activeWindowID
+        store.selectTab(store.createTab(url: "https://a.example/page", title: "A page").id)
+        let bar = PaneToolbarView(paneTabID: nil, store: store, ui: ui, actions: SidebarActions())
+        bar.frame = NSRect(x: 0, y: 0, width: 1000, height: 42)
+        bar.layoutSubtreeIfNeeded()
+        let buttons = bar.subviews.compactMap { $0 as? ToolbarGlyphButton }
+        expect(buttons.contains { $0.accessibilityLabel() == "Refresh" }, "the bar has its buttons (\(buttons.map { $0.accessibilityLabel() ?? "" }))")
+        for b in buttons where b.accessibilityLabel()?.hasPrefix("Add") != true {
+            expect(b.hoverBox.width == b.hoverBox.height && b.hoverBox.midX == b.bounds.midX, "\(b.accessibilityLabel() ?? ""): its hover box is a square (\(b.hoverBox))")
+        }
+    }
+
     /// The pointer over the page's address: a box as tall as Dia's behind it, with Copy Link, Pin Tab and Site Settings at its end;
     /// away from it, the address alone. The box was 24 pt tall and had no buttons.
     // promise: bug-2289

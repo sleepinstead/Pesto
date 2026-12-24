@@ -39,7 +39,7 @@ def check_binary(path):
 
 assert info(app/'Info.plist')['CFBundleIdentifier'] == bundle
 assert info(fw/'Resources/Info.plist')['CFBundleIdentifier'].startswith(bundle + '.')
-for binary in [app/'MacOS/Pesto',app/'MacOS/PestoPluginHost',framework]:
+for binary in [app/'MacOS/Pesto',framework]:
     check_binary(binary)
 helpers = list((fw/'Versions/Current/Helpers').glob('*.app'))
 assert any('Renderer' in p.name for p in helpers)

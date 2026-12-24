@@ -69,21 +69,19 @@ sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$(date +%s)/g" resources/Info.
 # The engine reads the key under this name.
 if [[ -n "${PESTO_GOOGLE_API_KEY:-}" ]]; then plutil -insert PstGoogleAPIKey -string "$PESTO_GOOGLE_API_KEY" "$APP/Contents/Info.plist"; fi
 cp "$BIN/Pesto" "$M/Pesto"
-cp "$BIN/PestoPluginHost" "$M/"
-scripts/check-load-paths.sh --strip "$M/Pesto" "$M/PestoPluginHost"
+scripts/check-load-paths.sh --strip "$M/Pesto"
 # Keep debug symbols in the build directory, outside the distributed app.
-xcrun strip -S -x "$M/Pesto" "$M/PestoPluginHost"
+xcrun strip -S -x "$M/Pesto"
 cp resources/{Pesto.icns,Pesto.sdef,Pesto.html} LICENSE "$R/"
 for doc in PRIVACY TERMS THIRD_PARTY_NOTICES; do python3 -I scripts/legal-page.py "$doc.md" "$R/$doc.html"; done
 cp resources/brand/{pesto.png,ravioli.png,horizon.heic} "$R/brand/"
 cp -R resources/blocklist/{adaway.txt,anudeep.txt,NOTICE.txt,chromium,*.js} "$R/blocklist/"
-cp -R resources/{browsers,licenses,fonts,live-folder-plugins} "$R/"
+cp -R resources/{browsers,licenses,fonts} "$R/"
 cp engine/chromium/patches/ungoogled/LICENSE "$R/licenses/ungoogled-chromium.txt"
 cp -cRp "$ENGINE" "$F/"
 node scripts/pesto-resources.mjs "$F/Pesto Browser.framework/Resources" --brand
 for helper in "$F/Pesto Browser.framework/Versions/Current/Helpers"/*.app; do codesign --force --sign - --preserve-metadata=identifier,entitlements,flags "$helper"; done
 codesign --force --sign - "$F/Pesto Browser.framework"
-codesign --force --sign - "$M/PestoPluginHost"
 codesign --force --sign - "$APP"
 scripts/check-load-paths.sh "$APP"
 codesign --verify --deep --strict "$APP"

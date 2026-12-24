@@ -29,6 +29,7 @@ enum ListPopoverTests {
         try menuOfCommands()
         closesUnderADialog()
         closesOnEscapeAnywhere()
+        opensByItself()
         print("ListPopoverTests: \(checks) checks passed")
     }
 
@@ -89,7 +90,7 @@ enum ListPopoverTests {
             let list = ListPopoverView(width: ListPopover.Metrics.menuWidth, search: nil)
             var ran: [String] = []
             list.onRun = { _ = $0.run?() }
-            let groups = NewItemMenu.groups(folder: "New Folder", cards: false, canSplit: false, incognito: false)
+            let groups = NewItemMenu.groups(canSplit: false, incognito: false)
             list.set(Array(groups.map { $0.map { row in
                 ListPopover.Row(title: row.title, symbol: row.symbol, trailing: row.action == "newTab" ? .text("⌘T") : .none,
                                 run: row.enabled ? { ran.append(row.title); return false } : nil)
@@ -157,6 +158,56 @@ enum ListPopoverTests {
         escape()
         expect(closed, "Escape in the browser's window closes the list")
         window.close()
+    }
+}
+
+extension ListPopoverTests {
+    /// A starting download's menu: the keyboard stays with the page, it is small, and one that was asked for doesn't leave.
+    @MainActor
+    fileprivate static func opensByItself() {
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 500, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        func wait(_ seconds: TimeInterval) {
+            let end = Date(timeIntervalSinceNow: seconds)
+            while Date() < end { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05)) }
+        }
+        func open(byItself: Bool, closed: @escaping () -> Void) -> ListPopover {
+            let panel = ListPopover(kind: "downloads", anchor: window.contentView!, side: .above, alignedRight: false, search: ("Search downloads", ""),
+                                    width: ListPanelLayout.Small.width, look: .small) { _ in
+                [.note("No downloads yet"), .separator, .init(title: "Open Downloads Folder", symbol: "folder") { false }, .init(title: "Show All Downloads", symbol: "arrow.down.circle") { false }]
+            } onClose: { closed() }
+            panel.leavesByItself = byItself
+            panel.leavesAfter = 1.2
+            panel.show()
+            return panel
+        }
+        var left = false, closed = false
+        let own = open(byItself: true) { left = true }
+        expect(!own.isKeyWindow && own.isVisible, "opened by itself it leaves the keyboard alone")
+        expect(own.frame.width == ListPanelLayout.Small.width, "the small list's width, not \(own.frame.width)")
+        wait(0.7)
+        expect(!left, "still there before its time")
+        own.stay()
+        wait(0.8)
+        expect(!left, "another download keeps it")
+        wait(1)
+        expect(left, "gone once nobody used it")
+        let asked = open(byItself: false) { closed = true }
+        wait(1.6)
+        expect(!closed, "one that was asked for stays")
+        asked.dismiss()
+        window.close()
+        let list = ListPopoverView(width: ListPanelLayout.Small.width, search: ("Search downloads", ""), look: .small)
+        let links: [ListPopover.Row] = [.separator, .init(title: "Open Downloads Folder", symbol: "folder") { false }, .init(title: "Show All Downloads", symbol: "arrow.down.circle") { false }]
+        list.set([.note("No downloads yet")] + links, keepingSelection: false)
+        expect(list.wantedHeight == ListPanelLayout.Small.height(downloads: 0, links: 2), "the empty list's height, not \(list.wantedHeight)")
+        expect(list.selected == 2, "the first row is picked, not \(String(describing: list.selected))")
+        list.picksFirst = false
+        list.set([.note("No downloads yet")] + links, keepingSelection: false)
+        expect(list.selected == nil, "without the keyboard no row looks picked")
+        list.set((0..<DownloadBin.listed).map { _ in .init(title: "file", view: NSView(), viewHeight: ListPanelLayout.Small.download) } + links, keepingSelection: false)
+        expect(list.wantedHeight == 308, "the full list's height, not \(list.wantedHeight)")
     }
 }
 

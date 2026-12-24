@@ -71,12 +71,6 @@ public struct TabData: Codable, Equatable, Sendable {
     public var customIconKey: String?
     /// Favorite tile background as "#RRGGBB". nil is the theme's tile fill.
     public var tileColor: String?
-    /// The live folder item this tab shows (Arc: liveItemID.url), e.g. a pull request URL.
-    public var liveItemURL: String?
-    /// Line under the title that the live folder writes (a pull request's author).
-    public var liveSubtitle: String?
-    /// When its pull request left the live folder's results; the tab goes after a grace period.
-    public var liveGoneAt: Date?
     /// The page's toolbar colour as last reported (TabRuntime.themeColor). A slept or restored
     /// tab's toolbar keeps it while the page loads again, as Arc's does.
     public var themeColor: String?
@@ -116,14 +110,12 @@ public struct TabData: Codable, Equatable, Sendable {
         self.faviconKey = URL(string: url)?.host
     }
 
-    /// The line under the tab's title in the sidebar. Arc 1.171 (TabCellState.subtitle) has only
-    /// two: the host and port of a site in developer mode (bug-88), else a live folder pull
-    /// request's author. A pinned tab that left its page shows Arc's slash, never its host (bug-139).
+    /// The line under the tab's title in the sidebar, as Arc 1.171 has it (TabCellState.subtitle): the host and port of
+    /// a site in developer mode (bug-88). A pinned tab that left its page shows Arc's slash, never its host (bug-139).
     public func sidebarSubtitle(developerMode: Bool) -> String? {
         if developerMode, let u = URL(string: url), let host = u.host?.replacingOccurrences(of: "www.", with: "") {
             return u.port.map { "\(host):\($0)" } ?? host
         }
-        if let liveSubtitle, URL(string: url)?.host == "github.com" { return liveSubtitle }
         return nil
     }
 }
@@ -210,15 +202,12 @@ public struct SidebarItem: Identifiable, Codable, Equatable, Sendable {
     /// knows only Arc's 24 glyphs fails the whole file on a `folderSymbol` it can't read, and skips this one (the
     /// folder then has no icon there, and saving drops it).
     public var folderSystemSymbol: String? = nil
-    /// An emoji picked with Change Icon… under Settings ▸ Tabs ▸ "More folder icons" (`FolderIconLook`). A key of its own,
+    /// An emoji an older Pesto gave the folder. Kept as saved, no longer drawn. A key of its own,
     /// as `folderSystemSymbol` is: a Pesto from before it reads the folder with no icon, and drops the emoji when it saves.
     public var folderEmoji: String? = nil
-    /// Under "More folder icons", the folder's icon in the glyph's place (Replace Folder), not inside it (Inside Folder,
-    /// Arc's). Saved only when set.
+    /// An older Pesto drew the folder's icon in the glyph's place, not inside it. Kept as saved, no longer read.
     public var folderIconReplaces: Bool? = nil
-    /// Set on a folder that fills itself (Arc: list.automaticLiveFolderData).
-    public var liveFolder: LiveFolderData? = nil
-    /// its title in `title`). Kept on a folder so a Pesto that predates groups still reads the file.
+    /// A tab group (its title in `title`). Kept on a folder so a Pesto that predates groups still reads the file.
     public var tabGroup: Bool? = nil
     /// A folder ⌘-clicked links made (Settings ▸ Links ▸ "Group links you ⌘-click", after Dia, `LinkGroupFolder`): it
     /// goes away by itself when one tab is left in it, and renaming it keeps it for good. Saved only when set, so a
@@ -227,23 +216,18 @@ public struct SidebarItem: Identifiable, Codable, Equatable, Sendable {
     /// The pinned tab or favorite whose ⌘-clicked links a link group holds (bug-999): it stays where it is, so its later
     /// links find their group by this. nil for a group a Today tab started (that tab is in it). Saved only when set.
     public var linkGroupSource: UUID? = nil
-    /// A group's color on Open folders on cards (`GroupColor`), picked at the top of its menu: one of Dia's 8 by name, or
-    /// a custom color as its Display P3 hex. Saved only when set, so a Pesto that predates it reads the folder as a plain
-    /// one; none inherits the nearest group around it that has one, or is neutral (`GroupColor.drawn`).
-    public var groupColor: GroupColor? = nil
-    /// The icon picked in a group's Change Icon… on Open folders on cards (`GroupIcon`): a favicon cache
-    /// key, as a tab's `customIconKey` is. Saved only when set, so a Pesto that predates it reads the folder as a plain one.
+    /// The color an older Pesto drew a group in: a name, or a Display P3 hex. Kept as saved, no longer drawn.
+    public var groupColor: String? = nil
+    /// The icon an older Pesto drew for a group, a favicon cache key. Kept as saved, no longer drawn.
     public var groupIconKey: String? = nil
-    /// Arc's folder glyph picked in a group's Change Icon… on Open folders on cards (bug-1426): the logo `GroupIcon` gives a
-    /// group is only where it starts, and this takes it back to the folder that opens and closes. Saved only when true,
-    /// so a Pesto that predates it reads the folder as one that shows its first tab's logo.
+    /// Arc's folder glyph picked for a group in an older Pesto. Kept as saved, no longer read.
     public var groupShowsFolder: Bool? = nil
     /// The title of the engine's error page, the failed page's host, while a tab shows it (ErrorPageTitle). The row
     /// shows it, as Arc's does. Never saved: sidebar.json keeps the title of the last page that loaded.
     public var errorPageTitle: String? = nil
 
     public init(id: UUID, parentID: UUID?, title: String?, children: [UUID], isUnread: Bool, createdAt: Date, data: ItemData,
-                folderIcon: FolderIconStyle? = nil, folderSymbol: FolderSymbol? = nil, liveFolder: LiveFolderData? = nil, tabGroup: Bool? = nil) {
+                folderIcon: FolderIconStyle? = nil, folderSymbol: FolderSymbol? = nil, tabGroup: Bool? = nil) {
         self.id = id
         self.parentID = parentID
         self.title = title
@@ -253,13 +237,12 @@ public struct SidebarItem: Identifiable, Codable, Equatable, Sendable {
         self.data = data
         self.folderIcon = folderIcon
         self.folderSymbol = folderSymbol
-        self.liveFolder = liveFolder
         self.tabGroup = tabGroup
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, parentID, title, children, isUnread, createdAt, data, folderIcon, folderSymbol, folderSystemSymbol, folderEmoji,
-             folderIconReplaces, liveFolder, pluginFolder, tabGroup, linkGroup, linkGroupSource, groupColor, groupIconKey,
+             folderIconReplaces, tabGroup, linkGroup, linkGroupSource, groupColor, groupIconKey,
              groupShowsFolder
     }
 
@@ -277,20 +260,14 @@ public struct SidebarItem: Identifiable, Codable, Equatable, Sendable {
         folderSystemSymbol = try c.decodeIfPresent(String.self, forKey: .folderSystemSymbol)
         folderEmoji = try c.decodeIfPresent(String.self, forKey: .folderEmoji)
         folderIconReplaces = try c.decodeIfPresent(Bool.self, forKey: .folderIconReplaces)
-        liveFolder = try c.decodeIfPresent(LiveFolderData.self, forKey: .pluginFolder)
-            ?? c.decodeIfPresent(LiveFolderData.self, forKey: .liveFolder)
         tabGroup = try c.decodeIfPresent(Bool.self, forKey: .tabGroup)
         linkGroup = try c.decodeIfPresent(Bool.self, forKey: .linkGroup)
         linkGroupSource = try c.decodeIfPresent(UUID.self, forKey: .linkGroupSource)
-        // A color a newer Pesto adds loads as none, not as a sidebar.json that can't be read.
-        groupColor = try c.decodeIfPresent(String.self, forKey: .groupColor).flatMap(GroupColor.init(rawValue:))
+        groupColor = try c.decodeIfPresent(String.self, forKey: .groupColor)
         groupIconKey = try c.decodeIfPresent(String.self, forKey: .groupIconKey)
         groupShowsFolder = try c.decodeIfPresent(Bool.self, forKey: .groupShowsFolder)
     }
 
-    /// A folder from a plugin with no GitHub or GitLab source of its own (Jira, an installed plugin)
-    /// is saved under `pluginFolder`: Pesto 0.1.37 and older fail the whole sidebar.json on a
-    /// `liveFolder` source they don't know, and read this key's folder as a plain one with its tabs.
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(id, forKey: .id)
@@ -305,7 +282,6 @@ public struct SidebarItem: Identifiable, Codable, Equatable, Sendable {
         try c.encodeIfPresent(folderSystemSymbol, forKey: .folderSystemSymbol)
         try c.encodeIfPresent(folderEmoji, forKey: .folderEmoji)
         try c.encodeIfPresent(folderIconReplaces, forKey: .folderIconReplaces)
-        try c.encodeIfPresent(liveFolder, forKey: liveFolder?.source == .plugin ? .pluginFolder : .liveFolder)
         try c.encodeIfPresent(tabGroup, forKey: .tabGroup)
         try c.encodeIfPresent(linkGroup, forKey: .linkGroup)
         try c.encodeIfPresent(linkGroupSource, forKey: .linkGroupSource)
@@ -320,7 +296,6 @@ public struct SidebarItem: Identifiable, Codable, Equatable, Sendable {
     }
     public var isTab: Bool { tab != nil }
     public var isFolder: Bool { if case .folder = data { return true }; return false }
-    public var isLiveFolder: Bool { isFolder && liveFolder != nil }
     public var isTabGroup: Bool { isFolder && tabGroup == true }
     public var isLinkGroup: Bool { isFolder && linkGroup == true }
     public var split: SplitData? {
@@ -534,7 +509,7 @@ public struct ArchivedItem: Codable, Identifiable, Equatable, Sendable {
     /// Closed from a Little Window (Arc: archive source `littleArc`); never
     /// had a place in the sidebar, so restoring puts it in the focused space.
     public var fromLittleWindow: Bool? = nil
-    /// The folder it was closed out of (live folders too) and its place there:
+    /// The folder it was closed out of and its place there:
     /// restoring puts it back while that folder is still in the space.
     public var sourceFolderID: UUID? = nil
     /// Its place in that folder, or right in Today or Pinned when it had no folder (⇧⌘T puts
@@ -671,9 +646,6 @@ public struct AppSettings: Codable, Equatable {
     /// settings are one file.
     public var customSearchEngines: [CustomSearchEngine] = []
     public var newTabsAtTop: Bool = true
-    /// Settings ▸ Tabs & Links ▸ New tabs ▸ "New folders at the top", Pesto's own (bug-1649), off by default: New Folder
-    /// puts its folder first in Pinned (`TabGroupEdits.newFolderIndex`). Off is Arc's: at the end of Pinned.
-    public var newFoldersAtTop: Bool = false
     /// Tabs ▸ "Show the New Tab button above tabs": the + New Tab row leads Today
     /// instead of following its last tab. On like Arc, which keeps it under the divider.
     public var newTabButtonAtTop: Bool = true
@@ -796,21 +768,8 @@ public struct AppSettings: Codable, Equatable {
     /// folder opens in a new tab (a ⌘-click, a middle click, a target=_blank link) opens in that folder, right below the
     /// tab it came from after the ones it opened before, not in Today (`LinkTabPlacement.inPinnedFolder`).
     public var linksStayInPinnedFolders: Bool = false
-    /// Pesto's own, not in Arc (bug-971, after Dia), off by default: an open folder and its rows sit on a rounded
-    /// card, Dia's tab group card (`SidebarFolderCards`).
-    public var folderCards: Bool = false
     /// Sites muted with Mute Site, as `siteKey` names them (SiteMute).
     public var mutedSites: [String] = []
-    /// Settings ▸ Tabs ▸ "Site icons on folders", on by default, read only on Open folders on cards (Discord, Ady, 9 Dec
-    /// 2026): a folder shows its first tab's site icon there, as in Dia (`GroupIcon`). Off, every folder keeps Arc's
-    /// folder glyph, and only an icon picked for it in Change Icon…, or the emoji Max adds, shows instead.
-    public var siteIconsOnFolders: Bool = true
-    /// Settings ▸ Tabs ▸ "More folder icons", Pesto's own, not in Arc (bug-915), off by default: a folder's Change
-    /// suggests (`FolderIconLook`, `FolderIconSuggestion`). Off, a folder looks as in Arc.
-    public var moreFolderIcons: Bool = false
-    /// On Open folders on cards, the custom colors last picked in the picker the ring after Dia's 8 swatches opens,
-    /// newest first, at most 3 (`GroupColor.recents`). Empty until one is picked.
-    public var recentGroupColors: [GroupColor] = []
     /// Settings ▸ Tabs ▸ "Switch tabs from behind other apps", Pesto's own, not in Arc (bug-1015), off by default: the
     /// click on a sidebar row that brings Pesto forward from behind another app opens the row too
     /// (`PageFirstClick.sidebarRowTakesClick`). Arc's only brings it forward.
@@ -994,10 +953,6 @@ public struct AppSettings: Codable, Equatable {
     public var outlookMailPreviews: Bool = true
     public var outlookCalendarPreviews: Bool = true
     public var notionCalendarPreviews: Bool = true
-    public var pullRequestPreviews: Bool = true
-    /// Pesto's addition (bug-267, Dia-like): the open favorite's rim takes all its logo's colours, around the tile.
-    /// Off keeps Arc's 2 pt rim in the logo's one main colour (FavoriteRim, bug-1048).
-    public var favoriteLogoOutline: Bool = false
     /// Arc's Live Calendar on a Google Calendar favorite (the favorite's menu ▸ Live Calendar), on
     /// until "Disable Live Calendar".
     public var liveCalendar: Bool = true
@@ -1057,10 +1012,6 @@ public struct AppSettings: Codable, Equatable {
     /// (bug-1560), off by default: a renamed pinned tab or Favorite shows the title of the page it's on while it's
     /// away from its pinned page (`RenamedTabTitle`). Off is Arc's: it keeps its name.
     public var renamedPinnedTabsShowPage: Bool = false
-    /// Settings ▸ General ▸ "Show loaded tabs in closed folders", Pesto's own, not in Arc (bug-1031), off by default: a
-    /// closed folder or group keeps every tab inside it whose page is loaded in sight, not only the open one
-    /// (`FolderPeek.shown`). Off is Arc's.
-    public var showLoadedTabsInClosedFolders: Bool = false
     /// The command bar's colour for a site search and its Liquid Glass, both without a setting since Dia's plain bar
     /// (22 Dec 2026). Kept so a settings file reads and saves as it did.
     public var commandBarSiteColor: Bool = false
@@ -1108,50 +1059,9 @@ public struct AppSettings: Codable, Equatable {
     /// Ideas bug-366, not in Arc: the sidebar and the window's ground are a thin glass over what is behind
     /// the window, and the floating sidebar over the page it covers (SidebarGlass). Off by default.
     public var translucentSidebar: Bool = false
-    /// Native Liquid Glass behind the sidebar’s Favorites and address field.
-    public var liquidGlassSidebarControls: Bool = false
-    /// Settings ▸ Design ▸ Sidebar ▸ Glass style (not in Arc): Tinted, the glass as it shipped, or Clear (ClearGlass).
-    public var glassStyle: GlassStyle = .tinted
-    /// Settings ▸ Design ▸ Sidebar ▸ Selected tab glow (not in Arc): the open tab's row lit with a hairline and a glow
-    /// (SelectedTabLook). Off, Arc's row, by default.
-    public var selectedTabGlow: SelectedTabGlow = .off
-    /// Clear glass is on and macOS can draw it: the sidebar's controls wear it, and the tab rows wear none.
-    public func clearGlass(supported: Bool, reduceTransparency: Bool) -> Bool {
-        supported && liquidGlassSidebarControls && glassStyle == .clear && !reduceTransparency
-    }
-    /// Limit the material to the selected sidebar item and the address field during in-place editing.
-    public var sidebarGlassActiveOnly: Bool = false
-    /// Use the selected tab's neutral fill for a Favorite wearing active-only glass.
-    public var sidebarGlassMonochromeTint: Bool = false
-    public var usesMonochromeFavoriteGlass: Bool {
-        liquidGlassSidebarControls && sidebarGlassActiveOnly && sidebarGlassMonochromeTint
-    }
-    private static let defaultSidebarGlassOpacity: Double = 65
-    /// Opacity of the decorative glass view, in whole percent.
-    public var sidebarGlassOpacity: Double = Self.defaultSidebarGlassOpacity
-
-    /// The opacity slider's step, in percent: 0 to 100 in steps of 1 drew a hundred ticks under the slider, a dashed
-    /// line, where Settings' other sliders show 5 to 17 (Margin, Tab size, Favorites per row).
-    public static let sidebarGlassOpacityStep: Double = 5
-
-    public static func clampedSidebarGlassOpacity(_ value: Double) -> Double {
-        guard value.isFinite else { return defaultSidebarGlassOpacity }
-        return min(100, max(0, (value / sidebarGlassOpacityStep).rounded() * sidebarGlassOpacityStep))
-    }
-
-    /// A nil opacity leaves controls on their usual backgrounds.
-    public func effectiveSidebarGlassOpacity(supported: Bool, reduceTransparency: Bool) -> Double? {
-        guard supported, liquidGlassSidebarControls, !reduceTransparency else { return nil }
-        let percent = Self.clampedSidebarGlassOpacity(sidebarGlassOpacity)
-        return percent > 0 ? percent / 100 : nil
-    }
-
     /// Not in Arc: the sidebar and the window's ground take the colour the toolbar takes from the front page, as
     /// Safari's bar does (PageTint). Off by default.
     public var sidebarFollowsPage: Bool = false
-    /// bug-1219 draws a white hairline inside the dark floating sidebar; bug-1277 asks to turn it off.
-    /// On by default so the line stays as it is until someone changes the setting.
-    public var floatingSidebarOutline: Bool = true
     /// Ideas bug-366, not in Arc: the now-playing cards' colour (NowPlayingTint). Arc's by default.
     public var nowPlayingTint: NowPlayingTint = .arc
     /// bug-761, not in Arc: the now-playing player's look (NowPlayingStyle). Arc's cards by default.
@@ -1172,22 +1082,15 @@ public struct AppSettings: Codable, Equatable {
     /// Settings ▸ Design ▸ Sidebar ▸ Tab size ▸ Corners (Pesto's own, not in Arc, Ideas bug-1755): Pesto's own corners as a share of Arc's,
     /// in whole percent, 0 (square) to 200 (CornerRoundness). Arc's 100 by default.
     public var cornerRoundness: Double = CornerRoundness.arcPercent
-    /// Settings ▸ Tabs ▸ "Fit more in a narrow sidebar" (Discussions bug-988; not in Arc), off by default:
-    /// four favorites per row, pinned extensions closer together and every space's icon in the dock (TabSize.narrow).
-    public var narrowSidebar: Bool = false
     /// Settings ▸ Tabs ▸ Favorites per row (Discord #help, Abid, 8 Dec 2026; not in Arc): Arc's 4 by default, up to 8
     /// (FavoritesLayout, TabSize.favoritesPerRow).
     public var favoritesPerRow: Int = FavoritesLayout.arcPerRow
-    /// Settings ▸ Tabs ▸ "Stretch the last row of favorites" (Discussions bug-1456, as in Zen; not in Arc), off by default:
-    /// a short last row's tiles share the whole width (FavoritesLayout, TabSize.stretchLastFavoritesRow).
-    public var stretchLastFavoritesRow: Bool = false
     /// Settings ▸ General ▸ "Show the hidden sidebar without waiting", Pesto's own, not in Arc (bug-1229, as in Zen), off by
     /// default: the hidden sidebar comes out the moment the pointer reaches the edge strip
     /// (`FloatingSidebarGeometry.revealWait`). Off is Arc's 0.1 s wait, so an edge brushed in passing shows nothing (bug-293).
     public var revealHiddenSidebarAtOnce: Bool = false
     /// The sidebar's sizes as it draws them.
-    public var tabSize: TabSize { TabSize(height: tabHeight, text: tabTextSize, narrow: narrowSidebar,
-                                          favoritesPerRow: favoritesPerRow, stretchLastFavoritesRow: stretchLastFavoritesRow,
+    public var tabSize: TabSize { TabSize(height: tabHeight, text: tabTextSize, favoritesPerRow: favoritesPerRow,
                                           roundness: CornerRoundness(percent: cornerRoundness)) }
     /// Reader's look (bug-1202, not in Arc), changed from the reader's Aa button: one set for the whole app (ReaderSettings,
     /// read and written together as `reader`).
@@ -1436,7 +1339,6 @@ extension AppSettings {
         searchEngine = (try? c.decodeIfPresent(SearchEngine.self, forKey: .searchEngine)) ?? .google
         customSearchEngines = (try? c.decodeIfPresent([CustomSearchEngine].self, forKey: .customSearchEngines)) ?? []
         newTabsAtTop = try c.decodeIfPresent(Bool.self, forKey: .newTabsAtTop) ?? true
-        newFoldersAtTop = try c.decodeIfPresent(Bool.self, forKey: .newFoldersAtTop) ?? false
         if try c.decodeIfPresent(Bool.self, forKey: .newTabButtonDefaultMigrated) == true {
             newTabButtonAtTop = try c.decodeIfPresent(Bool.self, forKey: .newTabButtonAtTop) ?? true
         }
@@ -1509,13 +1411,7 @@ extension AppSettings {
         groupCommandClickedLinks = try c.decodeIfPresent(Bool.self, forKey: .groupCommandClickedLinks) ?? false
         optionShiftClickOpensTabInGroup = try c.decodeIfPresent(Bool.self, forKey: .optionShiftClickOpensTabInGroup) ?? false
         linksStayInPinnedFolders = try c.decodeIfPresent(Bool.self, forKey: .linksStayInPinnedFolders) ?? false
-        folderCards = try c.decodeIfPresent(Bool.self, forKey: .folderCards) ?? false
         mutedSites = try c.decodeIfPresent([String].self, forKey: .mutedSites) ?? []
-        moreFolderIcons = try c.decodeIfPresent(Bool.self, forKey: .moreFolderIcons) ?? false
-        siteIconsOnFolders = try c.decodeIfPresent(Bool.self, forKey: .siteIconsOnFolders) ?? true
-        // A color this Pesto can't read, such as one a newer Pesto adds, is left out, not a settings.json that can't be read.
-        recentGroupColors = (try? c.decodeIfPresent([String].self, forKey: .recentGroupColors))?
-            .compactMap(GroupColor.init(rawValue:)) ?? []
         switchTabsFromBehind = try c.decodeIfPresent(Bool.self, forKey: .switchTabsFromBehind) ?? false
         recentTabsInCurrentSpace = try c.decodeIfPresent(Bool.self, forKey: .recentTabsInCurrentSpace) ?? false
         tabSwitcherRingsAcrossSpaces = try c.decodeIfPresent(Bool.self, forKey: .tabSwitcherRingsAcrossSpaces) ?? false
@@ -1566,8 +1462,6 @@ extension AppSettings {
         outlookMailPreviews = try c.decodeIfPresent(Bool.self, forKey: .outlookMailPreviews) ?? true
         outlookCalendarPreviews = try c.decodeIfPresent(Bool.self, forKey: .outlookCalendarPreviews) ?? true
         notionCalendarPreviews = try c.decodeIfPresent(Bool.self, forKey: .notionCalendarPreviews) ?? true
-        pullRequestPreviews = try c.decodeIfPresent(Bool.self, forKey: .pullRequestPreviews) ?? true
-        favoriteLogoOutline = try c.decodeIfPresent(Bool.self, forKey: .favoriteLogoOutline) ?? false
         liveCalendar = try c.decodeIfPresent(Bool.self, forKey: .liveCalendar) ?? true
         calendarHoverPreview = try c.decodeIfPresent(Bool.self, forKey: .calendarHoverPreview) ?? true
         calendarTimeToNextMeeting = try c.decodeIfPresent(Bool.self, forKey: .calendarTimeToNextMeeting) ?? true
@@ -1588,7 +1482,6 @@ extension AppSettings {
         resetPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .resetPinnedTabsOnLaunch) ?? false
         loadPinnedTabsOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .loadPinnedTabsOnLaunch) ?? false
         renamedPinnedTabsShowPage = try c.decodeIfPresent(Bool.self, forKey: .renamedPinnedTabsShowPage) ?? false
-        showLoadedTabsInClosedFolders = try c.decodeIfPresent(Bool.self, forKey: .showLoadedTabsInClosedFolders) ?? false
         commandBarSiteColor = try c.decodeIfPresent(Bool.self, forKey: .commandBarSiteColor) ?? false
         liquidGlassCommandBar = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassCommandBar) ?? false
         editAddressInPlace = try c.decodeIfPresent(Bool.self, forKey: .editAddressInPlace) ?? false
@@ -1606,14 +1499,7 @@ extension AppSettings {
         adaptiveDarkSites = (try? c.decodeIfPresent([String: Bool].self, forKey: .adaptiveDarkSites))
             .flatMap(AdaptiveDarkPolicy.normalizedSites)
         translucentSidebar = try c.decodeIfPresent(Bool.self, forKey: .translucentSidebar) ?? false
-        liquidGlassSidebarControls = try c.decodeIfPresent(Bool.self, forKey: .liquidGlassSidebarControls) ?? false
-        glassStyle = (try? c.decodeIfPresent(GlassStyle.self, forKey: .glassStyle)) ?? .tinted
-        selectedTabGlow = (try? c.decodeIfPresent(SelectedTabGlow.self, forKey: .selectedTabGlow)) ?? .off
-        sidebarGlassActiveOnly = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassActiveOnly) ?? false
-        sidebarGlassMonochromeTint = try c.decodeIfPresent(Bool.self, forKey: .sidebarGlassMonochromeTint) ?? false
-        sidebarGlassOpacity = Self.clampedSidebarGlassOpacity((try? c.decode(Double.self, forKey: .sidebarGlassOpacity)) ?? Self.defaultSidebarGlassOpacity)
         sidebarFollowsPage = try c.decodeIfPresent(Bool.self, forKey: .sidebarFollowsPage) ?? false
-        floatingSidebarOutline = try c.decodeIfPresent(Bool.self, forKey: .floatingSidebarOutline) ?? true
         nowPlayingTint = (try? c.decodeIfPresent(NowPlayingTint.self, forKey: .nowPlayingTint)) ?? .arc
         nowPlayingStyle = (try? c.decodeIfPresent(NowPlayingStyle.self, forKey: .nowPlayingStyle)) ?? .arc
         sidebarPlayer = (try? c.decodeIfPresent(Bool.self, forKey: .sidebarPlayer)) ?? true
@@ -1622,9 +1508,7 @@ extension AppSettings {
         tabHeight = (try? c.decodeIfPresent(Double.self, forKey: .tabHeight)) ?? sidebarDensity.tabHeight
         tabTextSize = (try? c.decodeIfPresent(Double.self, forKey: .tabTextSize)) ?? TabSize.arcText
         cornerRoundness = (try? c.decodeIfPresent(Double.self, forKey: .cornerRoundness)) ?? CornerRoundness.arcPercent
-        narrowSidebar = try c.decodeIfPresent(Bool.self, forKey: .narrowSidebar) ?? false
         favoritesPerRow = FavoritesLayout.clampedPerRow((try? c.decodeIfPresent(Int.self, forKey: .favoritesPerRow)) ?? FavoritesLayout.arcPerRow)
-        stretchLastFavoritesRow = (try? c.decodeIfPresent(Bool.self, forKey: .stretchLastFavoritesRow)) ?? false
         revealHiddenSidebarAtOnce = try c.decodeIfPresent(Bool.self, forKey: .revealHiddenSidebarAtOnce) ?? false
         readerFont = (try? c.decodeIfPresent(ReaderSettings.Font.self, forKey: .readerFont)) ?? .serif
         readerTextSize = (try? c.decodeIfPresent(Double.self, forKey: .readerTextSize)) ?? ReaderSettings.defaultSize
@@ -1739,9 +1623,6 @@ extension TabData {
         faviconKey = try c.decodeIfPresent(String.self, forKey: .faviconKey) ?? URL(string: url)?.host
         customIconKey = try c.decodeIfPresent(String.self, forKey: .customIconKey)
         tileColor = try c.decodeIfPresent(String.self, forKey: .tileColor)
-        liveItemURL = try c.decodeIfPresent(String.self, forKey: .liveItemURL)
-        liveSubtitle = try c.decodeIfPresent(String.self, forKey: .liveSubtitle)
-        liveGoneAt = try c.decodeIfPresent(Date.self, forKey: .liveGoneAt)
         themeColor = try c.decodeIfPresent(String.self, forKey: .themeColor)
         homeTitle = try c.decodeIfPresent(String.self, forKey: .homeTitle)
         containerID = try c.decodeIfPresent(UUID.self, forKey: .containerID)

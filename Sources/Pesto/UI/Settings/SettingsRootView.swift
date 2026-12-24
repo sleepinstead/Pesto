@@ -7,7 +7,7 @@ final class SettingsRootView: SettingsLayerView, BrowserCard {
     private let context: SettingsContext
     private let sidebar: SettingsSidebarView
     private let header: SettingsHeaderView
-    private let search = SettingsTextField(label: "Search settings", placeholder: "Search", size: NSSize(width: 190, height: 30), symbol: "magnifyingglass",
+    private let search = SettingsTextField(label: "Search settings", placeholder: "Search", size: NSSize(width: 176, height: 28), symbol: "magnifyingglass",
                                            fill: SettingsPalette.searchFill, corner: 10)
     private let area = SettingsLayerView()
     private let results: SettingsResultsView
@@ -47,7 +47,7 @@ final class SettingsRootView: SettingsLayerView, BrowserCard {
 
     override func layout() {
         super.layout()
-        let side: CGFloat = compact ? 54 : 210, top = SettingsMetrics.headerHeight
+        let side: CGFloat = compact ? 54 : SettingsPlacement.fullList, top = SettingsMetrics.headerHeight
         ground.frame = bounds
         sidebar.isCompact = compact
         sidebar.frame = NSRect(x: 0, y: 0, width: side, height: bounds.height)
@@ -56,7 +56,7 @@ final class SettingsRootView: SettingsLayerView, BrowserCard {
         current?.frame = area.bounds
         // In the list, or beside the page's name where the list is icons alone (Shortcuts has a search of its own there).
         search.isHidden = compact && nav.page == .shortcuts && !nav.searching
-        search.frame = compact ? NSRect(x: bounds.width - 12 - 28 - 10 - 180, y: 11, width: 180, height: 30) : NSRect(x: 10, y: 54, width: 190, height: 30)
+        search.frame = compact ? NSRect(x: bounds.width - 12 - 28 - 10 - 180, y: 11, width: 180, height: 30) : NSRect(x: 10, y: 54, width: 176, height: 28)
         header.rightEdge = compact && !search.isHidden ? 190 : 0
     }
 
@@ -164,11 +164,9 @@ final class SettingsRootView: SettingsLayerView, BrowserCard {
     }
 
     func prewarm() {
-        guard let page = SettingsPage.allCases.first(where: { page in
-            pages[page] == nil && SettingsCatalog.sections(page).allSatisfy { $0.hosted == nil }
-        }) else { return }
+        guard let page = SettingsPage.madeAhead.first(where: { pages[$0] == nil }) else { return }
         let f = form(page)
-        f.frame = NSRect(x: 0, y: 0, width: SettingsPlacement.size.width - 210, height: SettingsPlacement.size.height - SettingsMetrics.headerHeight)
+        f.frame = NSRect(x: 0, y: 0, width: SettingsPlacement.size.width - SettingsPlacement.fullList, height: SettingsPlacement.size.height - SettingsMetrics.headerHeight)
         f.layoutSubtreeIfNeeded()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.prewarm() }
     }
@@ -254,7 +252,7 @@ final class SettingsSidebarView: SettingsLayerView {
         let nav = nav
         rows = SettingsPage.sections.map { page in Row(page.title, page.symbol) { nav.open(page) } }
         let entry = SettingsCatalog.chromium
-        chromium = Row(entry.title, entry.tile.symbol, leaves: true) { context.reveal(entry) }
+        chromium = Row(entry.title, "globe", leaves: true) { context.reveal(entry) }
         ([title, line, foot, chromium] + rows).forEach(addSubview)
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
@@ -264,12 +262,12 @@ final class SettingsSidebarView: SettingsLayerView {
 
     override func layout() {
         super.layout()
-        let inset: CGFloat = isCompact ? 9 : 10, width = bounds.width - 2 * inset, top: CGFloat = isCompact ? 12 : 96
+        let inset: CGFloat = isCompact ? 9 : 10, width = bounds.width - 2 * inset
+        let list = SettingsList(height: bounds.height, compact: isCompact, count: rows.count, groups: SettingsPage.groups)
         title.frame = NSRect(x: 16, y: 16, width: width, height: 20)
-        for (i, row) in rows.enumerated() { row.frame = NSRect(x: inset, y: top + CGFloat(i) * 34, width: width, height: 32) }
-        let last = max(bounds.height - 12 - 32, (rows.last?.frame.maxY ?? 0) + 19)
-        chromium.frame = NSRect(x: inset, y: last, width: width, height: 32)
-        foot.frame = NSRect(x: inset, y: last - 10, width: width, height: 1)
+        for (i, row) in rows.enumerated() { row.frame = NSRect(x: inset, y: list.row(i).y, width: width, height: list.row(i).height) }
+        chromium.frame = NSRect(x: inset, y: list.foot, width: width, height: SettingsList.rowHeight)
+        foot.frame = NSRect(x: inset, y: list.line, width: width, height: 1)
         line.frame = NSRect(x: bounds.width - 1, y: 0, width: 1, height: bounds.height)
     }
 
@@ -301,9 +299,9 @@ final class SettingsSidebarView: SettingsLayerView {
         override func draw(_ dirtyRect: NSRect) {
             if isChosen || hovered || pressed { Draw.box(bounds, corner: 8, isChosen || pressed ? SettingsPalette.chosenRow : SettingsPalette.hoveredRow) }
             let ink = SettingsPalette.title
-            Draw.symbol(symbol, 13, .medium, ink, in: NSRect(x: isCompact ? (bounds.width - 18) / 2 : 9, y: 7, width: 18, height: 18))
+            Draw.symbol(symbol, 13, .regular, ink, in: NSRect(x: isCompact ? (bounds.width - 18) / 2 : 9, y: (bounds.height - 18) / 2, width: 18, height: 18))
             guard !isCompact else { return }
-            Draw.text(title, .systemFont(ofSize: 13, weight: isChosen ? .title : .medium), ink, in: NSRect(x: 36, y: 0, width: bounds.width - 36 - (leaves ? 26 : 9), height: bounds.height))
+            Draw.text(title, .systemFont(ofSize: 13), ink, in: NSRect(x: 36, y: 0, width: bounds.width - 36 - (leaves ? 26 : 9), height: bounds.height))
             if leaves { Draw.symbol("arrow.up.right", 9.5, .semibold, SettingsPalette.faint, in: NSRect(x: bounds.width - 21, y: 0, width: 12, height: bounds.height)) }
         }
         override func press() { action() }
@@ -362,7 +360,8 @@ final class SettingsHeaderView: SettingsLayerView {
 
     func refresh() {
         let searching = nav.searching
-        let name = searching ? "Search results" : nav.page == .profile ? context.store.profileName(nav.profile) : nav.page.title
+        let name = searching ? "Search results" : nav.page == .profile ? context.store.profileName(nav.profile)
+            : nav.page == .space ? nav.space.flatMap(context.store.space)?.title ?? nav.page.title : nav.page.title
         if title.stringValue != name { title.attributedStringValue = NSAttributedString(string: name, attributes: settingsLook(15, 20, .title, SettingsPalette.title, lines: 1)) }
         back.isEnabled = nav.history.canGoBack || searching
         forward.isEnabled = nav.history.canGoForward && !searching
@@ -419,7 +418,7 @@ final class SettingsResultsView: NSView {
         }
     }
 
-    private static let rowHeight: CGFloat = 48
+    private static let rowHeight: CGFloat = 44
     override func layout() {
         super.layout()
         scroll.frame = bounds
@@ -427,7 +426,8 @@ final class SettingsResultsView: NSView {
         box.frame = NSRect(x: inset, y: 4, width: width, height: CGFloat(rows.count) * Self.rowHeight)
         for (i, row) in rows.enumerated() { row.frame = NSRect(x: 0, y: CGFloat(i) * Self.rowHeight, width: width, height: Self.rowHeight) }
         list.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height, box.frame.maxY + 28))
-        let wide = hint.intrinsicContentSize.width.rounded(.up)
+        // Its own size leaves out the 2 pt a label keeps at each side, and the end was cut off.
+        let wide = hint.attributedStringValue.size().width.rounded(.up) + 4
         hint.frame = NSRect(x: ((bounds.width - wide) / 2).rounded(), y: 120, width: wide, height: 18)
     }
 
@@ -455,10 +455,9 @@ final class SettingsResultsView: NSView {
                 SettingsPalette.hairline.setFill()
                 NSRect(x: 0, y: 0, width: bounds.width, height: 1).fill(using: .sourceOver)
             }
-            Draw.tile(entry.tile.symbol, entry.tile.color.nsColor, .white, in: NSRect(x: 12, y: (bounds.height - 24) / 2, width: 24, height: 24))
-            let width = bounds.width - 46 - 34
-            Draw.text(entry.title, .systemFont(ofSize: 13, weight: .medium), SettingsPalette.title, in: NSRect(x: 46, y: 7, width: width, height: 18))
-            Draw.text(entry.trail, .systemFont(ofSize: 12), SettingsPalette.faint, in: NSRect(x: 46, y: 25, width: width, height: 16))
+            let width = bounds.width - 12 - 34
+            Draw.text(entry.title, .systemFont(ofSize: 13), SettingsPalette.title, in: NSRect(x: 12, y: 6, width: width, height: 18))
+            Draw.text(entry.trail, .systemFont(ofSize: 11), SettingsPalette.faint, in: NSRect(x: 12, y: 24, width: width, height: 14))
             Draw.symbol(entry.command == nil ? "chevron.right" : "arrow.up.right", 11, .semibold, SettingsPalette.faint,
                         in: NSRect(x: bounds.width - 24, y: 0, width: 12, height: bounds.height))
         }

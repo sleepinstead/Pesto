@@ -5,7 +5,7 @@ import Foundation
 /// Arc 1.174.3 (offline copy of a real sidebar, read over AX, 1 Dec 2026): on the open tab, the bar offers every folder
 /// in every space, nested ones too, as "Pin to" and the folder's path from its space, "Pin to Personal / Blandet / Release",
 /// found by the folder's name. Picking one puts the tab last in that folder, and a folder in another space takes the
-/// window there. Live folders hold what they fetch, and a tab group is Today's, so neither is offered.
+/// window there. A tab group is Today's, so it isn't offered.
 public struct FolderMoveTarget: Equatable, Sendable {
     public let folderID: UUID
     public let spaceID: UUID
@@ -59,7 +59,7 @@ public struct FolderMoveTarget: Equatable, Sendable {
         for space in spaces {
             let spaceName = space.title.isEmpty ? "Space" : space.title
             func collect(_ parent: UUID, _ above: [String]) {
-                for item in children(parent) where item.isFolder && !item.isLiveFolder && !item.isTabGroup {
+                for item in children(parent) where item.isFolder && !item.isTabGroup {
                     let path = above + [item.displayTitle]
                     out.append(FolderMoveTarget(folderID: item.id, spaceID: space.id, path: path))
                     collect(item.id, path)

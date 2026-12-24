@@ -126,7 +126,6 @@ public enum SidebarMerge {
             // Both keys as one: an SF Symbol here and Arc's glyph there would otherwise both survive.
             keepLocal(\.folderIconPick)
             keepLocal(\.folderIconReplaces)
-            keepLocal(\.liveFolder)
             keepLocal(\.tabGroup)
             // A link group renamed here is a plain folder for good (SidebarStore.rename).
             keepLocal(\.linkGroup)

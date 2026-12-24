@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// The download indicator over the sidebar's downloads button (Arc 1.175's DownloadProgressBadge in BaseHomeComponents,
 /// bug-1172). Measured on the reporter's recording of Arc (2x, a 5 GB download, a light space): while the download runs
@@ -51,4 +52,17 @@ public enum DownloadBin {
         windowVisible && onActiveSpace && buttonShown
     }
 
+    /// Whether the Downloads menu opens by itself as a download's glyph lands on the button: never over another list or a
+    /// dialog, and not in a window that another of Pesto's (a Little Window) is in front of.
+    public static func opensList(landed: Bool, panelOpen: Bool, dialogOpen: Bool, otherWindowInFront: Bool) -> Bool {
+        landed && !panelOpen && !dialogOpen && !otherWindowInFront
+    }
+
+    /// The menu that opened by itself goes by itself, this long after the pointer was last over it. One the person clicked
+    /// or typed in stays, as one they opened does.
+    public static let listStays: TimeInterval = 4
+    public static func listLeaves(taken: Bool, idle: TimeInterval, stays: TimeInterval = listStays) -> Bool { !taken && idle >= stays }
+
+    /// The Downloads menu lists this many, newest first; a search goes through all of them, and Show All opens the page.
+    public static let listed = 5
 }

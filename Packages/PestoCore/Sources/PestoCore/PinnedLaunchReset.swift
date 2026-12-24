@@ -4,8 +4,8 @@ import Foundation
 /// pinned URL on startup", asked for by the reporter, 5 Dec 2026). Off by default: Arc keeps each pinned tab on
 /// the page it was left on. On, as the sidebar loads at launch, every pinned tab and Favorite away from its pinned page
 /// goes back there (TabData.returnHome, what Reset Pinned Tab does), in folders too. Its saved back and forward list then
-/// no longer ends where the tab is, so the page starts fresh on its pinned URL (PageHistory.restores). Today's tabs and
-/// a live folder's tabs, which follow their folder, stay as they are.
+/// no longer ends where the tab is, so the page starts fresh on its pinned URL (PageHistory.restores). Today's tabs
+/// stay as they are.
 public enum PinnedLaunchReset {
     /// The tabs of `items` (a sidebar's) that the reset changes, as they are after it.
     public static func reset(_ items: [SidebarItem]) -> [SidebarItem] {
@@ -24,7 +24,7 @@ public enum PinnedLaunchReset {
             return false
         }
         return items.compactMap { item in
-            guard var t = item.tab, t.liveItemURL == nil, t.url != t.savedURL, !t.savedURL.isEmpty, pinned(item) else { return nil }
+            guard var t = item.tab, t.url != t.savedURL, !t.savedURL.isEmpty, pinned(item) else { return nil }
             t.returnHome()
             var reset = item
             reset.data = .tab(t)

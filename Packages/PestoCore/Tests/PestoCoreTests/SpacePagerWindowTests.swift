@@ -20,7 +20,6 @@ struct SpacePagerWindowTests {
         #expect(SpacePagerWindow.visiblePages(count: 8, index: 7, origin: 7, moving: false) == 6...7)
         #expect(SpacePagerWindow.visiblePages(count: 8, index: 2, origin: 5, moving: false) == 1...3)
 
-        #expect(SpacePagerWindow.glassPages(index: 0, origin: 0) == -1...1)
         #expect(SpacePagerWindow.crossedRange(count: 0, fromPage: 0, toIndex: 0) == nil)
     }
 

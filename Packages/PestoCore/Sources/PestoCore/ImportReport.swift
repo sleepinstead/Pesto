@@ -21,8 +21,6 @@ public enum ImportSkipReason: Equatable, Sendable {
     case notAWebPage
     /// Past the newest `limit` archived tabs, all Pesto takes of the source's archive.
     case olderArchive(limit: Int)
-    /// A tab in a live folder that stands for none of its items: the folder fills itself.
-    case notALiveItem
     /// A whole file of the source (an encrypted session, a damaged one) that could not be read.
     case unreadable
     /// Pesto's own pesto: address, which an import leaves behind (ImportedAddress.keeps).
@@ -34,7 +32,6 @@ public enum ImportSkipReason: Equatable, Sendable {
         switch self {
         case .notAWebPage: return "Not a web page"
         case .olderArchive(let limit): return "Older than the newest \(limit) archived tabs"
-        case .notALiveItem: return "Not one of the live folder's items"
         case .unreadable: return "Could not be read"
         case .pestoAddress: return "Pesto's own address"
         case .onlyInItsBrowser: return "Only works in the browser it came from"

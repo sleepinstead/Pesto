@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 extension MainWindowController {
     // MARK: Command bar
 
-    /// `group`: the group whose + row opened the bar (Open folders on cards); its new tab goes at the group's end.
+    /// `group`: the folder whose New Tab in Folder opened the bar; its new tab goes at the folder's end.
     func openCommandBar(_ mode: CommandBarMode, fromSidebarAddress: Bool = false, group: UUID? = nil) {
         guard let window else { return }
         // The bar takes the popup's focus, which closes it: its row then closes it rather than opening it again (bug-1654).

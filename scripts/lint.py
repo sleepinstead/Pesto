@@ -14,10 +14,10 @@ gains a finding fails, one that loses one is reported so the baseline can come d
       Timer.scheduledTimer in App/ or Services/: decisions taken from time run on the
       injectable clock (Scheduler), or no test can reach them. UI animation timers are exempt.
   wall-clock-in-decision
-      Date() in a file whose decisions run on the clock (store, tab sleep, live folders).
+      Date() in a file whose decisions run on the clock (store, tab sleep).
   wait-until-exit
       Process.waitUntilExit() in the app or PestoCore: it looks for the child's end on a run-loop timer and returned about
-      70 ms after it, every call, which a live folder's plugin paid on each refresh (7 Dec 2026). Use PestoCore's
+      70 ms after it, every call (measured 7 Dec 2026). Use PestoCore's
       ProcessExit, made before run(), which returns as the child ends.
   noescape-block-in-c-type
       A @convention(c) function type (a method called through unsafeBitCast) whose @convention(block) parameter isn't
@@ -102,7 +102,7 @@ PERF_CALLERS = {"App/main.swift", "App/AppDelegate.swift",
 PERF_NAME = re.compile(r"\b(?:Perf(?:[A-Z]\w*)?|PerformancePane)\b")
 LEGACY_NOTIFICATIONS = re.compile(r"\bNSUserNotification\w*\b")
 NETWORK = re.compile(r"\bURLSession\b|\bCFNetwork\b|\bNWConnection\b|\bNWPathMonitor\b|^\s*import\s+Network\b|\bCFSocket\w*|\bCFStream\w*|\bsocket\(")
-CLOCK_FILES = {"Services/SidebarStore.swift", "Services/BrowserManager.swift", "Services/LiveFolderManager.swift",
+CLOCK_FILES = {"Services/SidebarStore.swift", "Services/BrowserManager.swift",
                "Services/SidebarIntegrity.swift", "App/AppComposition.swift"}
 
 

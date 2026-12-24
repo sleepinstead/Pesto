@@ -2283,7 +2283,6 @@ final class BrowserManager: NSObject, @preconcurrency PestoBrowserDelegate {
         applyMute(id)
         // A page's own address change (pushState) adds an entry without a load.
         scheduleHistorySave(id)
-        if !browser.isIncognito { LiveFolderManager.shared.pageChanged(tab: id, to: url) }
         routeNewTab(id, browser: browser, url: url)
         delegate?.browserManagerDidUpdate(id)
     }
@@ -3009,8 +3008,7 @@ final class BrowserManager: NSObject, @preconcurrency PestoBrowserDelegate {
         // A tab in front of the page goes right below `source`, as Arc puts a link's tab (bug-1106). A ⌘-click or middle
         // click goes where new tabs go, or with "Open background tabs below the current tab" on right below `source`,
         // after the tabs it opened before (bug-532), grouped with the tab it came from first with Settings ▸ Links ▸
-        // that group (LinkTabPlacement.inTabGroup); with "Open folders on cards" on, from a tab in any group in Today,
-        // where new tabs go in that group, its top or its end (LinkTabPlacement.inGroup). The order is PestoCore's (LinkTabPlacement.popupSlots).
+        // that group (LinkTabPlacement.inTabGroup). The order is PestoCore's (LinkTabPlacement.popupSlots).
         var grouped: LinkTabPlacement.Slot?
         var slot: LinkTabPlacement.Slot?
         if let source {

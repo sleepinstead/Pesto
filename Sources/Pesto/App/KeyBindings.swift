@@ -62,36 +62,17 @@ final class KeyBindingRegistry {
     /// pop-up follows a pick.
     private var overrides: KeyBindingOverrides
 
-    @ObservationIgnored private var pluginActions: [KeyAction] = []
-
     init() {
         actions = KeyBindingRegistry.defaults
         overrides = overridesFile.load(or: { KeyBindingOverrides() })
         apply()
     }
 
-    /// Whether a command is offered now: the commands of Open folders on cards only while cards are on
-    /// (TabGroupEdits.offers). AppDelegate asks the settings; until it does, every command is.
-    @ObservationIgnored var offers: (String) -> Bool = { _ in true }
 }
 
 extension KeyBindingRegistry {
     /// The app's one registry (AppDelegate.bindings), for the context menus' shortcut glyphs.
     static let shared = KeyBindingRegistry()
-
-    private var defaultActions: [KeyAction] {
-        var defaults = Self.defaults
-        let index = defaults.firstIndex { $0.id == "newFolder" }.map { $0 + 1 } ?? defaults.endIndex
-        defaults.insert(contentsOf: pluginActions, at: index)
-        return defaults
-    }
-
-    func setPluginActions(_ values: [KeyAction]) {
-        pluginActions = values
-        actions = defaultActions
-        apply()
-        NotificationCenter.default.post(name: .pestoKeyBindingsChanged, object: nil)
-    }
 
     private func apply() {
         for i in actions.indices {
@@ -115,7 +96,7 @@ extension KeyBindingRegistry {
 
     func setPriority(_ priority: ShortcutPriority, for id: String) {
         let current = action(id)?.shortcuts ?? []
-        let defaults = defaultActions.first { $0.id == id }?.shortcuts ?? []
+        let defaults = Self.defaults.first { $0.id == id }?.shortcuts ?? []
         overrides.setPriority(priority, for: id, current: current, defaults: defaults)
         overridesFile.save(overrides)
     }
@@ -125,7 +106,7 @@ extension KeyBindingRegistry {
         overrides.shortcuts[id] = nil
         overrides.priorities[id] = nil
         overridesFile.save(overrides)
-        if let d = defaultActions.first(where: { $0.id == id }), let i = actions.firstIndex(where: { $0.id == id }) {
+        if let d = Self.defaults.first(where: { $0.id == id }), let i = actions.firstIndex(where: { $0.id == id }) {
             actions[i].shortcuts = d.shortcuts
         }
         NotificationCenter.default.post(name: .pestoKeyBindingsChanged, object: nil)
@@ -134,8 +115,7 @@ extension KeyBindingRegistry {
     /// keybindings.json was written by another Mac's bundle (SettingsSyncService): read it again.
     func reloadOverrides() {
         overrides = overridesFile.load(or: { KeyBindingOverrides() })
-        // With the plugins' commands: the built-in list alone would drop New GitHub Live Folder and the rest.
-        actions = defaultActions
+        actions = Self.defaults
         apply()
         NotificationCenter.default.post(name: .pestoKeyBindingsChanged, object: nil)
     }
@@ -143,7 +123,7 @@ extension KeyBindingRegistry {
     func resetOverrides() {
         overrides = KeyBindingOverrides()
         overridesFile.saveNow(overrides)
-        actions = defaultActions
+        actions = Self.defaults
         NotificationCenter.default.post(name: .pestoKeyBindingsChanged, object: nil)
     }
 
@@ -153,7 +133,7 @@ extension KeyBindingRegistry {
     func action(for event: NSEvent) -> KeyAction? {
         guard let press = Shortcut.press(event) else { return nil }
         // Exit's keys are read where it acts (a Peek, the window's full screen), never as a command's (bug-1512).
-        return KeyChord.first(in: actions, chords: { self.offers($0.id) && ExitShortcut.isLookedUpByKey($0.id) ? $0.shortcuts : [] },
+        return KeyChord.first(in: actions, chords: { ExitShortcut.isLookedUpByKey($0.id) ? $0.shortcuts : [] },
                               press: press, typable: KeyboardLayoutCharacters.types)
     }
 
@@ -189,7 +169,7 @@ extension KeyBindingRegistry {
             KeyAction(id: "editURL", name: "Open Command Bar", section: .file, shortcuts: [Shortcut("l", cmd)], triggers: ["url", "address", "command bar"]),
             KeyAction(id: "newFolder", name: "New Folder", section: .file, shortcuts: [], triggers: ["folder"]),
             KeyAction(id: "newSpace", name: "New Space…", section: .file, shortcuts: [], triggers: ["space"]),
-            // Arc: File ▸ New Profile, the dialog Set Profile ▸ New Profile… opens (bug-279).
+            // Arc: File ▸ New Profile, the dialog Settings ▸ Profiles ▸ Create Profile opens (bug-279).
             KeyAction(id: "newProfile", name: "New Profile", section: .file, shortcuts: [], triggers: ["profile"]),
             // Arc's command bar: New Boost, the open site's boost.
             KeyAction(id: "closeWindow", name: "Close Window", section: .file, shortcuts: [Shortcut("w", cmdShift)], inCommandBar: false),
@@ -336,10 +316,7 @@ extension KeyBindingRegistry {
             // Arc's ⌥⌘-click on a sidebar tab, which Pesto keeps for picking (bug-922): no key until one is set (bug-2161).
             KeyAction(id: OpenTabInLittleWindow.action, name: OpenTabInLittleWindow.name, section: .tabs, shortcuts: [],
                       triggers: ["open in little window", "little window tab"]),
-            // Dia's New Group with Tab (Open folders on cards, TabGroupEdits), listed only while cards are on. No key: Dia's
-            // ⌃⌘N is Arc's Blank Window here, so a person gives it one in Settings ▸ Shortcuts.
-            KeyAction(id: "newGroupWithTab", name: "New Group with Tab", section: .none, shortcuts: [], triggers: ["new group", "group tab"]),
-            // Dia's New Tab in Group ⌥⌘T: ⌘T's bar for the open tab's group, or with cards off its folder, a pinned one too.
+            // Dia's New Tab in Group ⌥⌘T: ⌘T's bar for the open tab's group or folder, a pinned one too.
             KeyAction(id: "newTabInGroup", name: "New Tab in Group", section: .none, shortcuts: [Shortcut("t", cmdOpt)],
                       triggers: ["tab in group", "tab in folder"]),
             KeyAction(id: "resetTab", name: "Reset Pinned Tab", section: .tabs, shortcuts: [], triggers: ["reset", "home"]),

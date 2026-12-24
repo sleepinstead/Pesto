@@ -224,7 +224,7 @@ struct ToolbarReaderTests {
         var on = AppSettings()
         on.showReaderButton = true
         #expect(try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(on)).showReaderButton)
-        #expect(SettingsSearch.results(for: "reader").contains { $0.page == .toolbar })
+        #expect(SettingsSearch.results(for: "reader").contains { $0.page == .toolbarButtons })
     }
 
     @Test(.bug(id: "bug-1202"))

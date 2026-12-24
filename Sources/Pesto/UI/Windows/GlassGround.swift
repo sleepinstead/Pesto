@@ -9,8 +9,9 @@ final class GlassGround: NSView {
     private let tint: Tint
 
     /// `corner` 0 leaves the shape to the window.
-    init(corner: CGFloat, edge: Bool = true) {
-        tint = Tint(corner: corner, edge: edge)
+    /// `thin` shows more of what is behind (`DialogPalette.barGlass`), as a menu does.
+    init(corner: CGFloat, edge: Bool = true, thin: Bool = false) {
+        tint = Tint(corner: corner, edge: edge, thin: thin)
         super.init(frame: .zero)
         blur.material = .menu
         blur.state = .active
@@ -39,10 +40,11 @@ final class GlassGround: NSView {
     }
 
     private final class Tint: NSView {
-        private let edge: Bool
+        private let edge: Bool, thin: Bool
 
-        init(corner: CGFloat, edge: Bool) {
+        init(corner: CGFloat, edge: Bool, thin: Bool) {
             self.edge = edge
+            self.thin = thin
             super.init(frame: .zero)
             wantsLayer = true
             layer?.cornerRadius = corner
@@ -53,7 +55,7 @@ final class GlassGround: NSView {
         override var wantsUpdateLayer: Bool { true }
         override func updateLayer() {
             let palette = DialogPalette.of(effectiveAppearance)
-            layer?.backgroundColor = (ReduceTransparency.shared.isOn ? NSColor(palette.card) : NSColor(palette.glass)).cgColor
+            layer?.backgroundColor = (ReduceTransparency.shared.isOn ? NSColor(palette.card) : NSColor(thin ? palette.barGlass : palette.glass)).cgColor
             layer?.borderColor = NSColor(palette.ink, alpha: palette.edgeOpacity).cgColor
             layer?.borderWidth = edge ? 1 : 0
         }
