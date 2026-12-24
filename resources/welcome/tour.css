@@ -1,0 +1,130 @@
+@font-face { font-family: Gabarito; src: url(gabarito.woff2) format("woff2"); font-weight: 400 900; }
+
+:root {
+  --ink: #1f2022;
+  --soft: #6a6e75;
+  --page: #ffffff;
+  --line: #e6e8eb;
+  /* The page's ground: one of the colors a space can have. */
+  --ground: #0b6fc7;
+  --display: Gabarito, ui-rounded, system-ui, sans-serif;
+  color-scheme: light;
+  font: 17px/1.5 system-ui, sans-serif;
+}
+.orange { --ground: #c94105; }
+.purple { --ground: #635daa; }
+.pink { --ground: #c24463; }
+.green { --ground: #007f4f; }
+
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--ground); }
+body {
+  min-height: 100vh; padding: clamp(28px, 5vw, 72px); color: #fff; background: var(--ground);
+  display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr); gap: clamp(28px, 5vw, 80px); align-items: center;
+  -webkit-font-smoothing: antialiased; cursor: default;
+}
+a { color: inherit; text-underline-offset: 4px; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 3px; border-radius: 10px; }
+
+/* What it says */
+h1 { font: 700 clamp(40px, 5.2vw, 76px)/0.98 var(--display); letter-spacing: -0.02em; text-wrap: balance; }
+.say > * + * { margin-top: 22px; }
+.say p { max-width: 44ch; text-wrap: pretty; }
+.lede { font-size: 20px; line-height: 1.45; }
+kbd { font: 600 14px/1 system-ui, sans-serif; display: inline-block; min-width: 26px; padding: 6px 7px; text-align: center; border-radius: 7px; background: #fff; color: var(--ink); }
+.keys { display: grid; grid-template-columns: max-content 1fr; gap: 12px 16px; align-items: center; }
+kbd + kbd { margin-left: 4px; }
+.keys dd { margin: 0; }
+nav { display: flex; gap: 10px; padding-top: 14px; }
+.button { font: 600 16px/1 system-ui, sans-serif; padding: 13px 18px; border-radius: 10px; text-decoration: none; background: #fff; color: var(--ink); }
+.button:hover { background: #ececee; }
+.button.quiet { background: rgb(0 0 0 / 0.2); color: #fff; }
+.button.quiet:hover { background: rgb(0 0 0 / 0.3); }
+
+/* The first page */
+.contents { list-style: none; padding: 0; display: grid; gap: 4px; margin-left: -14px; }
+.contents a { display: block; padding: 10px 14px; border-radius: 10px; text-decoration: none; }
+.contents a:hover { background: rgb(0 0 0 / 0.16); }
+.contents b { display: block; font: 600 21px/1.25 var(--display); }
+.ravioli { perspective: 1100px; display: grid; place-items: center; }
+.ravioli img { width: min(100%, 74vh, 640px); filter: drop-shadow(0 34px 34px rgb(0 0 0 / 0.28)); transform: rotateX(var(--x, 0deg)) rotateY(var(--y, 0deg)) rotate(-5deg); transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* A ravioli with a browser in it */
+.dough { border: 44px solid transparent; border-image: url(dough.svg) 40 fill round;
+  /* Behind the seams between the edge’s pieces. */
+  background: linear-gradient(#f0d877, #f0d877) center / calc(100% - 36px) calc(100% - 36px) no-repeat border-box;
+  filter: drop-shadow(0 26px 28px rgb(0 0 0 / 0.26)); }
+.window {
+  --tint: var(--ground);
+  position: relative; display: grid; grid-template-columns: 172px minmax(0, 1fr); height: clamp(330px, 56vh, 520px);
+  color: #fff; background: var(--tint); border-radius: 14px; overflow: hidden; padding: 8px 8px 8px 0; font-size: 14px; line-height: 1.3;
+  transition: background-color 0.3s;
+}
+.window button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; }
+.window :focus-visible { outline-width: 2px; outline-offset: 1px; }
+.side { display: flex; flex-direction: column; padding: 6px 8px 2px 12px; min-width: 0; }
+.lights { display: flex; gap: 6px; margin: 2px 0 14px; }
+.lights i { width: 10px; height: 10px; border-radius: 50%; background: rgb(255 255 255 / 0.45); }
+.name { padding: 0 8px 6px; font-weight: 600; }
+.tab { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px !important; border-radius: 8px; white-space: nowrap; }
+.tab span { overflow: hidden; text-overflow: ellipsis; }
+.tab::before { content: ""; flex: none; width: 14px; height: 14px; border-radius: 4px; background: var(--icon, rgb(255 255 255 / 0.7)); }
+.tab[aria-pressed="true"], .tab.on { background: rgb(255 255 255 / 0.24); }
+button.tab:not([aria-pressed="true"]):hover { background: rgb(255 255 255 / 0.12); }
+.view { min-width: 0; min-height: 0; display: grid; gap: 6px; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.view:has(> :nth-child(3)) { grid: auto-flow minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); }
+.view > :nth-child(3):last-child { grid-column: span 2; }
+.sheet { min-width: 0; padding: 20px; color: var(--ink); background: var(--page); border-radius: 9px; overflow: hidden; }
+.sheet h2 { font: 700 22px/1.15 var(--display); margin-bottom: 14px; }
+.sheet h2::before { content: ""; display: block; width: 26px; height: 26px; margin-bottom: 12px; border-radius: 8px; background: var(--icon, var(--tint)); }
+.lines { display: grid; gap: 10px; }
+.lines i { height: 8px; border-radius: 4px; background: var(--line); }
+.lines i:nth-child(3n) { width: 72%; }
+.lines i:nth-child(4n) { width: 88%; }
+
+.spaces { display: flex; justify-content: center; gap: 4px; margin-top: auto; }
+.spaces button { padding: 7px; border-radius: 8px; }
+.spaces button::before { content: ""; display: block; width: 12px; height: 12px; border-radius: 50%; background: rgb(255 255 255 / 0.45); }
+.spaces button:hover { background: rgb(255 255 255 / 0.12); }
+.spaces button[aria-pressed="true"]::before { background: #fff; }
+
+.bar { position: absolute; inset: 13% 50% auto auto; width: min(420px, 84%); translate: 50% 0; color: var(--ink); background: #fff; border-radius: 14px; box-shadow: 0 14px 40px rgb(0 0 0 / 0.28); overflow: hidden; }
+.bar input { width: 100%; padding: 16px 18px; font: 500 17px/1.2 system-ui, sans-serif; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--line); outline: 0; }
+.bar input::placeholder { color: var(--soft); opacity: 1; }
+.bar ul { list-style: none; padding: 6px; }
+.bar li { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; border-radius: 9px; }
+.bar li span:last-child { color: var(--soft); }
+.bar li[aria-selected="true"] { background: #ececee; }
+
+/* The four pages in the split, told apart by their icons. */
+.tone1 { --icon: #ffd23f; }
+.tone2 { --icon: #ff9d8a; }
+.tone3 { --icon: #7fd1ff; }
+.tone4 { --icon: #b7e08a; }
+
+.story { display: grid; grid-template-rows: auto auto 1fr; align-content: start; }
+.ad { display: grid; place-items: center; margin-bottom: 16px; height: 74px; border-radius: 8px; color: #1f2022; background: #ffd23f; font: 700 19px/1 var(--display); overflow: hidden; }
+.ad.second { background: #ff9d8a; margin: 16px 0 0; }
+.motion .ad { transition: height 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), margin 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.16s; }
+.blocks .ad { height: 0; margin: 0; opacity: 0; }
+.after { margin-top: 16px; }
+.switch { display: flex !important; margin-top: auto; align-items: center; gap: 10px; width: 100%; padding: 8px !important; border-radius: 8px; }
+.switch::after { content: ""; flex: none; margin-left: auto; width: 34px; height: 20px; border-radius: 10px; background: radial-gradient(circle at 10px 10px, #fff 7.5px, transparent 8px) rgb(0 0 0 / 0.28); }
+.switch[aria-checked="true"]::after { background: radial-gradient(circle at 24px 10px, var(--tint) 7.5px, transparent 8px) #fff; }
+
+@media (max-width: 860px) {
+  body { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  .ravioli { order: -1; }
+  .ravioli img { width: min(60%, 300px); }
+}
+@media (max-width: 560px) {
+  .dough { border-width: 30px; background-size: calc(100% - 26px) calc(100% - 26px); margin: 0 -12px; }
+  .window { grid-template-columns: 128px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ravioli { animation: settle 0.9s cubic-bezier(0.2, 1.25, 0.35, 1) both; }
+  @keyframes settle { from { opacity: 0; transform: translateY(-60px) rotate(9deg) scale(0.9); } }
+  .slide { animation: slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes slide { from { opacity: 0; transform: translateX(var(--from, 24px)); } }
+}
+@media (prefers-reduced-motion: reduce) { .ravioli img, .window { transition: none; } }

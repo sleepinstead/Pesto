@@ -264,13 +264,14 @@ extension SidebarStore {
         profileFavorites = doc.profileFavorites ?? []
         spaceOrder = BlankWindow.spaceOrder(saved: doc.spaceOrder, spaces: doc.spaces)
         for it in doc.items { items[it.id] = it }
+        for it in WelcomeTour.moved(doc.items) { items[it.id] = it }
         prefs = prefsStore.load(or: { WindowPrefs() })
         var loaded = settingsStore.load(or: { FirstLaunch.settings() })
         loaded.migrateToolbarDefault(arcShowsToolbar: ArcImporter.showsToolbar)
         settings = loaded
         // Settings ▸ General ▸ "Reset pinned tabs when Pesto opens" (PinnedLaunchReset): back on their pinned pages before
         // any page loads, so the selected one opens there too.
-        if settings.resetPinnedTabsOnLaunch { for it in PinnedLaunchReset.reset(doc.items) { items[it.id] = it } }
+        if settings.resetPinnedTabsOnLaunch { for it in PinnedLaunchReset.reset(Array(items.values)) { items[it.id] = it } }
         // A Blank Window's space without its window goes; repair drops what was in it.
         for sid in BlankWindow.orphans(spaces: Array(spaces.values), windows: prefs.windows) {
             spaces[sid] = nil
@@ -2433,6 +2434,18 @@ extension SidebarStore {
         if case .pinned(let sid)? = rootContainer(of: parent) { prefs.collapsedPinnedSpaces.remove(sid) }
         touch()
         return folder
+    }
+
+    /// The tour's pages (WelcomeTour) in a folder on top of the focused space's pinned tabs, on the first one.
+    func addWelcomeTour() {
+        let space = focusedSpace
+        let folder = createFolder(named: WelcomeTour.folderName, in: space.pinnedContainerID, index: 0)
+        let tabs = WelcomeTour.pages.map {
+            createTab(url: WelcomeTour.address($0), title: $0.title, in: space.id, pinned: true, select: false, parent: folder.id)
+        }
+        // They came with Pesto, so none is a page that opened behind the person's back.
+        for tab in tabs { items[tab.id]?.isUnread = false }
+        selectTab(tabs[0].id)
     }
 
     /// Drop a tab onto another: both go into a new folder at the target's

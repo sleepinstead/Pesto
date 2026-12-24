@@ -99,7 +99,8 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/development.md](docs/dev
 - Security fixes in Chromium reach you only with a Pesto release that has a newer engine. `scripts/check-engine-update.sh`
   shows whether one is due.
 - No phishing or malware warnings unless you build with a Google API key ([docs/releasing.md](docs/releasing.md)).
-- Protected video (Netflix, Disney+ and similar) doesn't play: Pesto has no Widevine licence.
+- Protected music and video (Spotify, Netflix and similar) plays only after you turn on **Settings → Privacy → Play protected
+  music and video**. Pesto then gets Widevine from Google. It isn't part of Pesto, Pesto has no licence for it, and a service can still refuse.
 - Apple silicon only.
 
 ## Legal

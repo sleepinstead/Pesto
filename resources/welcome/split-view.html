@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" class="pink">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; font-src file:; style-src file:; script-src file:">
+<title>Split view</title>
+<link rel="icon" href="../brand/pesto.png">
+<link rel="stylesheet" href="tour.css">
+<script src="tour.js" defer></script>
+<body>
+<main class="say">
+<h1>Two pages, one window</h1>
+<p class="lede">Drag a tab from the sidebar onto the page to see both. Up to four fit, side by side or stacked. In this one, click the tabs.</p>
+<dl class="keys">
+<dt><kbd>⌃</kbd><kbd>⇧</kbd><kbd>=</kbd></dt><dd>Add a page to the split</dd>
+<dt><kbd>⌃</kbd><kbd>⇧</kbd><kbd>-</kbd></dt><dd>Close the one you’re in</dd>
+</dl>
+<p>Only want a quick look? Hold <kbd>⇧</kbd> and click a link to peek at it over the page. Try it on <a href="../PRIVACY.html">the privacy policy</a>.</p>
+<nav><a class="button" href="privacy.html">Next: Privacy</a><a class="button quiet" href="command-bar.html">Back</a></nav>
+</main>
+<div class="dough"><div class="window">
+  <div class="side"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <p class="name">Genoa</p>
+    <button class="tab tone1" data-split><span>Train times</span></button>
+    <button class="tab tone2" data-split><span>Places to eat</span></button>
+    <button class="tab tone3" data-split><span>Harbor map</span></button>
+    <button class="tab tone4" data-split><span>Weather</span></button>
+  </div>
+  <div class="view"></div>
+</div></div>
+</body>
+</html>

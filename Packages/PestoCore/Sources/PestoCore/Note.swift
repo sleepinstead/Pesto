@@ -100,7 +100,7 @@ public enum NativeAddress {
 
     /// The symbol as a tab's icon key (`TabData.iconKey`), so a split's row, a favorite and a drag draw it as they draw
     /// any tab's icon, light on a dark space. The favicon cache draws it (`symbol(iconKey:)`) and keeps no file for it.
-    public static func iconKey(for url: String) -> String? { symbol(for: url).map { iconPrefix + $0 } }
+    public static func iconKey(for url: String) -> String? { (symbol(for: url) ?? WelcomeTour.page(at: url)?.symbol).map { iconPrefix + $0 } }
     public static func symbol(iconKey: String) -> String? {
         iconKey.hasPrefix(iconPrefix) ? String(iconKey.dropFirst(iconPrefix.count)) : nil
     }

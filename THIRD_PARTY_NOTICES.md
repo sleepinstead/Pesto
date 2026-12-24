@@ -10,6 +10,7 @@ texts are in `resources/licenses`, `resources/blocklist/NOTICE.txt` and, for the
 | [FFmpeg](https://ffmpeg.org), as part of Chromium | Audio and video | The FFmpeg developers | LGPL 2.1 or later |
 | [ungoogled-chromium](https://github.com/ungoogled-software/ungoogled-chromium) | Patches that turn off Google services | The ungoogled-chromium Authors | BSD 3-Clause |
 | [Ionicons](https://ionic.io/ionicons) | Icon font | Ionic | MIT |
+| [Gabarito](https://github.com/naipefoundry/gabarito) | Headlines on the welcome pages | The Gabarito Project Authors | SIL Open Font License 1.1 |
 | [Feather](https://feathericons.com) | Icons | Cole Bemis | MIT |
 | [AdAway hosts](https://github.com/AdAway/adaway.github.io) | Built-in block list, reduced to domains | Kicelo, Dominik Schuermann and contributors | CC BY 3.0 |
 | [Anudeep's Blacklist](https://github.com/anudeepND/blacklist) | Built-in block list, reduced to domains | Anudeep ND | MIT |

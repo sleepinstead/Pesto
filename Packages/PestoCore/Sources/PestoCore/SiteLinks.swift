@@ -16,6 +16,7 @@ public enum HelpMenuLinks {
 
     public static let all: [Link] = [
         Link(title: "Pesto Help", url: PestoHelp.page("start")),
+        Link(title: "Tour of Pesto", url: WelcomeTour.address(WelcomeTour.pages[0])),
         Link(title: "Release Notes", url: nil),
         Link(title: "Privacy", url: PestoHelp.page("privacy")),
         Link(title: "Browser Version", url: "chrome://version/"),

@@ -29,7 +29,13 @@ enum PestoStartup {
         "ContextualTasks", "Actor", "Skills", "SkillsEnabled", "SkillsServiceApi", "SkillsDialog"
     ]
 
-    static func launchArguments(_ args: [String]) -> [String] {
+    /// Chromium's own add-on parts, which hold Widevine and much Pesto leaves out. Off, unless Widevine is there to load
+    /// (ProtectedMedia): then Chromium looks through its data folder for them, and asks for new ones at an address on this
+    /// Mac where nothing answers. Pesto gets Widevine itself.
+    static let componentsOff = "--disable-component-update"
+    static let componentsFromDisk = "--component-updater=url-source=http://127.0.0.1:9/"
+
+    static func launchArguments(_ args: [String], protectedMedia: Bool = false) -> [String] {
         let flag = "--disable-features=" + disabled.joined(separator: ",")
         // Chromium's OnDeviceModelPerformanceClass::kGpuBlocked (8) skips its
         // otherwise delayed hardware probe even on the first run of a new profile.
@@ -37,13 +43,13 @@ enum PestoStartup {
         // Chromium from checking for extension updates. Honor explicit opt-outs.
         let options = [flag, "--optimization-guide-performance-class=8",
                        "--disable-optimization-guide-model-downloads-for-benchmarking",
-                       "--disable-component-update",
+                       protectedMedia ? componentsFromDisk : componentsOff,
                        "--disable-breakpad", "--disable-software-updater", "--disable-sync",
                        "--disable-domain-reliability", "--no-pings", "--disable-translate"]
         let overrides = ["--enable-features=", "--enable-blink-features=", "--disable-features=",
-                         "--optimization-guide-performance-class="]
+                         "--optimization-guide-performance-class=", "--component-updater="]
         return args.filter { arg in
-            !options.contains(arg) && !overrides.contains(where: { arg.hasPrefix($0) })
+            !options.contains(arg) && arg != componentsOff && !overrides.contains(where: { arg.hasPrefix($0) })
         } + options
     }
 
@@ -51,9 +57,9 @@ enum PestoStartup {
     /// chose the name itself, and execv needs a path.
     static func executable(bundled: String?, argument: String) -> String { bundled ?? argument }
 
-    static func configure() {
+    static func configure(protectedMedia: Bool) {
         let args = CommandLine.arguments
-        let launch = launchArguments(args)
+        let launch = launchArguments(args, protectedMedia: protectedMedia)
         guard args != launch else { return }
         var argv = launch.map { strdup($0) } + [nil]
         execv(executable(bundled: Bundle.main.executablePath, argument: args[0]), &argv)

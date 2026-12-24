@@ -14,6 +14,13 @@ public enum CrxPackage {
         return version == 3 ? .crx3 : .olderFormat(version: version)
     }
 
+    /// Where the zip in a version 3 package starts: after "Cr24", the version, and a signed header as long as the next four
+    /// bytes say.
+    public static func archiveStart(header: [UInt8]) -> Int? {
+        guard header.count >= 12, check(header: header) == .crx3 else { return nil }
+        return 12 + (8..<12).reduce(0) { $0 | Int(header[$1]) << (8 * ($1 - 8)) }
+    }
+
     /// What Settings says instead of installing; nil for a package Chrome can take.
     public static func message(_ check: Check) -> String? {
         switch check {

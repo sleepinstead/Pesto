@@ -76,7 +76,7 @@ cp resources/{Pesto.icns,Pesto.sdef,Pesto.html} LICENSE "$R/"
 for doc in PRIVACY TERMS THIRD_PARTY_NOTICES; do python3 -I scripts/legal-page.py "$doc.md" "$R/$doc.html"; done
 cp resources/brand/{pesto.png,ravioli.png,horizon.heic} "$R/brand/"
 cp -R resources/blocklist/{adaway.txt,anudeep.txt,NOTICE.txt,chromium,*.js} "$R/blocklist/"
-cp -R resources/{browsers,licenses,fonts} "$R/"
+cp -R resources/{browsers,licenses,fonts,welcome} "$R/"
 cp engine/chromium/patches/ungoogled/LICENSE "$R/licenses/ungoogled-chromium.txt"
 cp -cRp "$ENGINE" "$F/"
 node scripts/pesto-resources.mjs "$F/Pesto Browser.framework/Resources" --brand

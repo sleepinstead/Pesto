@@ -15,6 +15,13 @@ enum PestoStartupTests {
         let optedOut = PestoStartup.launchArguments(args + [offline])
         precondition(optedOut.contains(offline))
         precondition(PestoStartup.launchArguments(optedOut) == optedOut)
+        // Protected media (Widevine) needs Chromium's add-on parts read from disk. None is ever asked for online.
+        precondition(launch.contains("--disable-component-update") && !launch.contains { $0.hasPrefix("--component-updater=") })
+        let media = PestoStartup.launchArguments(launch + ["--component-updater=url-source=https://example.com/"], protectedMedia: true)
+        precondition(!media.contains("--disable-component-update"))
+        precondition(media.filter { $0.hasPrefix("--component-updater=") } == ["--component-updater=url-source=http://127.0.0.1:9/"])
+        precondition(PestoStartup.launchArguments(media, protectedMedia: true) == media)
+        precondition(PestoStartup.launchArguments(media).contains("--disable-component-update"), "turned off again")
         // Started as "Pesto" (a name, not a path), it stopped with "could not apply its startup settings".
         precondition(PestoStartup.executable(bundled: "/Applications/Pesto.app/Contents/MacOS/Pesto", argument: "Pesto")
             == "/Applications/Pesto.app/Contents/MacOS/Pesto")

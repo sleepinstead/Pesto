@@ -104,7 +104,7 @@ final class AppUpdater {
 
     /// Without cookies, cache or saved sign-ins.
     /// The list and the download: no version of Pesto or macOS goes along.
-    private static let session = URLSession(configuration: NetworkRequests.withoutTraces(timeout: 60, headers: ["User-Agent": "Pesto"]))
+    static let session = URLSession(configuration: NetworkRequests.withoutTraces(timeout: 60, headers: ["User-Agent": "Pesto"]))
 
     // MARK: What the sidebar and the dialogs say
 
@@ -190,7 +190,7 @@ final class AppUpdater {
     }
 
     /// The file at `url`, and its percent as it comes, in steps of 5: each one draws the sidebar's banner again.
-    private static func fetchFile(_ url: URL, progress: @escaping @MainActor (Int) -> Void) async throws -> URL {
+    static func fetchFile(_ url: URL, progress: @escaping @MainActor (Int) -> Void) async throws -> URL {
         let kept = FileManager.default.temporaryDirectory.appendingPathComponent("Pesto-update-\(UUID().uuidString).zip")
         var watch: NSKeyValueObservation?
         defer { watch?.invalidate() }
@@ -231,7 +231,7 @@ final class AppUpdater {
         }
     }
 
-    nonisolated private static func sha256(of file: URL) throws -> String {
+    nonisolated static func sha256(of file: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         var hash = SHA256()
@@ -240,7 +240,7 @@ final class AppUpdater {
     }
 
     /// Every file matches the app's signature. A copy signed by an Apple Developer team takes only that team's.
-    nonisolated private static func isWhole(_ app: URL, team: String?) -> Bool {
+    nonisolated static func isWhole(_ app: URL, team: String?) -> Bool {
         var code: SecStaticCode?
         var requirement: SecRequirement?
         guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code else { return false }

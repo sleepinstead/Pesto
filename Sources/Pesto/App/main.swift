@@ -29,7 +29,7 @@ if let folder = WebAppLaunch.dataFolder(arguments: CommandLine.arguments, enviro
 if CommandLine.arguments.dropFirst().first == ChromiumFilterLists.origin { ChromiumFilterLists.watch() }
 // Chromium's DevTools pipe (extension buttons' popups) can only use descriptors 3 and 4: hold them before AppKit
 // or anything else opens a file, and let go just before Chromium starts (bug-752).
-PestoStartup.configure()
+PestoStartup.configure(protectedMedia: ProtectedMediaModule.installed != nil)
 let pipeDescriptorsAtLaunch = DevToolsPipeDescriptors.reserve()
 
 // `Pesto 'ext+container:…'` from a shell (bug-1716): handed to Pesto through macOS, as `open` would, before anything of Pesto starts.

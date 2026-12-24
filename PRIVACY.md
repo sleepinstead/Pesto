@@ -28,6 +28,7 @@ cookies. Pesto also makes these connections itself:
 | Safe Browsing | Google | Only in a build made with a Google API key: lists download in the background, and for a match, part of a hashed address is sent | `pesto://settings/security` |
 | Updates to Pesto | GitHub, which sees your IP address and that Pesto asked. No version, ID or cookie is sent | Once a day, at launch while an update is waiting, and when you ask. The update itself downloads only when you click **Update** | Settings → General → Updates |
 | Extensions | Google's Web Store and each extension's update address | You install one, and for updates | Remove the extension |
+| Widevine, Google's module for protected music and video | Google, which sees your IP address and that Pesto asked. No ID or cookie is sent | Only if you turn it on (off by default): once then, and once a week for a newer version | Settings → Privacy |
 | Block lists | GitHub, EasyList, AdGuard and other list hosts | At launch and every few hours, if blocking is on | Settings → Privacy |
 | Secure DNS | Your DNS provider, or one you choose | Any site opens | Settings → Privacy |
 | Website icons | The website itself | After an import, and for links on the Home page | |

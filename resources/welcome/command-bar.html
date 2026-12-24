@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" class="purple">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; font-src file:; style-src file:; script-src file:">
+<title>Command bar</title>
+<link rel="icon" href="../brand/pesto.png">
+<link rel="stylesheet" href="tour.css">
+<script src="tour.js" defer></script>
+<body>
+<main class="say">
+<h1>Type it and go</h1>
+<p class="lede">The command bar opens sites, searches the web, finds tabs you already have open and runs any command. Try this one.</p>
+<dl class="keys">
+<dt><kbd>⌘</kbd><kbd>T</kbd></dt><dd>Open something new</dd>
+<dt><kbd>⌘</kbd><kbd>L</kbd></dt><dd>Edit the address</dd>
+<dt><kbd>⇧</kbd><kbd>⌘</kbd><kbd>A</kbd></dt><dd>Search tabs and history</dd>
+</dl>
+<p>What you type stays on your Mac until you press Return. Search suggestions are off unless you turn them on.</p>
+<nav><a class="button" href="split-view.html">Next: Split view</a><a class="button quiet" href="spaces.html">Back</a></nav>
+</main>
+<div class="dough"><div class="window">
+  <div class="side"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <p class="name">Home</p>
+    <div class="tab"><span>Recipes</span></div>
+    <div class="tab on"><span>Garden plan</span></div>
+    <div class="tab"><span>Train times</span></div>
+  </div>
+  <div class="view"></div>
+  <div class="bar"><input type="text" role="combobox" aria-expanded="true" aria-controls="found" aria-label="Command bar to try" placeholder="Search or type a command" autocomplete="off" spellcheck="false"><ul id="found" role="listbox" aria-label="Results"></ul></div>
+</div></div>
+</body>
+</html>

@@ -184,6 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         observeMenuBarMode()
         InstalledBundleWatcher.shared.start(app: self)
         AppUpdater.shared.start(app: self)
+        ProtectedMediaModule.shared.start(app: self)
         buildMenus()
         store.duplicatePage = { [unowned self] source, copy in
             for window in self.mainWindows {
@@ -500,6 +501,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             store.settings.hasSeenImportPrompt = true
         }
         if let id = outcome.focusSpaceID { store.focusSpace(id) }
+        if mode == .firstLaunch { store.addWelcomeTour() }
         let links = pendingURLs
         pendingURLs = []
         // Chromium reads --load-extension only at start-up, and imported passwords

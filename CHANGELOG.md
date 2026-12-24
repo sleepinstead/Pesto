@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.0.10
+
+- Protected music and video, such as Spotify, can play once you turn it on in Settings → Privacy. It is off by default.
+- The module it needs, Widevine, comes from Google and isn't part of Pesto. Some services can still refuse.
+- A tour of Pesto opens the first time you start it, and is in the Help menu after that.
+
 ## 0.0.9
 
 - Your downloads open for a moment when one finishes, and a closed sidebar comes out with them. Settings → Downloads turns it off.

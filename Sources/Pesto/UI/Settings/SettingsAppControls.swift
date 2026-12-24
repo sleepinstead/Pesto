@@ -15,6 +15,7 @@ enum SettingsAppControls {
             return (v, { v.isOn = $0.sharedFavorites })
         case .secureDNS: return secureDNS(row)
         case .passkeys: return passkeys()
+        case .protectedMedia: return protectedMedia(row)
         case .softwareUpdate: return softwareUpdate()
         case .toolbarButtons: return (NSView(), { _ in })   // SettingsCardView draws a row for each
         }
@@ -120,6 +121,23 @@ enum SettingsAppControls {
             state.stringValue = updater.state.status(running: SettingsActions.version, last: updater.lastChecked, now: Date())
             button.title = updater.state.button
             button.isEnabled = !updater.state.isBusy
+            v?.changed()
+        }
+        return (v, { _ in })
+    }
+
+    private static func protectedMedia(_ row: SettingsRow) -> (NSView, (AppSettings) -> Void) {
+        let module = ProtectedMediaModule.shared
+        let toggle = SettingsSwitch(label: row.title), state = SettingsRowView.valueLabel("")
+        let v = SettingsTrailing([state, toggle])
+        toggle.changed = { [weak v, weak toggle] on in
+            module.turn(on: on, over: v?.window)
+            toggle?.isOn = module.state.isOn
+        }
+        follow(v) { [weak v] in
+            state.stringValue = module.state.status
+            state.isHidden = module.state.status.isEmpty
+            toggle.isOn = module.state.isOn
             v?.changed()
         }
         return (v, { _ in })

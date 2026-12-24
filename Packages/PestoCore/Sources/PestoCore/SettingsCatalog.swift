@@ -60,7 +60,7 @@ public enum SettingsCommand: String, CaseIterable, Sendable {
 
 /// A control whose value isn't in `AppSettings`.
 public enum SettingsAppControl: String, CaseIterable, Sendable {
-    case defaultBrowser, openAtLogin, searchEngine, shareFavorites, secureDNS, passkeys
+    case defaultBrowser, openAtLogin, searchEngine, shareFavorites, secureDNS, passkeys, protectedMedia
     /// The toolbar's right-hand buttons, a row each, dragged into order.
     case toolbarButtons
     /// The version, what the updater is doing, and its button.
@@ -428,6 +428,10 @@ public enum SettingsCatalog {
             SettingsSection("Connection", rows: [
                 toggle("Always use secure connections", \.httpsOnly, "A warning shows when a site has no HTTPS.", keywords: "https"),
                 row("Secure DNS", "Encrypted lookups of site addresses.", .app(.secureDNS), keywords: "dns over https"),
+            ]),
+            SettingsSection("Protected media", rows: [
+                row("Play protected music and video", "Spotify and Netflix need Google’s Widevine.", .app(.protectedMedia),
+                    keywords: "drm widevine spotify netflix disney songs streaming"),
             ]),
             SettingsSection("Data", rows: [
                 row("Passkeys", "Passkeys saved on this Mac.", .app(.passkeys)),

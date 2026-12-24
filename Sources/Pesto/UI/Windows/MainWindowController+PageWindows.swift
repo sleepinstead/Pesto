@@ -1011,6 +1011,12 @@ extension MainWindowController {
 
     /// Arc's Peek (PeekTrigger): the link opens over the window and the tab stays put.
     func browserManagerOpensPeek(url: String, fromTab tabID: UUID, pageURL: String, shiftClick: Bool, newTab: Bool) -> Bool {
+        // The welcome pages lead to each other's tabs.
+        if !shiftClick, !newTab, let tab = store.item(tabID), let folder = tab.parentID,
+           let other = WelcomeTour.tab(for: url, clickedIn: tab, siblings: store.children(of: folder)) {
+            store.selectTab(other, window: windowID)
+            return true
+        }
         // Incognito windows peek too, on their off-the-record profile (Arc, bug-907).
         guard PeekTrigger.opens(url, from: pageURL, shiftClick: shiftClick, newTab: newTab,
                                                fromPinned: store.isPinned(tabID), settings: store.settings) else { return false }

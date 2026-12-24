@@ -11,6 +11,7 @@ public enum ChromePageAddress {
     /// `url` as Pesto shows it: a Chromium page under `pesto://`, a Punycode host in Unicode where that is safe
     /// (IDNDisplay, bug-1148), anything else as it is.
     public static func display(_ url: String) -> String {
+        if let tour = WelcomeTour.display(url) { return tour }
         guard url.lowercased().hasPrefix(chromePrefix) else { return IDNDisplay.url(url) }
         return pestoPrefix + url.dropFirst(chromePrefix.count)
     }
@@ -20,6 +21,7 @@ public enum ChromePageAddress {
     /// Typed `pesto://<page>` is the Chromium page's address, and so is Arc's `arc://<page>` (bug-1768): an address from Arc's
     /// history or from habit opens the same page. Anything else is left to the rest of the typed-URL rules.
     public static func typed(_ text: String) -> String {
+        if let tour = WelcomeTour.typed(text) { return tour }
         let lower = text.lowercased()
         if lower.hasPrefix(pestoPrefix) { return chromePrefix + text.dropFirst(pestoPrefix.count) }
         if lower.hasPrefix(arcPrefix) { return chromePrefix + text.dropFirst(arcPrefix.count) }

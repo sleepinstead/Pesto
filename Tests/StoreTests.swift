@@ -134,6 +134,7 @@ enum StoreTests {
             { folderSystemSymbols() },
             { moveTabToSpace() },
             { moveTabToFolder() },
+            { welcomeTour() },
             { moveFolderToSpace() },
             { folderPeek() },
             { folderPeekAfterClosing() },
@@ -3997,6 +3998,19 @@ enum StoreTests {
         store.setFavoritesShared(false)
         store.deleteSpace(work)
         store.deleteProfile(workProfile.id)
+    }
+
+    @MainActor
+    private static func welcomeTour() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let pinned = store.focusedSpace.pinnedContainerID
+        _ = store.createFolder(named: "Imported", in: pinned)
+        store.addWelcomeTour()
+        let folder = store.children(of: pinned)[0], tabs = store.children(of: folder.id)
+        expect(folder.title == WelcomeTour.folderName && store.children(of: pinned).count == 2, "the tour is a folder above what came over")
+        expect(tabs.compactMap { $0.tab?.savedURL } == WelcomeTour.pages.map { WelcomeTour.address($0) }, "with a tab for each page, in order")
+        expect(store.selectedTabID == tabs[0].id, "on the first one")
+        expect(tabs.allSatisfy { !$0.isUnread && store.isPinned($0.id) }, "none of them marked as new")
     }
 
     // promise: bug-1040
