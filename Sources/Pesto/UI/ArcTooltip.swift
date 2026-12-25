@@ -32,15 +32,18 @@ final class ArcTooltipController {
     /// next one waits for the pointer to rest the full delay.
     var paused = false { didSet { if paused { dismiss() } } }
 
-    /// The tones of the space a window is in (AppDelegate). Arc paints every tip in a browser
-    /// window from that space's palette, whichever control or space icon it belongs to; windows
-    /// without a space (Little Windows) get nil and Little Arc's navy.
+    /// The tones of a tip in a window (AppDelegate): in Light the space's, as Arc has them. nil is the grey of Pesto's
+    /// menus and dialogs, which every tip has in Dark: a grey space's tip came out navy.
     var tones: (NSWindow) -> TooltipTones? = { _ in nil }
 
     private init() {
         clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] e in
             self?.dismiss()
             return e
+        }
+        // A dialog that comes by itself, with no click or key before it: the tip under the pointer stayed over it.
+        NotificationCenter.default.addObserver(forName: NSWindow.willBeginSheetNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.dismiss() }
         }
         // Modifier keys keep the tip up (Arc: allowedModifierKeys); ⌥ swaps in the option text.
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] e in

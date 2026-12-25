@@ -26,11 +26,34 @@ enum ListPopoverTests {
             }
             window.close()
         }
+        siteMarksShowOnTheirGround()
         try menuOfCommands()
         closesUnderADialog()
         closesOnEscapeAnywhere()
         opensByItself()
         print("ListPopoverTests: \(checks) checks passed")
+    }
+
+    /// GitHub's black mark on a dark list, and its white one on a light list, are drawn by their shape (bug-2299); an icon
+    /// with a colour stays as it is. The rows are made before the list has a window, whose light or dark counts.
+    @MainActor
+    private static func siteMarksShowOnTheirGround() {
+        func mark(_ color: NSColor) -> NSImage {
+            NSImage(size: NSSize(width: 32, height: 32), flipped: false) { color.setFill(); NSBezierPath(ovalIn: $0.insetBy(dx: 4, dy: 4)).fill(); return true }
+        }
+        for dark in [true, false] {
+            let list = ListPopoverView(width: ListPanelLayout.width, search: ("Search", ""))
+            list.set([mark(.black), mark(.white), mark(.systemRed)].enumerated().map { .init(title: "\($0.offset)", icon: $0.element) { false } }, keepingSelection: false)
+            let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: list.width, height: list.wantedHeight), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.contentView = list
+            list.layoutSubtreeIfNeeded()
+            func icons(_ v: NSView) -> [NSImageView] { v.subviews.flatMap { ($0 as? NSImageView).map { [$0] } ?? icons($0) } }
+            let tinted = icons(list).filter { $0.frame.width == 16 && $0.image?.size.width == 32 }.map { $0.image?.isTemplate == true }
+            expect(tinted == [dark, !dark, false], "site marks on \(dark ? "dark" : "light"): \(tinted)")
+            window.close()
+        }
     }
 
     private static func diaRows() -> [ListPopover.Row] {

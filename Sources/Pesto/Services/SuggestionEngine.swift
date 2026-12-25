@@ -215,7 +215,7 @@ final class SuggestionEngine {
         // An exact alias wins even over a named folder or an already open tab. Keep search one arrow away.
         if let url = store.quickActions.url(for: rawQuery) {
             let action = Suggestion(id: "quickAction", kind: .navigate, title: query, subtitle: url, url: url,
-                                    faviconKey: FaviconKey.sectionKey(for: url), symbol: "globe", trailing: "Quick Action", score: 0)
+                                    faviconKey: FaviconKey.rowKey(for: url), symbol: "globe", trailing: "Quick Action", score: 0)
             items.removeAll { $0.id == typed.id }
             items.insert(contentsOf: [action, typed], at: 0)
             completion = nil
@@ -266,7 +266,7 @@ final class SuggestionEngine {
         }, typed: !q.isEmpty)
         result.items = ranked.prefix(Self.maxRows).compactMap { byID[$0] }.map { tab in
             Suggestion(id: "tab:\(tab.id)", kind: .switchToTab(tab.id), title: tab.displayTitle, subtitle: Self.humanURL(tab.tab?.url ?? ""),
-                       url: tab.tab?.url, faviconKey: tab.tab?.faviconKey, symbol: tab.tab.flatMap { NativeAddress.symbol(for: $0.url) }, trailing: "Switch to Tab", score: 0, spaceID: spaceID)
+                       url: tab.tab?.url, faviconKey: tab.tab?.iconKey, symbol: tab.tab.flatMap { NativeAddress.symbol(for: $0.url) }, trailing: "Switch to Tab", score: 0, spaceID: spaceID)
         }
         return result
     }
@@ -774,7 +774,7 @@ final class SuggestionEngine {
             }
             guard !urls.contains(url) else { return nil }
             return Suggestion(id: "sugg:\(url)", kind: .history, title: r.text, subtitle: "", url: url,
-                              faviconKey: FaviconKey.sectionKey(for: url), symbol: "globe", trailing: nil, score: 0, fromSearchEngine: true)
+                              faviconKey: FaviconKey.rowKey(for: url), symbol: "globe", trailing: nil, score: 0, fromSearchEngine: true)
         }
     }
 
@@ -792,7 +792,7 @@ final class SuggestionEngine {
         if Self.looksLikeURL(query) {
             let url = Self.urlFromInput(query)
             return Suggestion(id: id, kind: .navigate, title: query, subtitle: "Open URL", url: url,
-                              faviconKey: FaviconKey.sectionKey(for: url), symbol: "globe", trailing: nil, score: 1000)
+                              faviconKey: FaviconKey.rowKey(for: url), symbol: "globe", trailing: nil, score: 1000)
         }
         let engine = searchEngine
         return Suggestion(id: id, kind: .search, title: query, subtitle: "Search \(engine.name)",
@@ -802,7 +802,7 @@ final class SuggestionEngine {
     /// The typed row for a keyword shortcut: its name and its address, as Chromium's omnibox lists one (bug-1785).
     private func shortcutRow(_ engine: ChromiumSearchEngine) -> Suggestion {
         Suggestion(id: "typed", kind: .navigate, title: engine.name, subtitle: Self.humanURL(engine.url), url: engine.url,
-                   faviconKey: FaviconKey.sectionKey(for: engine.url), symbol: "globe", trailing: nil, score: 1000)
+                   faviconKey: FaviconKey.rowKey(for: engine.url), symbol: "globe", trailing: nil, score: 1000)
     }
 
     // MARK: Sources
@@ -830,7 +830,7 @@ final class SuggestionEngine {
             if t.url == learned { score += 150 }
             // Its space, pin and subtitle come in `finished`, for the rows shown (bug-617).
             out.append(Suggestion(id: "tab:\(tab.id)", kind: .switchToTab(tab.id), title: tab.displayTitle, subtitle: "",
-                                  url: t.url, faviconKey: t.faviconKey, symbol: NativeAddress.symbol(for: t.url), trailing: "Switch to Tab", score: score, loose: loose))
+                                  url: t.url, faviconKey: t.iconKey, symbol: NativeAddress.symbol(for: t.url), trailing: "Switch to Tab", score: score, loose: loose))
         }
         return out
     }
@@ -892,7 +892,7 @@ final class SuggestionEngine {
             let (entry, _) = slice.rows[row.index]
             guard let t = entry.item.tab else { return nil }
             return Suggestion(id: "arch:\(entry.id)", kind: .archived(entry.id), title: entry.item.displayTitle, subtitle: "",
-                              url: t.url, faviconKey: t.faviconKey, symbol: NativeAddress.symbol(for: t.url), trailing: "Restore", score: row.score,
+                              url: t.url, faviconKey: t.iconKey, symbol: NativeAddress.symbol(for: t.url), trailing: "Restore", score: row.score,
                               loose: row.loose)
         }
         return (out, hits)
@@ -971,7 +971,7 @@ final class SuggestionEngine {
             let url = "https://\(d)/"
             let score = 72 - Double(i) * 0.1 + (url == learned ? 150 : 0)
             out.append(Suggestion(id: "top:\(d)", kind: .topDomain, title: bare, subtitle: "Open URL", url: url,
-                                  faviconKey: FaviconKey.sectionKey(for: url), symbol: "globe", trailing: nil,
+                                  faviconKey: FaviconKey.rowKey(for: url), symbol: "globe", trailing: nil,
                                   score: score))
         }
         return out
@@ -1097,7 +1097,7 @@ final class SuggestionEngine {
             let sid = store.spaceID(ofItem: tab.id)
             return Suggestion(id: "tab:\(tab.id)", kind: .switchToTab(tab.id), title: tab.displayTitle,
                               subtitle: [sid.flatMap { store.space($0)?.title } ?? "", Self.humanURL(tab.tab?.url ?? "")].filter { !$0.isEmpty }.joined(separator: " · "),
-                              url: tab.tab?.url, faviconKey: tab.tab?.faviconKey, symbol: tab.tab.flatMap { NativeAddress.symbol(for: $0.url) }, trailing: "Switch to Tab", score: 0, spaceID: sid)
+                              url: tab.tab?.url, faviconKey: tab.tab?.iconKey, symbol: tab.tab.flatMap { NativeAddress.symbol(for: $0.url) }, trailing: "Switch to Tab", score: 0, spaceID: sid)
         }
         // An array, which counts from 0: the lazy chain itself keeps the archive's own indices, so a position in it was another
         // profile's tab, or past its start and a crash (crash-command-bar-archive-other-profile).
@@ -1106,7 +1106,7 @@ final class SuggestionEngine {
             let entry = archived[i]
             guard let t = entry.item.tab else { continue }
             out.append(Suggestion(id: "arch:\(entry.id)", kind: .archived(entry.id), title: entry.item.displayTitle,
-                                  subtitle: "Archived \(Self.relative(entry.archivedAt))", url: t.url, faviconKey: t.faviconKey,
+                                  subtitle: "Archived \(Self.relative(entry.archivedAt))", url: t.url, faviconKey: t.iconKey,
                                   symbol: nil, trailing: "Restore", score: 0))
         }
         return out
@@ -1164,7 +1164,7 @@ final class SuggestionEngine {
             s.subtitle = ["Archived \(Self.relative(entry.archivedAt))", spaceName, Self.humanURL(s.url ?? "")].filter { !$0.isEmpty }.joined(separator: " · ")
         case .history where s.id.hasPrefix("hist:"):
             s.subtitle = Self.humanURL(s.url ?? "")
-            s.faviconKey = s.url.flatMap { FaviconKey.sectionKey(for: $0) }
+            s.faviconKey = s.url.flatMap { FaviconKey.rowKey(for: $0) }
         default: break
         }
         return s

@@ -43,4 +43,10 @@ public struct FaviconInk: Equatable, Sendable {
     public var isLightMark: Bool {
         coverage > 0 && coverage < 0.9 && luminance > 0.75 && chroma < 0.08 && darkShare < 0.03
     }
+
+    /// Whether the icon can't be seen on such a ground: a light mark on a light one, or its dark twin (GitHub's octocat
+    /// on a light page) on a dark one, where the command bar and the search list drew it black on black (bug-2299).
+    public func vanishes(onDark dark: Bool) -> Bool {
+        dark ? coverage > 0 && coverage < 0.9 && luminance < 0.25 && chroma < 0.08 && lightShare < 0.03 : isLightMark
+    }
 }

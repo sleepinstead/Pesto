@@ -2,6 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.0.11
+
+- Black site icons, such as GitHub's, show on dark in the command bar, the search list and the home page.
+- The search list shows each page's own icon, and notes and the tour have theirs instead of a globe.
+- Tooltips have the menus' grey in dark mode, and go away when a dialog opens.
+- Turning off protected music and video while Pesto gets Google's module no longer brings the module back.
+- Settings says that some services, such as Spotify, can still refuse to play. Spotify may not work even with the switch on.
+- A page no longer gets an impossible size for a moment as Pesto starts.
+
 ## 0.0.10
 
 - Protected music and video, such as Spotify, can play once you turn it on in Settings → Privacy. It is off by default.

@@ -3,14 +3,17 @@ import AppKit
 /// Favicons measured once (PestoCore FaviconInk) and their template copies, kept as long as the image is.
 @MainActor
 enum FaviconMarks {
-    private static let marks = NSMapTable<NSImage, NSNumber>.weakToStrongObjects()
+    private static let inks = NSMapTable<NSImage, NSNumber>.weakToStrongObjects()
     private static let templates = NSMapTable<NSImage, NSImage>.weakToStrongObjects()
 
-    static func isLightMark(_ image: NSImage) -> Bool {
-        if let known = marks.object(forKey: image) { return known.boolValue }
-        let answer = measure(image)?.isLightMark ?? false
-        marks.setObject(NSNumber(value: answer), forKey: image)
-        return answer
+    /// FaviconInk.vanishes, measured once for each image: bit 0 for a light ground, bit 1 for a dark one.
+    static func vanishes(_ image: NSImage, dark: Bool) -> Bool {
+        let bit = dark ? 2 : 1
+        if let known = inks.object(forKey: image) { return known.intValue & bit != 0 }
+        let ink = measure(image)
+        let bits = (ink?.vanishes(onDark: false) == true ? 1 : 0) | (ink?.vanishes(onDark: true) == true ? 2 : 0)
+        inks.setObject(NSNumber(value: bits), forKey: image)
+        return bits & bit != 0
     }
 
     /// The image drawn by its shape only, in the view's tint.
@@ -36,9 +39,10 @@ enum FaviconMarks {
         return drawn ? FaviconInk(rgbaPremultiplied: pixels) : nil
     }
 
-    /// `image` in `view`, or by its shape in the text's colour where it would vanish: a light, colourless mark on Light (bug-755).
+    /// `image` in `view`, or by its shape in the text's colour where it would vanish: a light, colourless mark on Light
+    /// (bug-755), a dark one on Dark (bug-2299).
     static func show(_ image: NSImage?, in view: NSImageView, dark: Bool) {
-        let mark = !dark && image.map(isLightMark) == true
+        let mark = image.map { vanishes($0, dark: dark) } == true
         view.imageScaling = .scaleProportionallyUpOrDown
         view.image = mark ? image.map(template) : image
         view.contentTintColor = mark ? .labelColor : nil

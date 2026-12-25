@@ -38,4 +38,13 @@ struct PageFillTests {
         let short = CGRect(x: 0, y: 0, width: 800, height: 15)
         #expect(PageFill.frames(page: short, cornerRadius: 10, toolbar: false).sides == nil)
     }
+
+    @Test(.bug(id: "bug-2302"))
+    func aCardWithoutRoomYetHasAnEmptyFillAtItsPlace() {
+        // A rectangle inset past its middle has an endless origin, which AppKit gave to the page's place at each start.
+        for width in [0.0, 1, 1.5] {
+            let page = CGRect(x: 0, y: 0, width: width, height: 0)
+            #expect(PageFill.frames(page: page, cornerRadius: 10, toolbar: true).round == CGRect(x: 1, y: 1, width: 0, height: 0))
+        }
+    }
 }

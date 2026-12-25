@@ -208,16 +208,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         // The sidebar in each profile's Chrome bookmarks (chrome://bookmarks, its Export), sent once Chromium is ready.
         bookmarksMirror = SidebarBookmarksMirror(store: store)
-        // A tip takes the tones of the space its browser window is in (the sidebar may be a
-        // floating panel, a child of that window).
+        // In Light a tip takes the tones of the space its browser window is in (the sidebar may be a floating panel, a
+        // child of that window), whatever the theme's own appearance (bug-1100). In Dark it is grey, as menus are.
         ArcTooltipController.shared.tones = { [unowned self] window in
+            guard NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua else { return nil }
             var w: NSWindow? = window
             while let x = w {
-                // In the browser's appearance (View ▸ Appearance, or the Mac's), not the theme's: light in Light (bug-1100).
-                if let m = mainWindows.first(where: { $0.window === x }) {
-                    let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                    return TooltipTones(theme: m.focusedSpace.theme, darkAppearance: dark)
-                }
+                if let m = mainWindows.first(where: { $0.window === x }) { return TooltipTones(theme: m.focusedSpace.theme, darkAppearance: false) }
                 w = x.parent
             }
             return nil

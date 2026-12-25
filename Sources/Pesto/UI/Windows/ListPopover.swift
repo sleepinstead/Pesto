@@ -540,6 +540,7 @@ private final class ListPopoverRowView: NSView {
     private var buttons: [ListPopoverRowButton] = []
     private var pressed = false
     private let fill = CALayer()
+    private var siteIcon: NSImageView?
 
     init(row: ListPopover.Row, small: Bool, frame: NSRect) {
         self.row = row
@@ -591,9 +592,13 @@ private final class ListPopoverRowView: NSView {
                 return
             }
             let icon = NSImageView(frame: NSRect(x: 10, y: (h - 16) / 2, width: 16, height: 16))
-            icon.image = row.icon ?? row.symbol.flatMap { SidebarSymbols.image($0, size: 14, weight: .regular) }
-            icon.imageScaling = row.icon == nil ? .scaleNone : .scaleProportionallyUpOrDown
-            if row.icon?.isTemplate != false { icon.contentTintColor = row.isDimmed ? ListPanelInk.faint : .secondaryLabelColor }
+            if row.icon?.isTemplate == false {
+                siteIcon = icon  // refresh() draws it, for the list's light or dark
+            } else {
+                icon.image = row.icon ?? row.symbol.flatMap { SidebarSymbols.image($0, size: 14, weight: .regular) }
+                icon.imageScaling = row.icon == nil ? .scaleNone : .scaleProportionallyUpOrDown
+                icon.contentTintColor = row.isDimmed ? ListPanelInk.faint : .secondaryLabelColor
+            }
             icon.wantsLayer = true
             icon.layer?.cornerRadius = 3
             icon.layer?.masksToBounds = row.icon != nil
@@ -672,6 +677,7 @@ private final class ListPopoverRowView: NSView {
 
     private func refresh() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        if let siteIcon { FaviconMarks.show(row.icon, in: siteIcon, dark: dark) }
         let ink = dark ? NSColor.white : .black
         CATransaction.begin()
         CATransaction.setDisableActions(true)

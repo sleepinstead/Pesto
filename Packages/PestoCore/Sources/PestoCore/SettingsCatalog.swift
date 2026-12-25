@@ -430,7 +430,7 @@ public enum SettingsCatalog {
                 row("Secure DNS", "Encrypted lookups of site addresses.", .app(.secureDNS), keywords: "dns over https"),
             ]),
             SettingsSection("Protected media", rows: [
-                row("Play protected music and video", "Spotify and Netflix need Google’s Widevine.", .app(.protectedMedia),
+                row("Play protected music and video", "Needs Google’s Widevine. Some services, like Spotify, can still refuse.", .app(.protectedMedia),
                     keywords: "drm widevine spotify netflix disney songs streaming"),
             ]),
             SettingsSection("Data", rows: [

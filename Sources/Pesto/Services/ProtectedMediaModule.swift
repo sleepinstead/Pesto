@@ -49,7 +49,7 @@ final class ProtectedMediaModule {
             do {
                 try await fetch { [weak self] in self?.state = .downloading($0) }
                 state = wasLoaded ? .on : .restart(on: true)
-                if !wasLoaded { askToRestart("Restart Pesto to finish", "Spotify, Netflix and others can play after that.", over: window) }
+                if !wasLoaded { askToRestart("Restart Pesto to finish", "Protected music and video can play after that. Some services, like Spotify, can still refuse.", over: window) }
             } catch {
                 state = wasLoaded ? .restart(on: false) : .off
                 PestoLog.note("protected media: \(error)")
@@ -69,29 +69,40 @@ final class ProtectedMediaModule {
         guard let package = ProtectedMedia.package(in: answer) else { throw Failure.answer }
         if package.version != Self.installed {
             let file = try await AppUpdater.fetchFile(package.url, progress: progress)
-            try await Task.detached(priority: .utility) { try Self.unpack(file, package) }.value
+            let (work, new) = try await Task.detached(priority: .utility) { try Self.unpack(file, package) }.value
+            defer { try? FileManager.default.removeItem(at: work) }
+            // Turned off while the weekly look was fetching: the module stays away.
+            guard state.isOn else { return }
+            try Self.place(new, version: package.version)
             PestoLog.note("protected media: Widevine \(package.version) is in place")
         }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: Self.folder.path)
     }
 
-    /// The module goes in once it is the file Google's list names and its library has Google's own signature.
-    nonisolated private static func unpack(_ file: URL, _ package: ProtectedMedia.Package) throws {
+    private static func place(_ module: URL, version: String) throws {
+        let fm = FileManager.default, place = folder.appendingPathComponent(version, isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        if fm.fileExists(atPath: place.path) { try fm.removeItem(at: place) }
+        try fm.moveItem(at: module, to: place)
+    }
+
+    /// The module, ready to go in, and the folder it is in: only when it is the file Google's list names and its library
+    /// has Google's own signature.
+    nonisolated private static func unpack(_ file: URL, _ package: ProtectedMedia.Package) throws -> (work: URL, module: URL) {
         let fm = FileManager.default
         defer { try? fm.removeItem(at: file) }
         guard try AppUpdater.sha256(of: file) == package.sha256 else { throw Failure.checksum }
         let data = try Data(contentsOf: file, options: .mappedIfSafe)
         guard let start = CrxPackage.archiveStart(header: Array(data.prefix(12))), start < data.count else { throw Failure.unpack }
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        let work = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: folder, create: true)
-        defer { try? fm.removeItem(at: work) }
+        let work = try fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: folder.deletingLastPathComponent(), create: true)
+        var whole = false
+        defer { if !whole { try? fm.removeItem(at: work) } }
         let zip = work.appendingPathComponent("module.zip"), new = work.appendingPathComponent("module", isDirectory: true)
         try data[start...].write(to: zip)
         guard try ProcessExit.status(of: "/usr/bin/ditto", ["-x", "-k", zip.path, new.path]) == 0 else { throw Failure.unpack }
         guard AppUpdater.isWhole(new.appendingPathComponent(ProtectedMedia.library), team: ProtectedMedia.team) else { throw Failure.signature }
-        let place = folder.appendingPathComponent(package.version, isDirectory: true)
-        if fm.fileExists(atPath: place.path) { try fm.removeItem(at: place) }
-        try fm.moveItem(at: new, to: place)
+        whole = true
+        return (work, new)
     }
 
     // MARK: What it says

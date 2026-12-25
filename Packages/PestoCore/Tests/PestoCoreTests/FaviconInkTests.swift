@@ -42,4 +42,18 @@ import Testing
         #expect(ink.luminance > 0.99)
         #expect(ink.isLightMark)
     }
+
+    @Test(.bug(id: "bug-2299"))
+    func aBlackMarkVanishesOnDarkAndAWhiteOneOnLight() {
+        let black = FaviconInk(rgbaPremultiplied: Self.icon(ink: (31, 35, 40, 255), Self.disc))
+        let white = FaviconInk(rgbaPremultiplied: Self.icon(ink: (240, 246, 252, 255), Self.disc))
+        #expect(black.vanishes(onDark: true) && !black.vanishes(onDark: false))
+        #expect(white.vanishes(onDark: false) && !white.vanishes(onDark: true))
+        // Colour, a ground of its own, or nothing to draw: as it is.
+        let blue = FaviconInk(rgbaPremultiplied: Self.icon(ink: (20, 30, 120, 255), Self.disc))
+        let tile = FaviconInk(rgbaPremultiplied: Self.icon(ink: (0, 0, 0, 255), ground: (255, 255, 255, 255), Self.disc))
+        let black10 = FaviconInk(rgbaPremultiplied: Self.icon(ink: (0, 0, 0, 255)) { _, _ in true })
+        let none = FaviconInk(rgbaPremultiplied: Self.icon(ink: (0, 0, 0, 0)) { _, _ in true })
+        for ink in [blue, tile, black10, none] { #expect(!ink.vanishes(onDark: true) && !ink.vanishes(onDark: false)) }
+    }
 }

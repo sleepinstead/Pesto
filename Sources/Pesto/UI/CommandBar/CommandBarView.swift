@@ -151,7 +151,7 @@ final class CommandBarView: NSView {
         let typed = c.query.trimmingCharacters(in: .whitespaces)
         let shown = CommandBarGlyph.resolve(
             editingURL: c.mode == .editURL && c.scope == nil, untouched: !previewing && (typed.isEmpty || typed == c.openedPrefill),
-            scoped: c.scope != nil && c.scope != .actions, pageFaviconKey: c.openedPrefill.flatMap(FaviconKey.sectionKey(for:)),
+            scoped: c.scope != nil && c.scope != .actions, pageFaviconKey: c.openedPrefill.flatMap(FaviconKey.rowKey(for:)),
             row: row.map { ($0.faviconKey, $0.symbol) }, hasFavicon: { [favicons] in favicons.image(forKey: $0) != nil })
         switch shown {
         case .favicon(let key):

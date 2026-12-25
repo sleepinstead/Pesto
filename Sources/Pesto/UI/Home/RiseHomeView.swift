@@ -922,7 +922,7 @@ final class RiseSiteTile: HomeSiteControl, HomeIconRefreshing {
         HomeAnim.spring(square.layer, "backgroundColor", to: fill.cgColor, HomeMotion.snappy)
         HomeAnim.spring(square.layer, "shadowOpacity", to: Float(lifted ? (light ? 0.2 : 0.45) : up ? (light ? 0.12 : 0.3) : 0), HomeMotion.snappy)
         title.textColor = ink.withAlphaComponent(up ? 0.85 : 0.6)
-        icon.markInk = light ? NSColor(white: 0, alpha: 0.8) : nil
+        icon.onDark = !light
         icon.letterColor = ink.withAlphaComponent(0.45)
         remove.isHidden = !(editable && hovered) || lifted
         remove.contentTintColor = light ? NSColor(white: 0.35, alpha: 1) : NSColor(white: 0.75, alpha: 1)

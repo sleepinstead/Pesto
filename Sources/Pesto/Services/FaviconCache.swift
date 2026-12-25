@@ -111,7 +111,7 @@ extension FaviconCache {
         return img
     }
 
-    func image(for urlString: String) -> NSImage? { image(forKey: FaviconKey.sectionKey(for: urlString)) }
+    func image(for urlString: String) -> NSImage? { image(forKey: FaviconKey.rowKey(for: urlString)) }
 
     /// The icon's main colour for the open favorite's rim (Arc's FaviconDominantColorFetcher, bug-1048),
     /// cached until the icon changes; nil for an icon without colour of its own.

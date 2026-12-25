@@ -153,4 +153,15 @@ struct FaviconSectionTests {
         #expect(FaviconKey.ownKeys(of: "github.com") == ["github.com"])
         #expect(FaviconKey.hostKey(of: "localhost:3000/settings#tab-1") == "localhost")
     }
+
+    @Test(.bug(id: "bug-2300"))
+    func aRowForAPageOfPestosOwnHasThatPagesSymbol() {
+        let note = "note://" + UUID().uuidString
+        #expect(FaviconKey.rowKey(for: note).flatMap(NativeAddress.symbol(iconKey:)) == "note.text")
+        let app = URL(fileURLWithPath: "/Applications/Pesto.app/Contents/Resources", isDirectory: true)
+        for page in WelcomeTour.pages {
+            #expect(FaviconKey.rowKey(for: WelcomeTour.address(page, resources: app)).flatMap(NativeAddress.symbol(iconKey:)) == page.symbol)
+        }
+        #expect(FaviconKey.rowKey(for: "https://docs.google.com/spreadsheets/d/1") == "docs.google.com/spreadsheets")
+    }
 }

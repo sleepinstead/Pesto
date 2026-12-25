@@ -126,4 +126,12 @@ struct SearchPanelListTests {
         #expect(at(1400, 800).maxX == 1432)
         #expect(PopoverPlacement.atPointer(size: size, point: CGPoint(x: 0, y: 0), screen: CGRect(x: 0, y: 0, width: 800, height: 300)).height == 284)
     }
+
+    @Test(.bug(id: "bug-2301"))
+    func anOpenTabKeepsItsOwnIcon() {
+        // Two pages of one site with icons of their own: the list gave both the icon the site showed last.
+        let own = SearchPanelList.Entry(.open(UUID()), title: "A", url: "https://example.com/app/a", iconKey: "example.com#1f")
+        #expect(own.iconKey == "example.com#1f")
+        #expect(SearchPanelList.Entry(.visited("https://example.com/app/a"), title: "A", url: "https://example.com/app/a").iconKey == "example.com/app")
+    }
 }

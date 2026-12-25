@@ -311,9 +311,9 @@ final class HomeSiteIcon: NSView {
     var icon: NSImage? { didSet { show() } }
     var letterColor: NSColor = .secondaryLabelColor { didSet { letter.textColor = letterColor } }
     var letterSize: CGFloat = 18 { didSet { letter.font = .systemFont(ofSize: letterSize, weight: .semibold); needsLayout = true } }
-    /// On a light surface: a light, colourless mark (GitHub's white octocat, fetched for a dark Mac) is drawn by its
-    /// shape in this colour, as the bar's rows do (bug-755); nil leaves it as it is.
-    var markInk: NSColor? { didSet { show() } }
+    /// The surface under it: a colourless mark that would vanish there (GitHub's white octocat on Light, its black one on
+    /// Dark) is drawn by its shape instead, as the bar's rows do (bug-755, bug-2299); nil leaves it as it is.
+    var onDark: Bool? { didSet { if onDark != oldValue { show() } } }
     private let image = NSImageView()
     private let letter = NSTextField(labelWithString: "")
 
@@ -338,9 +338,9 @@ final class HomeSiteIcon: NSView {
     override var isFlipped: Bool { true }
 
     private func show() {
-        if let icon, let ink = markInk, FaviconMarks.isLightMark(icon) {
+        if let icon, let onDark, FaviconMarks.vanishes(icon, dark: onDark) {
             image.image = FaviconMarks.template(of: icon)
-            image.contentTintColor = ink
+            image.contentTintColor = NSColor(white: onDark ? 1 : 0, alpha: 0.8)
         } else {
             image.image = icon
             image.contentTintColor = nil

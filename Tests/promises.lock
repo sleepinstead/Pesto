@@ -2558,6 +2558,10 @@ bug-2296 Packages/PestoCore/Tests/PestoCoreTests/DownloadBinTests.swift::theSide
 bug-2297 Packages/PestoCore/Tests/PestoCoreTests/DownloadBinTests.swift::theSidebarComesAtOnceAndSettlesSoftly  0cc44ca8ac09
 bug-2297 Packages/PestoCore/Tests/PestoCoreTests/DownloadBinTests.swift::theyLeaveOneAfterTheOther  bcd84c8da462
 bug-2298 Packages/PestoCore/Tests/PestoCoreTests/SettingsRowLayoutTests.swift::wordsAreLevelWithThePictures  d57d58da70ce
+bug-2299 Packages/PestoCore/Tests/PestoCoreTests/FaviconInkTests.swift::aBlackMarkVanishesOnDarkAndAWhiteOneOnLight  11d361650842
+bug-2300 Packages/PestoCore/Tests/PestoCoreTests/FaviconKeyTests.swift::aRowForAPageOfPestosOwnHasThatPagesSymbol  7b726966f4ce
+bug-2301 Packages/PestoCore/Tests/PestoCoreTests/SearchPanelListTests.swift::anOpenTabKeepsItsOwnIcon  98586e8fb525
+bug-2302 Packages/PestoCore/Tests/PestoCoreTests/PageFillTests.swift::aCardWithoutRoomYetHasAnEmptyFillAtItsPlace  e6ac45c1e782
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::aReopenedCopyNeverOpensAnother  6c48441cb9a5
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::anEngineGoneAtLaunchWaitsForTheNewCopyAndOpensIt  52e38408df1e
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::theFileLookedAtIsICUsDataInTheVersionedFolder  dfcfcbc1aef6

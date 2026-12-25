@@ -59,6 +59,10 @@ public enum FaviconKey {
         return segment.isEmpty ? section : section + "/" + segment
     }
 
+    /// The icon key of a list's row for `url`: the symbol of a page Pesto draws itself or of its tour (bug-2300: they had
+    /// a globe), else the section's.
+    public static func rowKey(for url: String) -> String? { NativeAddress.iconKey(for: url) ?? sectionKey(for: url) }
+
     private static let defaultPort = ["http": 80, "https": 443]
 
     /// What `key` falls back to when nothing is stored under it, the key itself first, the host

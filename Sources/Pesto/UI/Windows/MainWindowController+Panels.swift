@@ -76,13 +76,13 @@ extension MainWindowController {
         let open: [SearchPanelList.Entry] = openRecentCards(limit: .max, allSpaces: true).flatMap(\.panes).compactMap { id in
             guard let item = store.item(id), let tab = item.tab, !item.isEmptyTab else { return nil }
             let space = store.spaceID(ofItem: id, window: windowID)
-            return .init(.open(id), title: item.displayTitle, url: tab.url, place: space == here ? nil : space.flatMap(store.space)?.title)
+            return .init(.open(id), title: item.displayTitle, url: tab.url, iconKey: tab.iconKey, place: space == here ? nil : space.flatMap(store.space)?.title)
         }
         // An incognito window shows nothing of what the others did.
         guard !isIncognito else { return (open, [], []) }
         let closed: [SearchPanelList.Entry] = store.archive.compactMap { a in
             guard let tab = a.item.tab, !a.item.isEmptyTab else { return nil }
-            return .init(.closed(a.id), title: a.item.displayTitle, url: tab.url, date: a.archivedAt)
+            return .init(.closed(a.id), title: a.item.displayTitle, url: tab.url, iconKey: tab.iconKey, date: a.archivedAt)
         }
         let profile = store.profileID(space: here)
         let visited = store.history.values.filter { CommandBarProfileScope.suggests($0, on: profile) }
@@ -110,7 +110,7 @@ extension MainWindowController {
                 return false
             }
         case .entry(let e):
-            let icon = app.favicons.image(for: e.url)
+            let icon = app.favicons.image(forKey: e.iconKey)
             var out = ListPopover.Row(title: e.title.isEmpty ? SuggestionEngine.humanURL(e.url) : e.title, icon: icon, symbol: icon == nil ? "globe" : nil)
             if let place = e.place { out.trailing = .text(place) }
             out.run = { [weak self] in
@@ -291,7 +291,7 @@ extension MainWindowController {
                         return false
                     }
                 case .entry(let e):
-                    let icon = self?.app.favicons.image(for: e.url)
+                    let icon = self?.app.favicons.image(forKey: e.iconKey)
                     return .init(title: e.title.isEmpty ? SuggestionEngine.humanURL(e.url) : e.title, detail: SuggestionEngine.humanURL(e.url),
                                  icon: icon, symbol: icon == nil ? "globe" : nil) { [weak self] in
                         if case .open(let id) = e.target { self?.addPane(id) } else { self?.addPage(e.url) }

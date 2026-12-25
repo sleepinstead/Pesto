@@ -13,13 +13,16 @@ public enum SearchPanelList {
         /// The space an open tab is in, when that isn't the space in front.
         public let place: String?
         public let date: Date?
+        /// Its icon in the favicon cache: a tab's own, else the one its address has (bug-2301).
+        public let iconKey: String?
 
-        public init(_ target: Target, title: String, url: String, place: String? = nil, date: Date? = nil) {
+        public init(_ target: Target, title: String, url: String, iconKey: String? = nil, place: String? = nil, date: Date? = nil) {
             self.target = target
             self.title = title
             self.url = url
             self.place = place
             self.date = date
+            self.iconKey = iconKey ?? FaviconKey.rowKey(for: url)
         }
     }
 

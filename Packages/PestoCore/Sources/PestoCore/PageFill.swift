@@ -21,9 +21,8 @@ public enum PageFill {
     ///   - toolbar: a toolbar sits above the page, so only the bottom corners are round.
     public static func frames(page: CGRect, cornerRadius: CGFloat, toolbar: Bool) -> Frames {
         guard cornerRadius > 0 else { return Frames(round: page, sides: nil) }
-        var round = page.insetBy(dx: 1, dy: 0)
-        round.origin.y += 1
-        round.size.height = max(0, round.height - (toolbar ? 1 : 2))
+        // Not insetBy: before the window has its size it gives a null rectangle, whose origin is infinite (bug-2302).
+        let round = CGRect(x: page.minX + 1, y: page.minY + 1, width: max(0, page.width - 2), height: max(0, page.height - (toolbar ? 1 : 2)))
         // Between the corners the page's edges are straight: the fill meets the card's edges there, as the toolbar
         // above it does, or the sidebar shows through a 1 pt strip down both sides until the page paints.
         let bottom = page.minY + cornerRadius
