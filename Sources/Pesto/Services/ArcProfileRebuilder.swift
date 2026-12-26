@@ -21,11 +21,10 @@ enum ArcProfileRebuilder {
             alert("No spaces to move", "Every space named like one of your Arc spaces is already on the right profile, or Arc has it on its Default profile.")
             return
         }
-        let message = moves.map { "\($0.spaceTitle) → \($0.profileName)" }.joined(separator: "\n") + "\n\n"
-            + "Pesto brings over the sign-ins, passwords and extensions these Arc profiles have, so the spaces work as they did in Arc. "
-            + "Sign-ins and passwords you added in Pesto since the import stay with Default. macOS asks for your password to unlock Arc's data, then Pesto restarts."
         let a = AppDialog(title: "Move \(moves.count == 1 ? "this space" : "these spaces") to \(moves.count == 1 ? "its" : "their") Arc profile\(moves.count == 1 ? "" : "s")?",
-                          message: message, actions: [DialogAction("Move and Restart"), .cancel], icon: .tile("person.2", .main))
+                          message: "Their sign-ins, passwords and extensions come from Arc. macOS asks for your password.",
+                          actions: [DialogAction("Move and Restart"), .cancel], picture: .symbol("person.2"),
+                          details: moves.map { .init(label: $0.spaceTitle, value: $0.profileName) })
         guard a.runModal() == .alertFirstButtonReturn else { return }
 
         let folders = Set(moves.map(\.folder))
@@ -42,8 +41,8 @@ enum ArcProfileRebuilder {
                 case .failure(let error):
                     PestoLog.note("rebuild from Arc: sign-ins not read: \(error.localizedDescription)")
                     let b = AppDialog(title: "Move the spaces without their sign-ins?",
-                                      message: "\(error.localizedDescription) The spaces would start signed out of every site. Cancel changes nothing.",
-                                      actions: [DialogAction("Move Without Sign-ins"), .cancel], icon: .tile("person.2", .main))
+                                      message: "\(error.localizedDescription) You would sign in to every site again.",
+                                      actions: [DialogAction("Move Without Sign-ins"), .cancel], picture: .symbol("person.2"))
                     guard b.runModal() == .alertFirstButtonReturn else { return }
                 }
             }
@@ -78,7 +77,7 @@ enum ArcProfileRebuilder {
     }
 
     private static func alert(_ title: String, _ text: String) {
-        let a = AppDialog(title: title, message: text)
+        let a = AppDialog(title: title, message: text, picture: .problem)
         a.runModal()
     }
 }

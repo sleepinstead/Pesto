@@ -17,7 +17,7 @@ extension BrowserCard {
 }
 
 /// What Settings and the import are drawn in: a clear panel over the whole browser window, dimming it, with the card in the
-/// middle. A click beside the card closes it, a drag there moves the browser window.
+/// middle. A click beside the card closes it, a drag there moves the browser window. The import's covers all of it.
 ///
 /// It takes no keyboard while Pesto comes forward for a press on Picture in Picture's window, as the browser windows do
 /// (bug-1411).
@@ -32,10 +32,10 @@ final class BrowserCardWindow: NSPanel, DialogHostingPanel {
     /// Once it is gone, whatever put it away.
     var closed: () -> Void = {}
 
-    /// `place` is where the card stands in a browser window of that size.
-    init(card: BrowserCard, title: String, place: @escaping (CGSize) -> CGRect) {
+    /// `place` is where the card stands in a browser window of that size; one that `covers` it only fades in.
+    init(card: BrowserCard, title: String, covers: Bool = false, place: @escaping (CGSize) -> CGRect) {
         self.card = card
-        backdrop = Backdrop(card: card, place: place)
+        backdrop = Backdrop(card: card, covers: covers, place: place)
         super.init(contentRect: NSRect(origin: .zero, size: SettingsPlacement.size), styleMask: [.borderless], backing: .buffered, defer: false)
         self.title = title
         isReleasedWhenClosed = false
@@ -94,10 +94,9 @@ final class BrowserCardWindow: NSPanel, DialogHostingPanel {
         let fresh = !isUp
         isUp = true
         ignoresMouseEvents = false
-        alphaValue = 1
         if parent !== browser { browser.addChildWindow(self, ordered: .above) }
         makeKeyAndOrderFront(nil)
-        if fresh { backdrop.appear() }
+        if fresh { backdrop.go(in: true) }
     }
 
     override func close() {
@@ -109,13 +108,8 @@ final class BrowserCardWindow: NSPanel, DialogHostingPanel {
         ignoresMouseEvents = true
         if let sheet = attachedSheet { endSheet(sheet) }
         if isKeyWindow { browser?.makeKey() }
-        guard isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return finishClose() }
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.12
-            animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated { if let self, self.turn == mine { self.finishClose() } }
-        })
+        guard isVisible else { return finishClose() }
+        backdrop.go(in: false) { [weak self] in if let self, self.turn == mine { self.finishClose() } }
     }
     override func performClose(_ sender: Any?) { close() }
 
@@ -168,16 +162,20 @@ final class BrowserCardWindow: NSPanel, DialogHostingPanel {
         private let place: (CGSize) -> CGRect
         private let dim = SettingsLayerView(fill: SettingsPalette.dim)
         private let holder = Shadow()
+        private let covers: Bool
         /// Over the card while something is asked on it.
-        private let shade = SettingsLayerView(fill: NSColor.black.withAlphaComponent(0.32), corner: SettingsMetrics.corner)
+        private let shade: SettingsLayerView
 
-        init(card: BrowserCard, place: @escaping (CGSize) -> CGRect) {
+        init(card: BrowserCard, covers: Bool, place: @escaping (CGSize) -> CGRect) {
             self.card = card
+            self.covers = covers
             self.place = place
+            shade = SettingsLayerView(fill: NSColor.black.withAlphaComponent(0.32), corner: covers ? 0 : SettingsMetrics.corner)
             super.init(frame: .zero)
             wantsLayer = true
             layer?.masksToBounds = true
             shade.isHidden = true
+            holder.isPlain = covers
             holder.addSubview(card)
             holder.addSubview(shade)
             addSubview(dim)
@@ -194,31 +192,54 @@ final class BrowserCardWindow: NSPanel, DialogHostingPanel {
             shade.frame = holder.bounds
         }
 
-        func appear() {
-            guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 0
-            fade.toValue = 1
-            fade.duration = 0.18
-            dim.layer?.add(fade, forKey: "appear")
+        /// Fades in as the card grows a little, or out the same way, from what shows of it now.
+        func go(in comes: Bool, done: @escaping () -> Void = {}) {
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { MainActor.assumeIsolated(done) }
             // About the card's middle: a view's layer turns about its corner.
             let size = holder.bounds.size, from: CGFloat = 0.97
-            let grow = CABasicAnimation(keyPath: "transform")
-            grow.fromValue = CATransform3DScale(CATransform3DMakeTranslation(size.width * (1 - from) / 2, size.height * (1 - from) / 2, 0), from, from, 1)
-            grow.toValue = CATransform3DIdentity
-            let both = CAAnimationGroup()
-            both.animations = [fade, grow]
-            both.duration = 0.18
-            both.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
-            holder.layer?.add(both, forKey: "appear")
+            let small = CATransform3DScale(CATransform3DMakeTranslation(size.width * (1 - from) / 2, size.height * (1 - from) / 2, 0), from, from, 1)
+            for part in [dim, holder] as [NSView] {
+                guard let layer = part.layer else { continue }
+                let shown = layer.animation(forKey: "go") == nil ? nil : layer.presentation()
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = shown?.opacity ?? (comes ? 0 : 1)
+                fade.toValue = comes ? 1 : 0
+                let both = CAAnimationGroup()
+                both.animations = [fade]
+                if part === holder, !covers, !ReduceMotion.isOn {
+                    let grow = CABasicAnimation(keyPath: "transform")
+                    grow.fromValue = shown?.transform ?? (comes ? small : CATransform3DIdentity)
+                    grow.toValue = comes ? CATransform3DIdentity : small
+                    both.animations?.append(grow)
+                }
+                both.duration = comes ? 0.18 : 0.12
+                both.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+                // Out of sight until the window is gone, or until it comes back.
+                both.fillMode = .forwards
+                both.isRemovedOnCompletion = comes
+                layer.add(both, forKey: "go")
+            }
+            CATransaction.commit()
         }
 
         // Dialogs in the middle of the card, not at the browser window's top.
         func window(_ window: NSWindow, willPositionSheet sheet: NSWindow, using rect: NSRect) -> NSRect {
             NSRect(x: 0, y: (bounds.height + sheet.frame.height) / 2, width: bounds.width, height: 0)
         }
-        func windowWillBeginSheet(_ notification: Notification) { shade.isHidden = false }
-        func windowDidEndSheet(_ notification: Notification) { shade.isHidden = true }
+        func windowWillBeginSheet(_ notification: Notification) { shade(true) }
+        func windowDidEndSheet(_ notification: Notification) { shade(false) }
+        private var shades = false
+        private func shade(_ on: Bool) {
+            shades = on
+            if on, shade.isHidden { shade.alphaValue = 0; shade.isHidden = false }
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = on ? DialogMotion.dimIn : DialogMotion.leave.duration
+                shade.animator().alphaValue = on ? 1 : 0
+            }, completionHandler: { [weak self] in
+                MainActor.assumeIsolated { if let self, !self.shades { self.shade.isHidden = true } }
+            })
+        }
 
         // MARK: Beside the card
 
@@ -241,6 +262,7 @@ final class BrowserCardWindow: NSPanel, DialogHostingPanel {
 
         /// Holds the card and its shadow, which the card's own rounding would cut off.
         private final class Shadow: NSView {
+            var isPlain = false
             override var isFlipped: Bool { true }
             override var wantsUpdateLayer: Bool { true }
             override init(frame: NSRect) {
@@ -255,7 +277,7 @@ final class BrowserCardWindow: NSPanel, DialogHostingPanel {
             }
             override func updateLayer() {
                 layer?.shadowColor = NSColor.black.cgColor
-                layer?.shadowOpacity = DialogPalette.of(effectiveAppearance).isDark ? 0.5 : 0.22
+                layer?.shadowOpacity = isPlain ? 0 : DialogPalette.of(effectiveAppearance).isDark ? 0.5 : 0.22
                 layer?.shadowRadius = 30
                 layer?.shadowOffset = CGSize(width: 0, height: 24)
             }

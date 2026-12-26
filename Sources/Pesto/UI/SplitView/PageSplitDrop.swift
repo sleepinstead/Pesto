@@ -15,7 +15,10 @@ final class PageSplitDrop: PageDropTarget {
         var isLink: Bool { if case .link = self { true } else { false } }
     }
 
+    /// Where a drop goes now, and what the window shows of it: a drag that rushes past shows nothing yet (SplitDropIntent).
     private var current: SplitDropProposal.Target?
+    private var shown: SplitDropProposal.Target?
+    private var intent = SplitDropIntent()
     /// The drag is a link over a window with no page, which opens it in a new tab there (bug-1296).
     private var opensNewTab = false
     /// The dragged tab the press switched to, while the window shows the tab from before the
@@ -62,7 +65,7 @@ final class PageSplitDrop: PageDropTarget {
             }
         }
         guard let proposal = SplitDropProposal.propose(at: point, ids: layout.ids, frames: shell.dropBaseFrames, orientation: layout.orientation,
-                                                       area: layout.area, region: layout.frames[ShellView.dropRegionID], current: current,
+                                                       area: layout.area, region: layout.frames[ShellView.dropRegionID], current: shown,
                                                        sidebarSide: owner.sidebarDocked, sidebarOn: shell.sidebarSide, link: payload.isLink,
                                                        paneLimit: store.splitPaneLimit, stacking: Self.stacking(store: store, shell: shell),
                                                        lines: shell.shownStackLines) else { return clear(info) }
@@ -74,7 +77,8 @@ final class PageSplitDrop: PageDropTarget {
             // they are one page as before.
             guard owner.shell.dropLayout.ids.count == 1 else { showCard(info, for: payload); return .move }
         }
-        show(proposal)
+        current = proposal
+        if intent.settles(at: point, time: CACurrentMediaTime()) { show(proposal) }
         showCard(info, for: payload)
         if case .tab = payload { return .move }
         return .copy
@@ -110,9 +114,11 @@ final class PageSplitDrop: PageDropTarget {
         let layout = owner.shell.dropLayout
         let orientation = owner.shell.splitOrientation
         swapped = nil
-        current = nil
-        owner.shell.setDropPreview(nil, animated: false)
+        (current, shown, intent) = (nil, nil, .init())
         owner.shell.dropReplaceID = nil
+        // Its pane opens from the card under the pointer.
+        let card = NSRect(origin: info.draggedImageLocation, size: Self.cardSize), look = Self.look(of: payload, owner: owner)
+        owner.shell.landDrop(from: owner.shell.contentContainer.convert(card, from: nil), content: Self.card(title: look.title, icon: look.icon, filled: false))
         guard Self.drop(payload, at: target, panes: layout.ids, splitOrientation: orientation, store: owner.store, window: owner.windowID) != nil else { return false }
         owner.refresh()
         return true
@@ -214,10 +220,9 @@ final class PageSplitDrop: PageDropTarget {
 
     /// The region for a new pane, or the ring on the pane a drop would replace.
     private func show(_ target: SplitDropProposal.Target) {
-        guard target != current, let shell = owner?.shell else { return }
-        current = target
-        shell.dropRegion.label = Self.label(target, store: owner?.store, shell: shell)
-        shell.setDropPreview(target)
+        guard target != shown, let shell = owner?.shell else { return }
+        shown = target
+        shell.setDropPreview(target, label: Self.label(target, store: owner?.store, shell: shell))
         if case .replace(let index) = target {
             let ids = shell.dropLayout.ids
             shell.dropReplaceID = ids.indices.contains(index) ? ids[index] : nil
@@ -240,109 +245,6 @@ final class PageSplitDrop: PageDropTarget {
         }
     }
 
-    // MARK: Testing
-
-    /// For tests: the tab whose address holds `text` (or, with `link`, a page's link
-    /// to `text`) let go at a point of the panes, `x` and `y` as fractions from their top left.
-    /// It goes through the live proposal, the drop region's layout and the drop itself, and logs
-    /// each: the proposal, the region's share and side, then the split the window shows.
-    func test(_ text: String, link: Bool, name: String?, x: Double, y: Double, hover: Bool = false) {
-        guard let owner, let shell = owner.shell else { return }
-        let store = owner.store
-        let payload: Payload
-        if link {
-            let pb = NSPasteboard(name: .init("local.armaan.pestobrowser.test-drop-split"))
-            defer { pb.releaseGlobally() }
-            pb.clearContents()
-            let item = NSPasteboardItem()
-            item.setString(text, forType: .URL)
-            if let name { item.setString(name, forType: .urlName) }
-            pb.writeObjects([item])
-            guard let p = Self.payload(on: pb) else { PestoLog.note("dropSplit: refused \(text)"); return }
-            payload = p
-        } else {
-            let space = owner.focusedSpaceID
-            guard let tab = store.allTabs().first(where: { $0.tab?.url.contains(text) == true && store.spaceID(ofItem: $0.id) == space }) else {
-                PestoLog.note("dropSplit: no tab with \(text)"); return
-            }
-            payload = .tab(tab.id)
-        }
-        let layout = shell.dropLayout
-        let point = CGPoint(x: layout.area.minX + layout.area.width * x, y: layout.area.maxY - layout.area.height * y)
-        if SplitDropProposal.opensLinkInNewTab(at: point, ids: layout.ids, area: layout.area, link: payload.isLink), case .link(let l) = payload {
-            let tab = Self.openInNewTab(l, store: store, window: owner.windowID)
-            owner.refresh()
-            let shown = store.selectedTab(window: owner.windowID)?.tab?.url.split(separator: "?").last.map(String.init) ?? "none"
-            let space = owner.focusedSpaceID
-            let today = store.spaces[space].flatMap { store.item($0.todayContainerID)?.children.count } ?? 0
-            PestoLog.note("dropSplit: new tab \(tab.tab?.url.split(separator: "?").last.map(String.init) ?? "-") open=\(shown) today=\(today)")
-            return
-        }
-        let onScreen: Bool = { if case .tab(let id) = payload { return layout.ids.contains(id) } else { return false } }()
-        let proposal = onScreen ? nil : SplitDropProposal.propose(at: point, ids: layout.ids, frames: shell.dropBaseFrames, orientation: layout.orientation,
-                                                                    area: layout.area, region: nil, current: nil, sidebarSide: owner.sidebarDocked, sidebarOn: shell.sidebarSide, link: payload.isLink,
-                                                                    paneLimit: store.splitPaneLimit, stacking: Self.stacking(store: store, shell: shell),
-                                                                    lines: shell.shownStackLines)
-        guard let proposal else { PestoLog.note("dropSplit: none"); return }
-        if let label = Self.label(proposal, store: store, shell: shell) { PestoLog.note("dropSplit: label \(label)") }
-        if hover {
-            // As a drag over the page shows it, through the live path: the room slides open, and slides shut as the
-            // drag leaves. Halfway (0.1 s) the room is part open, as in Arc's recording (bug-1828).
-            show(proposal)
-            PestoLog.note(String(format: "dropSplit: hover open slid=%.2f", shell.lastDropSlotMotion))
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                let model = shell.dropRegion.frame.width, shown = shell.dropRegion.layer?.presentation()?.bounds.width ?? model
-                PestoLog.note(String(format: "dropSplit: hover halfway %.2f", model > 0 ? shown / model : 1))
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-                self?.clear(nil)
-                PestoLog.note(String(format: "dropSplit: hover closed slid=%.2f", shell.lastDropSlotMotion))
-            }
-            return
-        }
-        shell.dropRegion.label = Self.label(proposal, store: store, shell: shell)
-        switch proposal {
-        case .insert(let insert):
-            shell.setDropPreview(proposal, animated: false)
-            shell.layoutSubtreeIfNeeded()
-            if let r = shell.dropLayout.frames[ShellView.dropRegionID] {
-                let area = layout.area
-                let share = insert.orientation == .horizontal ? r.width / area.width : r.height / area.height
-                let side = insert.orientation == .horizontal ? (r.minX <= area.minX ? "left" : r.maxX >= area.maxX ? "right" : "middle")
-                                                             : (r.maxY >= area.maxY ? "top" : r.minY <= area.minY ? "bottom" : "middle")
-                PestoLog.note("dropSplit: proposed \(insert.orientation.rawValue) \(insert.index), region \(side) \(String(format: "%.2f", share))")
-                PestoLog.note("dropSplit: region label \(shell.dropRegion.labelReadout)")
-            }
-            shell.setDropPreview(nil, animated: false)
-        case .replace(let index):
-            let url = store.item(layout.ids[index])?.tab?.url.split(separator: "?").last.map(String.init) ?? "-"
-            PestoLog.note("dropSplit: proposed replace \(index) (\(url))")
-        case .stack(let s):
-            // The region shares the pane's place: "below 0.50" is the lower half of it.
-            shell.setDropPreview(proposal, animated: false)
-            shell.layoutSubtreeIfNeeded()
-            let url = store.item(layout.ids[s.index])?.tab?.url.split(separator: "?").last.map(String.init) ?? "-"
-            if let r = shell.dropLayout.frames[ShellView.dropRegionID], let f = shell.dropBaseFrames[layout.ids[s.index]] {
-                let vertical = shell.splitOrientation == .horizontal
-                let side = vertical ? (s.after ? "below" : "above") : (s.after ? "right of" : "left of")
-                let share = vertical ? (r.height + shell.splitGap) / f.height : (r.width + shell.splitGap) / f.width
-                PestoLog.note("dropSplit: proposed stack \(side) \(s.index) (\(url)), region \(String(format: "%.2f", share))")
-                PestoLog.note("dropSplit: region label \(shell.dropRegion.labelReadout)")
-            }
-            shell.setDropPreview(nil, animated: false)
-        }
-        guard let pane = Self.drop(payload, at: proposal, panes: layout.ids, splitOrientation: shell.splitOrientation, store: store, window: owner.windowID),
-              let split = store.splitContaining(pane) else { PestoLog.note("dropSplit: refused"); return }
-        owner.refresh()
-        let urls = split.children.compactMap { store.item($0)?.tab?.url }.map { $0.split(separator: "?").last.map(String.init) ?? $0 }
-        let focused = store.item(pane)?.tab?.url.split(separator: "?").last.map(String.init) ?? "-"
-        let factors = SplitPaneLayout.normalizedFactors(ids: split.children, stored: store.item(split.id)?.split?.widthFactors ?? [:])
-        let stacks = store.item(split.id)?.split?.stacks.map { st in
-            " stacks=" + st.lines.map { $0.compactMap { store.item($0)?.tab?.url.split(separator: "?").last.map(String.init) }.joined(separator: "+") }.joined(separator: " | ")
-        } ?? ""
-        PestoLog.note("dropSplit: split \(store.item(split.id)?.split?.orientation.rawValue ?? "-") \(urls.joined(separator: " | ")) open=\(focused) shares=\(split.children.map { String(format: "%.2f", factors[$0] ?? 0) }.joined(separator: " "))\(stacks)")
-    }
-
     // MARK: Leaving
 
     /// Takes the region and the card away and shows the dragged tab again; nil, for the page.
@@ -350,8 +252,9 @@ final class PageSplitDrop: PageDropTarget {
     private func clear(_ info: NSDraggingInfo?) -> NSDragOperation? {
         opensNewTab = false
         guard let owner else { return nil }
-        if current != nil {
-            current = nil
+        (current, intent) = (nil, .init())
+        if shown != nil {
+            shown = nil
             owner.shell.setDropPreview(nil)
             owner.shell.dropReplaceID = nil
         }
@@ -377,18 +280,7 @@ final class PageSplitDrop: PageDropTarget {
         if cardDrag != info.draggingSequenceNumber { savedImages = [:]; savedFrames = [:] }
         guard savedImages.isEmpty else { return }
         cardDrag = info.draggingSequenceNumber
-        let title: String
-        let icon: NSImage?
-        switch payload {
-        case .tab(let id):
-            let item = owner.store.item(id)
-            title = item?.displayTitle ?? ""
-            icon = item?.tab.flatMap { owner.app.favicons.image(for: $0.url) }
-        case .link(let link):
-            title = link.title.isEmpty ? (URL(string: link.url)?.host ?? link.url) : link.title
-            icon = owner.app.favicons.image(for: link.url)
-        }
-        let image = Self.card(title: title, icon: icon)
+        let look = Self.look(of: payload, owner: owner), image = Self.card(title: look.title, icon: look.icon)
         info.enumerateDraggingItems(options: [], for: nil, classes: [NSPasteboardItem.self], searchOptions: [:]) { item, index, _ in
             self.savedImages[index] = item.imageComponents ?? []
             self.savedFrames[index] = item.draggingFrame
@@ -411,10 +303,25 @@ final class PageSplitDrop: PageDropTarget {
         }
     }
 
-    static func card(title: String, icon: NSImage?) -> NSImage {
+    private static func look(of payload: Payload, owner: MainWindowController) -> (title: String, icon: NSImage?) {
+        switch payload {
+        case .tab(let id):
+            let item = owner.store.item(id)
+            return (item?.displayTitle ?? "", item?.tab.flatMap { owner.app.favicons.image(for: $0.url) })
+        case .link(let link):
+            return (link.title.isEmpty ? (URL(string: link.url)?.host ?? link.url) : link.title, owner.app.favicons.image(for: link.url))
+        }
+    }
+
+    static let cardFill = NSColor.black.withAlphaComponent(0.9)
+
+    /// The card, or only what is written on it.
+    static func card(title: String, icon: NSImage?, filled: Bool = true) -> NSImage {
         NSImage(size: cardSize, flipped: false) { r in
-            NSColor.black.withAlphaComponent(0.9).setFill()
-            NSBezierPath(roundedRect: r, xRadius: 22, yRadius: 22).fill()
+            if filled {
+                cardFill.setFill()
+                NSBezierPath(roundedRect: r, xRadius: 22, yRadius: 22).fill()
+            }
             let iconSize: CGFloat = 16
             let iconRect = NSRect(x: r.midX - iconSize / 2, y: r.midY + 4, width: iconSize, height: iconSize)
             if let icon {

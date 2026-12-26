@@ -41,6 +41,8 @@ final class PaneCardView: NSView {
         }
     }
     private(set) var toolbarRevealed = false
+    /// The floating bar on its way out of sight, seen until it is there.
+    private var toolbarLeaves = false
     /// The no-wait setting keeps the slide in both directions but makes it quick.
     var toolbarQuickSlide = false
     /// Whether the bar floats right now: asked to, and there is a page to float over.
@@ -252,11 +254,48 @@ final class PaneCardView: NSView {
     var frozenWebBounds: NSRect? { didSet { if frozenWebBounds == nil { frozenPageInWindow = nil } } }
     /// The page's final frame in the window while the sidebar slides. Cleared with `frozenWebBounds`.
     var frozenPageInWindow: NSRect?
+    /// While the card opens or shuts: where all of it is, in its superview. Its page and its bar stand still there, at that
+    /// size, and the card shows the part it covers.
+    var opensTo: NSRect? { didSet { if opensTo != oldValue { needsLayout = true } } }
+    /// How much bigger than its area the page is laid out while the card grows (SplitPaneMotion.lead).
+    var lead = CGSize.zero { didSet { if lead != oldValue { needsLayout = true } } }
+    private var landing: SplitLandingView?
+    /// The card on its way out keeps its last look: a closed tab's page is gone before it.
+    func freezeLook() {
+        guard let picture = WindowColourProbe.picture(of: self) else { return }
+        let v = NSView(frame: bounds)
+        v.wantsLayer = true
+        v.layer?.contents = picture
+        v.autoresizingMask = []
+        for s in subviews { s.isHidden = true }
+        look = v
+        addSubview(v)
+    }
+    private var look: NSView?
+    /// The card opens from a dragged tab's, `content`, which dissolves over it.
+    func land(_ content: NSImage) {
+        landing?.removeFromSuperview()
+        let v = SplitLandingView(content)
+        addSubview(v, positioned: .above, relativeTo: ring)
+        landing = v
+    }
+    /// How far the card has come in, 0 to 1.
+    func landed(_ shown: CGFloat) {
+        guard let landing else { return }
+        landing.alphaValue = 1 - shown
+        alphaValue = 1
+        guard shown >= 1 else { return }
+        landing.removeFromSuperview()
+        self.landing = nil
+    }
     /// Where the page goes inside its area while the engine's DevTools frontend fills it (EmbeddedDevTools).
     var devToolsPlaceholder: DevToolsPlaceholder? { didSet { if oldValue != devToolsPlaceholder { needsLayout = true } } }
     var pageBounds: NSRect {
         if let f = frozenPageInWindow, window != nil { return webArea.convert(f, from: nil) }
-        return frozenWebBounds ?? webArea.bounds
+        if let f = opensTo { return NSRect(x: f.minX - frame.minX, y: f.minY - frame.minY, width: f.width, height: max(0, f.height - barInset)) }
+        if let frozenWebBounds { return frozenWebBounds }
+        let area = webArea.bounds
+        return NSRect(x: area.minX, y: area.minY - lead.height, width: area.width + lead.width, height: area.height + lead.height)
     }
     /// The page is on screen in another window: Arc keeps the tab selected here and shows a
     /// blurred snapshot of it (BlurredItemContent) until this window is used again.
@@ -386,7 +425,7 @@ final class PaneCardView: NSView {
     /// The ring stays the topmost view: the shell docks DevTools into the focused card later.
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
-        if subview !== ring, ring.superview === self { addSubview(ring, positioned: .above, relativeTo: nil) }
+        if subview !== ring, !(subview is SplitLandingView), ring.superview === self { addSubview(ring, positioned: .above, relativeTo: nil) }
     }
 
     private func refreshBackground() {
@@ -412,20 +451,19 @@ final class PaneCardView: NSView {
     func setToolbarRevealed(_ revealed: Bool, animated: Bool) {
         guard toolbarRevealed != revealed else { return }
         toolbarRevealed = revealed
+        toolbarLeaves = false
         guard toolbarIsFloating else { return }
         guard animated, window != nil else { needsLayout = true; layoutSubtreeIfNeeded(); return }
-        let frames = barFrames()
+        let frames = barFrames(), way = Glide.Way.spring(.bar(out: revealed, atOnce: toolbarQuickSlide))
+        toolbarLeaves = !revealed
         if revealed { toolbarHost.isHidden = false; toolbarBackground.isHidden = false; floatingEdge.isHidden = false }
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = revealed ? ToolbarAutoHide.revealDuration(atOnce: toolbarQuickSlide)
-                                     : ToolbarAutoHide.hideDuration(atOnce: toolbarQuickSlide)
-            ctx.timingFunction = CAMediaTimingFunction(name: revealed ? .easeOut : .easeIn)
-            toolbarHost.animator().frame = frames.bar
-            toolbarBackground.animator().frame = frames.bar
-            floatingEdge.animator().frame = frames.edge
-        }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated { self?.needsLayout = true }
-        })
+        Glide.move(toolbarHost, to: frames.bar, way)
+        Glide.move(toolbarBackground, to: frames.bar, way)
+        Glide.move(floatingEdge, to: frames.edge, way) { [weak self] in
+            guard let self, !self.toolbarRevealed else { return }
+            self.toolbarLeaves = false
+            self.needsLayout = true
+        }
     }
 
     /// Whether the bar can be seen: shown, and inside the card (not put away above it).
@@ -439,7 +477,8 @@ final class PaneCardView: NSView {
         let th: CGFloat = showToolbar ? toolbarHeight : 0
         let away = toolbarIsFloating && !toolbarRevealed
         let y = away ? b.height + 1 : b.height - th
-        return (NSRect(x: 0, y: y, width: b.width, height: th), NSRect(x: 0, y: y - 1, width: b.width, height: 1))
+        let x = opensTo.map { $0.minX - frame.minX } ?? 0, w = opensTo?.width ?? b.width
+        return (NSRect(x: x, y: y, width: w, height: th), NSRect(x: x, y: y - 1, width: w, height: 1))
     }
 
     override func layout() {
@@ -455,9 +494,10 @@ final class PaneCardView: NSView {
         // the shell brings it out for the one that gets the focus (ToolbarAutoHideTracker.focus).
         toolbarHost.isHidden = !showToolbar
         toolbarHost.frame = frames.bar
-        toolbarBackground.isHidden = floating && !toolbarRevealed
+        let away = floating && !toolbarRevealed && !toolbarLeaves
+        toolbarBackground.isHidden = away
         toolbarBackground.frame = frames.bar
-        floatingEdge.isHidden = !floating || !toolbarRevealed
+        floatingEdge.isHidden = !floating || away
         floatingEdge.frame = frames.edge
         let topInset = th
         webArea.frame = NSRect(x: 0, y: 0, width: b.width, height: max(0, b.height - topInset))
@@ -489,6 +529,8 @@ final class PaneCardView: NSView {
         EmbeddedDevTools.place(in: webArea, page: page, placeholder: devToolsPlaceholder)
         reader?.frame = webArea.frame
         ring.frame = b
+        landing?.frame = b
+        if let look, let f = opensTo { look.frame = NSRect(x: f.minX - frame.minX, y: f.minY - frame.minY, width: f.width, height: f.height) }
     }
 
     private static let blurContext = CIContext(options: [.cacheIntermediates: false])

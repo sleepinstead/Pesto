@@ -22,7 +22,7 @@ struct LittleChromeTonesTests {
         #expect(Self.contrast(t.text, strip) >= 4.5 && Self.contrast(t.text, t.addressHover.over(strip)) >= 4.5)
         #expect(Self.contrast(t.text, t.chipHover.over(strip)) >= 4.5)
         #expect(Self.contrast(t.buttonText, t.button.over(strip)) >= 4.5 && Self.contrast(t.buttonText, t.buttonHover.over(strip)) >= 4.5)
-        #expect(Self.contrast(t.keyText, t.key.over(t.buttonHover.over(strip))) >= 4.5)
+        #expect(Self.contrast(t.keyText, t.buttonHover.over(strip)) >= 4.5)
         #expect(Self.contrast(t.icon, t.iconHover.over(strip)) >= 3)
         #expect(Self.contrast(t.padlock, strip) >= 3)
     }

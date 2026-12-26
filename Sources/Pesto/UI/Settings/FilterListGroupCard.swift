@@ -10,7 +10,7 @@ struct FilterListGroupCard<Rows: View>: View {
     var body: some View {
         let summary = "\(selected) of \(total) selected"
         SettingsCard {
-            Button { withAnimation(.easeOut(duration: 0.16)) { isExpanded.toggle() } } label: {
+            Button { withAnimation(ReduceMotion.isOn ? nil : .easeOut(duration: 0.16)) { isExpanded.toggle() } } label: {
                 SettingsCardRow {
                     SettingsWords(title: title)
                 } trailing: {

@@ -384,7 +384,7 @@ final class MenuPanel: NSPanel {
     // MARK: Coming and going
 
     func appear() {
-        alphaValue = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 0
+        alphaValue = ReduceMotion.isOn ? 1 : 0
         orderFrontRegardless()
         invalidateShadow()
         guard alphaValue == 0 else { return }

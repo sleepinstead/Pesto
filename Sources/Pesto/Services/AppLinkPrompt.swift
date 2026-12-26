@@ -8,12 +8,8 @@ import PestoEngine
 /// dialog (PestoEngine's OnProtocolExecution).
 @MainActor
 enum AppLinkPrompt {
-    /// The app macOS opens `target` with. Tests make Pesto that app for a scheme (`debugSchemesOwnedByPesto`).
-    private static func application(toOpen target: URL) -> URL? {
-        if let scheme = target.scheme?.lowercased(), debugSchemesOwnedByPesto.contains(scheme) { return Bundle.main.bundleURL }
-        if let scheme = target.scheme?.lowercased(), debugSchemesOpenedByApp.contains(scheme) { return debugApp }
-        return NSWorkspace.shared.urlForApplication(toOpen: target)
-    }
+    /// The app macOS opens `target` with.
+    private static func application(toOpen target: URL) -> URL? { NSWorkspace.shared.urlForApplication(toOpen: target) }
 
     /// Whether `app` is Pesto (this copy, or another one macOS would hand the link to): AppLinks.handsBackToPesto.
     private static func isPesto(_ app: URL) -> Bool {
@@ -21,30 +17,8 @@ enum AppLinkPrompt {
                                 ownBundleID: Bundle.main.bundleIdentifier, ownPath: Bundle.main.bundleURL.standardizedFileURL.path)
     }
 
-    /// For tests (bug-821): Pesto stands as the Mac's app for the scheme, as when it was made
-    /// the mail app, without touching the Mac's real choice. Handing such an address to macOS comes back as a link from
-    /// another app, as macOS sends it, at most five times so a copy without the fix can't freeze for good.
-    static var debugSchemesOwnedByPesto: Set<String> = []
-    private static var debugHandedBack = 0
-
-    /// For tests: another app stands as the Mac's app for the scheme, so a test sees
-    /// the address handed over (and the tab it took there close) without a real app on the Mac. Nothing reaches macOS.
-    static var debugSchemesOpenedByApp: Set<String> = []
-    private static let debugApp = URL(fileURLWithPath: "/Applications/Scenario App.app")
-
     /// Gives `target` to the app macOS has for it.
     private static func handOver(_ target: URL, original: String) {
-        if let scheme = target.scheme?.lowercased(), debugSchemesOwnedByPesto.contains(scheme) {
-            debugHandedBack += 1
-            PestoLog.note("macOS hands \(scheme): back to Pesto (\(debugHandedBack))")
-            guard debugHandedBack <= 5 else { return }
-            DispatchQueue.main.async { (NSApp.delegate as? AppDelegate)?.openExternalURL(target.absoluteString) }
-            return
-        }
-        if let scheme = target.scheme?.lowercased(), debugSchemesOpenedByApp.contains(scheme) {
-            PestoLog.note("macOS opens \(scheme): in Scenario App")
-            return
-        }
         #if DEBUG
         // pesto.log is exported with diagnostics. Compare the handoff without recording paths or tokens.
         let sent = target.absoluteString
@@ -101,7 +75,7 @@ enum AppLinkPrompt {
             menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         } else if let window {
             AppDialog(title: "This Pesto link doesn’t work",
-                      message: "Check that you copied the whole link.").present(over: window) { _ in }
+                      message: "Check that you copied the whole link.", picture: .problem).present(over: window) { _ in }
         }
     }
 
@@ -204,7 +178,7 @@ enum AppLinkPrompt {
         let ask = AppLinks.ask(app: name, initiator: origin, rememberable: rememberable, pageHost: URL(string: browser.currentURL)?.host)
         PestoLog.note("page \(page) asks to open \(name) for \(scheme)" + (ask.alwaysAllow == nil ? "" : ", always allow offered for \(origin ?? "?")"))
         let alert = AppDialog(title: ask.title, message: ask.message, actions: [DialogAction("Open \(name)"), .cancel],
-                              suppressionTitle: ask.alwaysAllow, icon: .tile("arrow.up.forward.app", .main))
+                              suppressionTitle: ask.alwaysAllow, picture: .image(NSWorkspace.shared.icon(forFile: app.path)))
         alert.present(over: window) { [weak browser] response in
             guard let browser else { return }
             guard response == .alertFirstButtonReturn else {

@@ -422,13 +422,18 @@ extension MainWindowController {
     /// View ▸ Zoom In / Zoom Out (⌘+ ⌘−): Chrome's next step, and Arc's toast names it ("125%", bug-856).
     func zoom(in zoomIn: Bool) {
         guard let label = currentBrowser?.zoomStep(in: zoomIn) else { return }
-        showToast(.init(label, .zoom))
+        showZoomToast(label)
     }
 
     /// View ▸ Zoom to Actual Size (⌘0), with Arc's "100%" toast (bug-856).
     func resetPageZoom() {
         guard let label = currentBrowser?.resetZoomShowing() else { return }
-        showToast(.init(label, .zoom))
+        showZoomToast(label)
+    }
+
+    /// The page's new size, with the way back while it isn't its own.
+    private func showZoomToast(_ label: String) {
+        showToast(.zoom(label), action: label == "100%" ? nil : PestoToast.Action("Reset") { [weak self] in self?.resetPageZoom() })
     }
 
     /// The capture menu's choice, once the overlay is down.
@@ -464,7 +469,7 @@ extension MainWindowController {
         let url = dir.appendingPathComponent(PageCommands.captureFileName())
         guard (try? png.write(to: url)) != nil, let service = NSSharingService(named: .composeMessage),
               service.canPerform(withItems: [url]) else {
-            showCaptureToast(.failed("Messages Isn’t Available", "message.fill"), in: peek)
+            showCaptureToast(.noMessages, in: peek)
             return
         }
         service.perform(withItems: [url])

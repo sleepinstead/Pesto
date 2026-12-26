@@ -8,7 +8,11 @@ import ObjectiveC
 enum PageDialogs {
     private static var installed = false
 
-    static func install() {
+    /// The site of the page in front, which "Leave site?" doesn't name.
+    private static var leavingSite: () -> String? = { nil }
+
+    static func install(leavingSite: @escaping () -> String? = { nil }) {
+        self.leavingSite = leavingSite
         guard !installed else { return }
         installed = true
         installSheets()
@@ -17,10 +21,12 @@ enum PageDialogs {
 
     fileprivate static func dialog(for alert: NSAlert, pageWidth: CGFloat, leaving: Bool = false) -> AppDialog {
         let actions = PageDialog.actions(accept: alert.buttons.first?.title ?? "OK", cancel: alert.buttons.dropFirst().first?.title)
-        let icon: AppDialog.Icon = leaving ? .tile("rectangle.portrait.and.arrow.right", .main) : .tile("globe", actions.buttons.count == 1 ? .grey : .main)
+        let asks = (alert.accessoryView as? NSTextField)?.stringValue
+        let site = leaving ? leavingSite() : PageDialog.site(in: alert.messageText)
         return AppDialog(title: alert.messageText, message: alert.informativeText, actions: actions.buttons,
-                         input: (alert.accessoryView as? NSTextField)?.stringValue,
-                         suppressionTitle: alert.showsSuppressionButton ? alert.suppressionButton?.title : nil, icon: icon,
+                         input: asks, inputLabel: asks == nil ? "" : "Answer",
+                         suppressionTitle: alert.showsSuppressionButton ? alert.suppressionButton?.title : nil,
+                         picture: site.map { .letter(ToastMessage.initial($0)) } ?? .glyph(.globe),
                          width: PageDialog.width(usual: DialogMetrics.width, pageWidth: pageWidth))
     }
 
@@ -58,6 +64,23 @@ enum PageDialogs {
             original(sheet, selector, page, completion)
         }
         method_setImplementation(method, imp_implementationWithBlock(show))
+        followPage(cls)
+    }
+
+    /// The engine puts the dialog's window where the page is, or away while the page is hidden: the dim goes along.
+    private static func followPage(_ cls: AnyClass) {
+        let selector = NSSelectorFromString("updateAnchor")
+        guard let method = class_getInstanceMethod(cls, selector), let anchorIvar = class_getInstanceVariable(cls, "_anchor") else {
+            return PestoLog.note("page dialogs: the engine's sheet doesn't say where its page is")
+        }
+        let original = unsafeBitCast(method_getImplementation(method), to: PlainIMP.self)
+        let update: @convention(block) (AnyObject) -> Void = { sheet in
+            original(sheet, selector)
+            MainActor.assumeIsolated {
+                ((object_getIvar(sheet, anchorIvar) as? NSWindow)?.attachedSheet as? DialogPanel)?.dimFollowsPage()
+            }
+        }
+        method_setImplementation(method, imp_implementationWithBlock(update))
     }
 
     // MARK: "Leave site?" and "Reload site?": Chromium's app-wide alert (components/remote_cocoa/app_shim/alert.mm)

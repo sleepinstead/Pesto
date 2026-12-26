@@ -67,16 +67,6 @@ struct EaselObjectsTests {
         #expect(Easel.Link(url: "https://www.youtube.com/watch?v=1").host == "youtube.com")
     }
 
-    @Test func aLiveCaptureShowsTheCapturedPartOfThePage() throws {
-        let cap = Easel.Capture(url: "https://example.com", image: "c.png", viewport: .init(1200, 800), scroll: .init(0, 300),
-                                area: .init(x: 100, y: 50, width: 400, height: 200))
-        #expect(cap.canGoLive)
-        // A card at twice the capture's size shows the page at 2x, the area on the card.
-        let (page, zoom) = try #require(Easel.liveLayout(cap, in: .init(x: 0, y: 0, width: 800, height: 400)))
-        #expect(zoom == 2 && page == .init(x: -200, y: -100, width: 2400, height: 1600))
-        #expect(Easel.liveLayout(Easel.Capture(url: "https://example.com", image: "c.png"), in: .init(x: 0, y: 0, width: 1, height: 1)) == nil)
-    }
-
     /// Pesto 0.1.40 and older read `items` strictly: a kind they don't know would fail the whole
     /// easel. New kinds go in `cards`, and `z` puts both back in one stack.
     @Test func newKindsStayOutOfWhatOlderPestoReads() throws {

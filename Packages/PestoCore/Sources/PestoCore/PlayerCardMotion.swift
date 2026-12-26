@@ -16,14 +16,7 @@ public enum PlayerCardMotion {
     public static func progress(at t: Double) -> Double {
         guard t > 0 else { return 0 }
         guard t < duration else { return 1 }
-        let x = t / duration
-        func bezier(_ s: Double, _ a: Double, _ b: Double) -> Double { 3 * a * s * (1 - s) * (1 - s) + 3 * b * s * s * (1 - s) + s * s * s }
-        var lo = 0.0, hi = 1.0
-        for _ in 0..<60 {
-            let mid = (lo + hi) / 2
-            if bezier(mid, curve.x1, curve.x2) < x { lo = mid } else { hi = mid }
-        }
-        return bezier(lo, curve.y1, curve.y2)
+        return MotionCurve(curve.x1, curve.y1, curve.x2, curve.y2).value(at: t / duration)
     }
 
     /// How far below its open place the title row sits with the card `progress` of the way open: on the card's top edge,

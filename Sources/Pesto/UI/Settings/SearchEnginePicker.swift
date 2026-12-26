@@ -54,9 +54,8 @@ struct SearchEnginePicker: View {
                 ?? NSApp.keyWindow else { return }
         let shared = ExtensionStore.canShareData && ExtensionStore.shared.shares.isShared(blocker.extensionID)
         AppDialog(title: "“\(blocker.name)” sets your search engine",
-                  message: "Turn it off to search with \(engine.name)" + (shared ? " in every profile it’s in." : ".")
-                    + " You can turn it on again in Extensions.",
-                  actions: [DialogAction("Turn Off"), .cancel], icon: .tile("magnifyingglass", .main)).present(over: window) { response in
+                  message: "Turn it off to search with \(engine.name)" + (shared ? " in every profile it’s in." : "."),
+                  actions: [DialogAction("Turn Off"), .cancel], picture: .symbol("magnifyingglass")).present(over: window) { response in
             if response == .alertFirstButtonReturn {
                 SearchEngines.shared.turnOff(blocker, andPick: engine, profileID: profileID, store: store)
             }
@@ -68,11 +67,10 @@ struct SearchEnginePicker: View {
     private func askForKagiLink(token: String?) {
         guard let window = NSApp.keyWindow else { return }
         let dialog = AppDialog(title: "Kagi Private Session Link",
-                               message: "Paste the private session link from Kagi’s Account settings. Searches from this profile, its incognito "
-                                   + "spaces included, then use your Kagi account without signing in. Anyone with the link can search as you.",
+                               message: "Copy it in Kagi’s Account settings. Anyone with it can search as you.",
                                actions: [DialogAction("Save"), .cancel] + (token == nil ? [] : [DialogAction("Remove", role: .secondary)]),
-                               input: "", placeholder: token.map { "Set (\(KagiSessionLink.masked($0)))" } ?? "https://kagi.com/search?token=…",
-                               requiresInput: true, inputKind: .secure, icon: .tile("key", .main))
+                               input: "", inputLabel: "Link", placeholder: token.map { "Set (\(KagiSessionLink.masked($0)))" } ?? "https://kagi.com/search?token=…",
+                               requiresInput: true, inputKind: .secure, picture: .glyph(.key))
         dialog.present(over: window) { response in
             switch response {
             case .alertFirstButtonReturn:
@@ -80,7 +78,7 @@ struct SearchEnginePicker: View {
                     // Once this one is off the window.
                     DispatchQueue.main.async {
                         AppDialog(title: "That isn’t a Kagi session link",
-                                  message: "Copy the private session link from kagi.com ▸ Settings ▸ Account and paste it whole.")
+                                  message: "Copy it from Kagi’s Account settings and paste it whole.", picture: .problem)
                             .present(over: window) { _ in }
                     }
                     return

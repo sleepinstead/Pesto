@@ -127,9 +127,9 @@ extension AppDelegate {
             PestoLog.note("pause all media: \(all.count) pages, paused \(report.paused.count), kept playing \(report.keptPlaying.map { all[$0].title })")
             let show = report.keptPlaying.first.map { i in PestoToast.Action("Show") { all[i].show() } }
             if let little, little.window?.isVisible == true {
-                little.showToast(.init(report.toast, .pause), action: show)
+                little.showToast(report.toast, action: show)
             } else {
-                window?.showToast(.init(report.toast, .pause), action: show)
+                window?.showToast(report.toast, action: show)
             }
         }
     }

@@ -177,10 +177,8 @@ struct ExtensionsPane: View {
     private func confirmShare(_ e: ExtensionStore.Entry) {
         guard let window = AppDialog.parentWindow else { return }
         AppDialog(title: "Share “\(e.name)” with every profile?",
-                  message: "Pesto installs it from the Chrome Web Store in each of your profiles, and in profiles you make later. "
-                    + "Each profile keeps its own settings for it.\n\nChrome’s extension manager then shows it as managed by Pesto: "
-                    + "choose its profiles or remove it here, in Settings.",
-                  actions: [DialogAction("Share"), .cancel], icon: .tile("puzzlepiece.extension", .main)).present(over: window) { response in
+                  message: "New profiles get it too, each with its own settings.",
+                  actions: [DialogAction("Share"), .cancel], picture: Self.picture(e)).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.share(e) }
         }
     }
@@ -196,10 +194,8 @@ struct ExtensionsPane: View {
         let homeName = names[home] ?? home
         let list = replaced.map { names[$0] ?? $0 }
         AppDialog(title: "Use \(homeName)’s “\(e.name)” in \(Self.joined(list))?",
-                  message: "\(Self.joined(list)) \(list.count == 1 ? "has" : "have") “\(e.name)” already, with \(list.count == 1 ? "its" : "their") own "
-                    + "settings and sign-in. While it’s shared, \(list.count == 1 ? "it uses" : "they use") \(homeName)’s instead. "
-                    + "Websites’ cookies and logins stay each profile’s own.",
-                  actions: [DialogAction("Share"), .cancel], icon: .tile("puzzlepiece.extension", .main)).present(over: window) { response in
+                  message: "While it’s shared, it uses \(homeName)’s settings and sign-in.",
+                  actions: [DialogAction("Share"), .cancel], picture: Self.picture(e)).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.share(e, from: home, with: picked) }
         }
     }
@@ -213,12 +209,13 @@ struct ExtensionsPane: View {
         }
         let homeName = names[home] ?? home
         AppDialog(title: "Use \(homeName)’s “\(e.name)” in \(profile.name)?",
-                  message: "\(profile.name) has “\(e.name)” already, with its own settings and sign-in. While it’s shared, it uses "
-                    + "\(homeName)’s instead.",
-                  actions: [DialogAction("Share"), .cancel], icon: .tile("puzzlepiece.extension", .main)).present(over: window) { response in
+                  message: "While it’s shared, it uses \(homeName)’s settings and sign-in.",
+                  actions: [DialogAction("Share"), .cancel], picture: Self.picture(e)).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.setShared(e, profile: profile.folder, included: true) }
         }
     }
+
+    private static func picture(_ e: ExtensionStore.Entry) -> DialogPicture { e.icon.map(DialogPicture.image) ?? .symbol("puzzlepiece.extension") }
 
     /// "A", "A and B", "A, B and C".
     static func joined(_ names: [String]) -> String {
@@ -229,8 +226,8 @@ struct ExtensionsPane: View {
     private func confirmExclude(_ e: ExtensionStore.Entry, profile: (folder: String, name: String)) {
         guard let window = AppDialog.parentWindow else { return }
         AppDialog(title: "Remove “\(e.name)” from \(profile.name)?",
-                  message: "It will be removed from that profile, with its data there. Its other profiles keep it.",
-                  actions: [DialogAction("Remove", role: .destructive), .cancel], icon: .tile("puzzlepiece.extension", .red)).present(over: window) { response in
+                  message: "It goes with its data there. Its other profiles keep it.",
+                  actions: [DialogAction("Remove", role: .destructive), .cancel], picture: Self.picture(e)).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.setShared(e, profile: profile.folder, included: false) }
         }
     }
@@ -239,7 +236,7 @@ struct ExtensionsPane: View {
         guard let window = AppDialog.parentWindow else { return }
         AppDialog(title: "Remove “\(e.name)”?",
                   message: ExtensionRemoval.message(isShared: true, isPestoCopy: false, profileCount: e.profiles?.count),
-                  actions: [DialogAction("Remove", role: .destructive), .cancel], icon: .tile("puzzlepiece.extension", .red)).present(over: window) { response in
+                  actions: [DialogAction("Remove", role: .destructive), .cancel], picture: Self.picture(e)).present(over: window) { response in
             if response == .alertFirstButtonReturn { extensions.removeShared(e) }
         }
     }

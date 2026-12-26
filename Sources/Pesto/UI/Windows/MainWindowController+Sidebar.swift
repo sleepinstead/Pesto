@@ -21,8 +21,8 @@ extension MainWindowController {
                                                   pageFullscreen: contentFullscreenTab != nil || pageFullscreenWindow.enteredForPage,
                                                   pageShown: browsers.visibleTabID != nil,
                                                   transitioning: fullScreenTransitioning, editingText: ownFieldHasKeys,
-                                                  hintShown: toast.message?.after == WindowFullscreenEscape.againText)
-        switch windowFullscreenEscape.press(at: event.timestamp, offerTime: PestoToast.visibleFor, isRepeat: event.isARepeat,
+                                                  hintShown: toast.message?.text == WindowFullscreenEscape.againText)
+        switch windowFullscreenEscape.press(at: event.timestamp, offerTime: ToastMessage.pressTime, isRepeat: event.isARepeat,
                                             origin: origin, window: shown) {
         case .notMine:
             return false
@@ -34,7 +34,7 @@ extension MainWindowController {
             PestoLog.note("window notice: \(keys) \(WindowFullscreenEscape.againText), \(from)")
             // Arc's accessory under the hint opens Settings ▸ Shortcuts on Exit (bug-1512).
             let edit = PestoToast.Action(ExitShortcut.editTitle) { [weak self] in self?.app.showShortcutSettings(ExitShortcut.id) }
-            showToast(.again(keys, WindowFullscreenEscape.againText, .fullScreen), action: edit)
+            showToast(.again(keys, WindowFullscreenEscape.againText, .glyph(.leaveFullScreen)), action: edit)
             return true
         case .exitFullscreen:
             PestoLog.note("window escape: leaves full screen, \(from)")
@@ -203,14 +203,12 @@ extension MainWindowController {
             return
         }
         let group = sidebarUI.group(for: id, in: store)
-        withAnimation(.snappy(duration: 0.22, extraBounce: 0)) {
-            if group.count == 1, store.isPinned(id), selectedTabID != id {
-                store.archiveTab(id, reason: .manual)
-            } else {
-                let open = selectedTabID
-                for t in group.filter({ $0 != open }) + group.filter({ $0 == open }) { closeTab(t, asking: true) }
-                sidebarUI.multiSelection.subtract(group)
-            }
+        if group.count == 1, store.isPinned(id), selectedTabID != id {
+            store.archiveTab(id, reason: .manual)
+        } else {
+            let open = selectedTabID
+            for t in group.filter({ $0 != open }) + group.filter({ $0 == open }) { closeTab(t, asking: true) }
+            sidebarUI.multiSelection.subtract(group)
         }
     }
 

@@ -759,8 +759,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
             }
             extra.append {
                 self.add(menu, "Copy Capture URL") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(CleanURL.withoutTrackers(c.url), forType: .string)
+                    AppDelegate.copy(CleanURL.withoutTrackers(c.url))
                 }
             }
         case .image:
@@ -835,7 +834,7 @@ final class EaselSheetView: NSView, NSTextFieldDelegate, NSMenuItemValidation {
     func editAltText(_ id: UUID) {
         guard let window, let i = document.items.firstIndex(where: { $0.id == id }) else { return }
         let dialog = AppDialog(title: "Alt Text", message: "Describe this image for people who can’t see it.",
-                               actions: [DialogAction("Save"), .cancel], input: document.items[i].altText ?? "", placeholder: "Description", icon: .tile("photo", .main))
+                               actions: [DialogAction("Save"), .cancel], input: document.items[i].altText ?? "", placeholder: "Description", picture: .symbol("photo"))
         dialog.present(over: window) { [weak self] response in
             guard response == .alertFirstButtonReturn, let self, let i = self.document.items.firstIndex(where: { $0.id == id }) else { return }
             let text = (dialog.input ?? "").trimmingCharacters(in: .whitespacesAndNewlines)

@@ -183,6 +183,7 @@ final class CombineDropPreview: NSView {
 
     /// `withAnimation(.spring(duration: 0.34, bounce: 0.22)) { open = true }` on appear.
     private static func spring(_ layer: CALayer?, _ key: String, from: Any, to: Any) {
+        guard !ReduceMotion.isOn || key == "opacity" || key == "borderColor" else { return }
         let a = CASpringAnimation(perceptualDuration: 0.34, bounce: 0.22)
         a.keyPath = key
         a.fromValue = from

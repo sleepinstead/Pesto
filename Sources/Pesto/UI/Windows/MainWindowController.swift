@@ -14,7 +14,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     let sidebarUI = SidebarUIState()
     let sidebarActions = SidebarActions()
     let overlay = OverlayState()
-    private var debugFindResults = false
     let commandBar: CommandBarController
     private(set) var browsers: BrowserManager!
     private(set) var shell: ShellView!
@@ -308,6 +307,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         browsers.paneHost = { [weak self] id in self?.shell.card(for: id)?.webArea }
         browsers.pictureInPictureReturning = { [weak self] returning in self?.floatingSidebar?.liftOverPictureInPicture(returning) }
         browsers.windowCloses = { [weak self] in self.map { $0.isTornDown || $0.isPutAway } ?? true }
+        browsers.windowFullScreen = { [weak self] in self?.window?.styleMask.contains(.fullScreen) == true }
         // A drop on a page from another app leaves Pesto behind (bug-1332).
         browsers.pageViewShown = { container in
             guard !PageDropActivation.patched, let page = EmbeddedPages.webContentsView(in: container) else { return }
@@ -505,7 +505,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         shell.onOpacityChange = { [weak self] in self?.refreshShadow() }
         // However the window is ordered (in front, out, put away, AppleScript's visible), its drawn shadow goes with it,
         // as it is no longer attached to it (bug-1693).
-        (window as? PestoWindow)?.onOrdered = { [weak self] in self?.drawnShadow?.place() }
+        window.onOrdered = { [weak self] in self?.drawnShadow?.place() }
         // Any window: key and main move between this window, its page windows and other windows.
         for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didBecomeMainNotification,
                      NSWindow.didResignMainNotification, NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
@@ -558,12 +558,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     var coverageRecheckWork: DispatchWorkItem?
 
-    /// Tests: this window counts as on a Space that isn't in front, as a full-screen
-    /// window is from another desktop; a test copy can't switch Spaces (bug-1459).
-    var debugOffActiveSpace = false
-
     /// On screen on a desktop (Mission Control Space) some display is showing, not one the user has left (bug-1930).
-    var isOnShowingDesktop: Bool { window.map { $0.isVisible && $0.isOnActiveSpace } == true && !debugOffActiveSpace }
+    var isOnShowingDesktop: Bool { window.map { $0.isVisible && $0.isOnActiveSpace } == true }
 
     /// How the window last went out of sight, for what brings its video home (WindowCoverage.Leaving).
     var leaving: WindowCoverage.Leaving?
@@ -812,6 +808,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         sidebarActions.applySplitLayout = { [weak self] preset, id in self?.applySplitLayout(preset, main: id) }
         sidebarActions.swapPanes = { [weak self] a, b in self?.swapSplitPanes(a, b) }
         sidebarActions.movePane = { [weak self] id, point in self?.movePane(id, toScreen: point) }
+        sidebarActions.dropPane = { [weak self] in self?.shell.dropPane() }
         sidebarActions.refreshIgnoresCache = { [weak self] in
             guard let self, let url = self.selectedTabID.flatMap({ self.store.item($0)?.tab?.url }) else { return false }
             return self.store.settings.refreshesIgnoringCache(url: url)
@@ -1108,7 +1105,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
 
     /// The pane goes to a thumbnail in the split's corner and its neighbour takes the focus (SplitMinimize).
     func minimizeSplitPane(_ id: UUID) {
-        guard store.minimizePane(id, window: windowID) else { showToast(.hint("The last pane stays open", "rectangle.split.2x1")); return }
+        guard store.minimizePane(id, window: windowID) else { showToast(.lastPane); return }
         refresh()
     }
 
@@ -1149,13 +1146,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         PestoLog.note("swap panes: \(store.item(a)?.displayTitle ?? "?") <> \(store.item(b)?.displayTitle ?? "?")")
     }
 
-    /// A pane dragged by its bar to `point` (screen): over another pane, the two trade places (bug-1417). The dragged pane
-    /// lands under the pointer, so it stays put until the pointer crosses into another pane.
+    /// A pane dragged by its bar to `point` (screen) follows it; over another pane's place, the two trade places (bug-1417).
     func movePane(_ id: UUID, toScreen point: NSPoint) {
         guard let window, let shell else { return }
         let local = shell.contentContainer.convert(window.convertPoint(fromScreen: point), from: nil)
-        let frames = shell.paneCards.reduce(into: [UUID: CGRect]()) { $0[$1.tabID] = $1.frame }
-        guard let target = SplitPaneSwap.dropTarget(at: local, dragged: id, frames: frames), target != ShellView.noTabID else { return }
+        shell.dragPane(id, to: local)
+        // The places, not where the panes are on their way there.
+        guard let target = SplitPaneSwap.dropTarget(at: local, dragged: id, frames: shell.dropBaseFrames), target != ShellView.noTabID else { return }
         swapSplitPanes(id, target)
     }
 
@@ -1219,7 +1216,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         placeLinkPreviewPanel()
     }
     func browserManager(findState state: PageSearch.FindState) {
-        if debugFindResults { logFindState() }
         guard overlay.findVisible else { return }
         overlay.findMatchCount = state.count
         overlay.findActiveMatch = state.activeMatch
@@ -1241,7 +1237,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     func browserManager(findAction action: PestoFindAction) {
-        if debugFindResults { PestoLog.note("find nativeAction=\(action.rawValue)") }
         switch action {
         case .show: showFindBarForCommand()
         case .next: findNext(forward: true)
@@ -1250,23 +1245,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
     }
 
-    /// For tests: Chromium's report that a download finished reaches the window that much
-    /// later, as under an engine build's load, so the watchdog ends the download from its file first (bug-1948).
-    static var debugFinishLate: TimeInterval = 0
     /// A report Pesto makes (the watchdog's) or hands on late itself, not one straight from Chromium.
     private var reportFromPesto = false
 
     func browserManager(download: PestoDownloadInfo) {
         guard !isTornDown else { return }
-        if Self.debugFinishLate > 0, download.state == .complete, !reportFromPesto {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.debugFinishLate) { [weak self] in
-                guard let self else { return }
-                self.reportFromPesto = true
-                self.browserManager(download: download)
-                self.reportFromPesto = false
-            }
-            return
-        }
         let sourceTab = browsers.downloadSourceTab
         let sourceBrowser = sourceTab.flatMap { browsers.runtime(for: $0)?.browser }
         defer { if let sourceTab, onlyDownloads(sourceTab, download) { closeTabThatOnlyDownloads(sourceTab, download) } }
@@ -1369,6 +1352,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         }
         let step = pageFullscreenWindow.page(fullscreen: fullscreen, windowFullscreen: window.styleMask.contains(.fullScreen),
                                              closing: isTornDown || isPutAway)
+        // Whether the page's full screen reached Pesto, for a "full screen does nothing" (bug-2306).
+        PestoLog.note("tab \(tabID.uuidString.prefix(8)) page full screen \(fullscreen ? "on" : "off"), window: \(step)")
         // Arc's "To exit full screen, press ⎋.", only when the page takes the window full screen with it: none in a
         // window the user had made full screen (bug-1373). Pesto takes a page full screen itself (pesto-fullscreen-status.patch),
         // so Chrome's own notice for it never comes; it shows once the window is full screen.
@@ -1443,13 +1428,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
     }
 
     // MARK: Find
-
-    private func logFindState() {
-        let state = browsers.findState
-        PestoLog.note("find generation=\(state.request?.id.uuidString ?? "none") identifier=\(state.identifier.map(String.init) ?? "none") "
-                    + "count=\(state.count.map(String.init) ?? "pending") ordinal=\(state.activeMatch) final=\(state.finalUpdate) "
-                    + "purpose=\(state.request?.purpose == .quote ? "quote" : "ordinary")")
-    }
 
     func showFindBar(focus: Bool = true) {
         let opening = !overlay.findVisible
@@ -1587,27 +1565,27 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, BrowserM
         guard find.parent === window, find.frame != frame else { return }
         guard followingToolbar else { find.setFrame(frame, display: true); return }
         let out = shell.floatingToolbarCover > 0
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = out ? ToolbarAutoHide.revealDuration : ToolbarAutoHide.hideDuration
-            ctx.timingFunction = CAMediaTimingFunction(name: out ? .easeOut : .easeIn)
-            find.slide(to: frame)
-        }
+        find.slide(to: frame, .spring(.bar(out: out)))
     }
 
     // MARK: Sheets
 
-    /// The import, or the welcome (UI/Onboarding): a card over this window, or on the first launch a window in its place.
+    /// The import (UI/Onboarding), a card over this window, or the welcome, a window of its own.
     func showImport(_ mode: ImportMode) {
         if let importWindow { return importWindow.raise() }
         if mode != .firstLaunch { dismissTransientUI() }
         let controller = ImportController(store: store, favicons: app.favicons, mode: mode,
-                                          onFinish: { [weak self] outcome in self?.app.importFinished(outcome, mode: mode) },
+                                          onFinish: { [weak self] outcome in
+                                              // The browser window opens where the welcome stands.
+                                              if mode == .firstLaunch, let frame = self?.importWindow?.window.frame { self?.window?.setFrame(frame, display: false) }
+                                              self?.app.importFinished(outcome, mode: mode)
+                                          },
                                           onClosed: { [weak self] in self?.importWindow = nil })
         importWindow = controller
         controller.show(over: window)
     }
 
-    /// Brings the first launch's window forward, there in place of the browser window (a Dock click).
+    /// Brings the first launch's window forward, or the welcome's again (a Dock click).
     func raiseImport() -> Bool {
         guard let importWindow, importWindow.cardWindow == nil else { return false }
         importWindow.raise()

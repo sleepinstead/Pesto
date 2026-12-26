@@ -15,13 +15,17 @@ public struct SiteIconQueue {
         /// On screen: in its list's clip view, in the space the window shows.
         public var visible: Bool
         public var incognito: Bool
+        /// A tab whose page is open or about to open: the page brings its icon, and asking beside it can get the page itself
+        /// refused by a site that counts requests, as Hacker News did (bug-2311).
+        public var open: Bool
 
-        public init(url: String, iconKey: String?, preset: Bool = false, visible: Bool = true, incognito: Bool) {
+        public init(url: String, iconKey: String?, preset: Bool = false, visible: Bool = true, incognito: Bool, open: Bool = false) {
             self.url = url
             self.iconKey = iconKey
             self.preset = preset
             self.visible = visible
             self.incognito = incognito
+            self.open = open
         }
     }
 
@@ -40,12 +44,12 @@ public struct SiteIconQueue {
 
     public init(cap: Int = 3) { self.cap = cap }
 
-    /// Queues the row's site when it may ask: not a preset, not from incognito, and read under a key of
+    /// Queues the row's site when it may ask: not a preset, not from incognito, not an open page's, and read under a key of
     /// that site, so a custom icon or another site's never asks. A visible row goes before the rest. True while that site's fetch is still to come or running.
     @discardableResult
     public mutating func want(_ row: Row) -> Bool {
         // Rows ask on every redraw: a site asked before costs one address parse.
-        guard !row.preset, !row.incognito, let host = Self.key(for: row) else { return false }
+        guard !row.preset, !row.incognito, !row.open, let host = Self.key(for: row) else { return false }
         let isVisible = row.visible
         guard !asked.contains(host) else {
             if isVisible, let i = margin.firstIndex(where: { $0.host == host }) { visible.append(margin.remove(at: i)) }

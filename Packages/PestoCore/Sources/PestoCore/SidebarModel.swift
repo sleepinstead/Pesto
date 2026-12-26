@@ -1652,18 +1652,6 @@ public enum WebsiteAppearance: String, Codable, CaseIterable, Sendable {
     /// which would otherwise take the space colour the window's content carries for the sidebar (bug-1449).
     public func pagesDark(macDark: Bool) -> Bool { forcesDark ?? macDark }
 
-    /// After the theme editor's sun, moon or Auto ("light", "dark", "auto") is pressed. They are Arc's View ▸ Appearance,
-    /// one setting for the whole browser and its websites (SpaceTheme.usesLightMaterial), so every press sets it, Auto
-    /// handing the browser back to the Mac. While it was left alone, Pesto's Light or Dark here decided every space's
-    /// sidebar (bug-700) and a press changed only the editor's card (bug-1144).
-    public func pressedInThemeEditor(_ appearance: String) -> WebsiteAppearance {
-        switch appearance {
-        case "light": return .light
-        case "dark": return .dark
-        default: return .automatic
-        }
-    }
-
     public var title: String {
         switch self {
         case .automatic: "Automatic"

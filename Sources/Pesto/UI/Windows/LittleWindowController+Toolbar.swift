@@ -148,7 +148,8 @@ extension LittleWindowController {
             for b in buttons { b.isHidden = !shown; b.alphaValue = 1 }
             return
         }
-        if shown { for b in buttons { b.alphaValue = 0; b.isHidden = false } }
+        // Back while they fade: from what shows of them.
+        if shown { for b in buttons where b.isHidden { b.alphaValue = 0; b.isHidden = false } }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = shown ? ToolbarAutoHide.revealDuration : ToolbarAutoHide.hideDuration
             for b in buttons { b.animator().alphaValue = shown ? 1 : 0 }
@@ -185,12 +186,13 @@ extension LittleWindowController {
         shell.frozenSize = final.size
         let host = browser?.hostWindow
         if let host, host.parent === window { host.alphaValue = 0 }   // orderOut would detach the child
-        window.setFrame(start, display: false)
+        let grows = !ReduceMotion.isOn
+        window.setFrame(grows ? start : final, display: false)
         window.makeKeyAndOrderFront(nil)
         rejoinPage()
         NSApp.activate(ignoringOtherApps: true)
         // NSWindow frame animation (animationResizeTime is overridden to 120 ms).
-        window.setFrame(final, display: true, animate: true)
+        if grows { window.setFrame(final, display: true, animate: true) }
         shell.frozenSize = nil
         shell.needsLayout = true
         shell.layoutSubtreeIfNeeded()

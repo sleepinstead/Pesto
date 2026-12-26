@@ -112,8 +112,8 @@ extension LittleWindowController {
         guard id != state.profileID, let window else { return }
         if UserDefaults.standard.bool(forKey: Self.bypassProfileDialogKey) { reload(inProfile: id); return }
         let alert = AppDialog(title: "Open this page in \(store.profileName(id))?",
-                              message: "Each Profile has different browser data, so this webpage might look a little different.",
-                              actions: [DialogAction("Change Profile"), .cancel], suppressionTitle: "Don’t ask again", icon: .tile("person.2", .main))
+                              message: "Each profile has its own logins and history.",
+                              actions: [DialogAction("Change Profile"), .cancel], suppressionTitle: "Don’t ask again", picture: .letter(ToastMessage.initial(store.profileName(id))))
         alert.present(over: window) { [weak self, weak alert] resp in
             guard let self, resp == .alertFirstButtonReturn else { return }
             if alert?.isSuppressed == true { UserDefaults.standard.set(true, forKey: Self.bypassProfileDialogKey) }
@@ -200,12 +200,13 @@ extension LittleWindowController {
         case "clearSiteData": browser?.clearSiteDataAndReload(.siteData)
         case "stop":
             browser?.stopLoading()
-        case "zoomIn": if let label = browser?.zoomStep(in: true) { showToast(.init(label, .zoom)) }
-        case "zoomOut": if let label = browser?.zoomStep(in: false) { showToast(.init(label, .zoom)) }
-        case "resetZoom": if let label = browser?.resetZoomShowing() { showToast(.init(label, .zoom)) }
+        case "zoomIn": if let label = browser?.zoomStep(in: true) { showZoomToast(label) }
+        case "zoomOut": if let label = browser?.zoomStep(in: false) { showZoomToast(label) }
+        case "resetZoom": if let label = browser?.resetZoomShowing() { showZoomToast(label) }
         case "copyURL": copyURL()
         case "copyURLMarkdown":
-            copy("[\(browser?.currentTitle ?? state.title)](\(currentURL))")
+            guard hasPage else { break }
+            AppDelegate.copy(CleanURL.markdown(title: browser?.currentTitle ?? state.title, url: currentURL))
             showToast(.copiedMarkdown)
         case "viewSource": browser?.viewSource()
         case "devTools": runDevTools(.toggle)
@@ -263,15 +264,18 @@ extension LittleWindowController {
         window?.level = staysOnTop ? .normal : .floating
     }
 
-    private func copy(_ s: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(s, forType: .string)
+    /// ⇧⌘C and the link button: its toast, as in a browser window.
+    func copyURL() {
+        guard hasPage else { return }
+        let url = CleanURL.withoutTrackers(currentURL)
+        AppDelegate.copy(url)
+        showToast(.copiedURL, action: .share(url))
     }
 
-    /// ⇧⌘C and the link button: Arc's toast over the window's top-right corner, as in a browser window.
-    func copyURL() {
-        copy(currentURL)
-        showToast(.copiedURL, action: .share(currentURL))
+    private func showZoomToast(_ label: String) {
+        showToast(.zoom(label), action: label == "100%" ? nil : PestoToast.Action("Reset") { [weak self] in
+            if let label = self?.browser?.resetZoomShowing() { self?.showZoomToast(label) }
+        })
     }
 
     func showToast(_ message: ToastMessage, action: PestoToast.Action? = nil) {

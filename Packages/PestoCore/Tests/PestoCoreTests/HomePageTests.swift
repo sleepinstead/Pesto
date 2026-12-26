@@ -42,10 +42,6 @@ struct HomePageTests {
         #expect(!HomePage.rowShowsMark(opens: .homePage, emptyTab: false, customIcon: false))
         // With Command Bar there is no home page: an empty tab's row is Arc's (12 Dec 2026).
         #expect(!HomePage.rowShowsMark(opens: .commandBar, emptyTab: true, customIcon: false))
-        // One shade a segment, lighter from the foot to the top, the top the row's icon colour itself.
-        #expect(HomePage.rowMarkShades.count == HomeMark.segments.count)
-        #expect(zip(HomePage.rowMarkShades, HomePage.rowMarkShades.dropFirst()).allSatisfy { $0 < $1 })
-        #expect(HomePage.rowMarkShades.last == 1)
     }
 
     /// With Home Page, a window with no tab and a lone New Tab show it; a page, a split and a split's empty pane don't.
@@ -105,43 +101,6 @@ struct HomePageTests {
         #expect(!HomePage.closesLeftTab(homeTab: home, selected: other, stillEmpty: false))
         #expect(!HomePage.closesLeftTab(homeTab: nil, selected: other, stillEmpty: true))
     }
-
-    @Test func layoutCentresTheBoxTheMarkAndTheRow() {
-        let f = HomePageLayout.frames(width: 1200, height: 800, sites: 8)
-        #expect(f.box.width == HomePageLayout.maxBoxWidth)
-        #expect(f.box.height == HomePageLayout.boxHeight)
-        #expect(f.box.midX == 600)
-        #expect(f.logo?.midX == 600)
-        #expect(f.logo.map { $0.maxY + HomePageLayout.logoGap } == f.box.minY)
-        #expect(f.columns == 7)  // 640 pt fits seven 84 pt tiles with 8 pt between
-        #expect(f.tiles.count == 7)
-        #expect(f.sites?.minY == f.box.maxY + HomePageLayout.sitesGap)
-        #expect(abs((f.sites?.midX ?? 0) - 600) <= 1)
-        // A little above the middle.
-        let block = (f.logo?.minY ?? 0, f.sites?.maxY ?? 0)
-        #expect((block.0 + block.1) / 2 < 400)
-        #expect(f.tiles.first?.minX == f.sites?.minX)
-        #expect(f.tiles.last?.maxX == f.sites?.maxX)
-    }
-
-    @Test func aSmallCardDropsTheMarkThenTheRow() {
-        let short = HomePageLayout.frames(width: 900, height: 300, sites: 8)
-        #expect(short.logo == nil)
-        #expect(short.columns > 0)
-        let shorter = HomePageLayout.frames(width: 900, height: 200, sites: 8)
-        #expect(shorter.logo == nil)
-        #expect(shorter.sites == nil && shorter.tiles.isEmpty)
-        #expect(shorter.box.minY >= HomePageLayout.topMargin)
-        let narrow = HomePageLayout.frames(width: 300, height: 700, sites: 8)
-        #expect(narrow.box.width == 284)
-        #expect(narrow.columns == 3)
-        // No sites: no row, and the box moves down to stay in the middle of what is left.
-        let none = HomePageLayout.frames(width: 1200, height: 800, sites: 0)
-        #expect(none.sites == nil)
-        #expect(none.box.minY > f(1200, 800).box.minY)
-    }
-
-    private func f(_ w: CGFloat, _ h: CGFloat) -> HomePageLayout.Frames { HomePageLayout.frames(width: w, height: h, sites: 8) }
 }
 
 struct FrequentSitesTests {
@@ -227,8 +186,8 @@ struct FrequentSitesTests {
             for _ in 0..<240 { v.advance(by: 1.0 / 60, on: spring); peak = max(peak, v.value) }
             #expect(v.isSettled, "\(spring) settles in four seconds")
             #expect(abs(v.value - 100) < 0.01)
-            // The bouncy and release springs overshoot (9.5 % and 12.6 %), the others hardly.
-            if spring.dampingFraction >= 0.85 { #expect(peak < 101) } else { #expect(peak > 105 && peak < 115) }
+            // The bouncy and release springs overshoot a touch (1.5 %), the others hardly.
+            #expect(peak < (spring.dampingFraction >= 0.85 ? 101 : 102))
         }
     }
 
@@ -266,50 +225,10 @@ struct FrequentSitesTests {
         #expect(RiseLayout.siteFrames(cardWidth: 1000, cardHeight: 330, count: 6).isEmpty)
         #expect(RiseLayout.siteFrames(cardWidth: 1000, cardHeight: 800, count: 0).isEmpty)
     }
-
-    @Test func theMarksArcsEndOnTheirOwnCircles() {
-        // Each segment's circle passes through both its ends, and the arc runs anticlockwise on screen (y down: the
-        // cross product of the radii is negative) the short way.
-        for seg in HomeMark.segments {
-            let c = HomeMark.center(from: seg.from, to: seg.to)
-            for p in [seg.from, seg.to] { #expect(abs(hypot(p.x - c.x, p.y - c.y) - 18) < 0.001) }
-            let cross = (seg.from.x - c.x) * (seg.to.y - c.y) - (seg.from.y - c.y) * (seg.to.x - c.x)
-            #expect(cross < 0)
-        }
-        // The blue segment's top right end is 20.3 from the C's middle: one shared centre would not reach it.
-        let blue = HomeMark.segments[3]
-        #expect(abs(hypot(blue.from.x - 28.5, blue.from.y - 32) - 18) > 2)
-    }
-
-    @Test func eachSegmentRisesFromJustUnderTheBar() {
-        // The top of each stroke: blue highest, yellow lowest, all inside the 64 pt canvas.
-        let tops = (0..<4).map(HomeMark.top(of:))
-        #expect(tops[3] < tops[2] && tops[2] < tops[1] && tops[1] < tops[0])
-        #expect(tops.allSatisfy { $0 > 0 && $0 < 64 })
-        // Blue's arc passes over the circle's top (its centre's y less 18, less half the stroke).
-        let blue = HomeMark.segments[3]
-        let c = HomeMark.center(from: blue.from, to: blue.to)
-        #expect(abs(tops[3] - (c.y - 18 - 6)) < 0.05)
-        // Hidden just past its own height: it shows as soon as it sets off.
-        #expect(HomeMark.hidden(topAboveBar: 46) == 48)
-        #expect(HomeMark.hidden(topAboveBar: -3) == 2)
-        // The bottom two first, the top one last and the only one that drifts.
-        #expect(HomeMark.delays == [0.08, 0.08, 0.17, 0.25])
-        #expect(HomeMark.drifts.firstIndex(of: true) == 3)
-    }
 }
 
-/// 10 Dec 2026: the mark spins in, Large, in tones of the space's colour.
+/// 10 Dec 2026: the page's light takes the space's colour.
 struct HomeMarkChoiceTests {
-    /// The mark in the space's colour, as one lit shape: the foot of the C deepest, its top lightest, the hue kept.
-    @Test func theThemedMarkRunsFromDeepAtTheFootToLightAtTheTop() {
-        let tones = HomeMark.tones(hue: 0.6, saturation: 0.6, brightness: 0.8)
-        #expect(tones.count == HomeMark.segments.count)
-        #expect(tones.allSatisfy { $0.hue == 0.6 })
-        #expect(zip(tones, tones.dropFirst()).allSatisfy { $0.brightness < $1.brightness && $0.saturation > $1.saturation })
-        #expect(tones.allSatisfy { (0...1).contains($0.brightness) && (0...1).contains($0.saturation) })
-    }
-
     /// 10 Dec 2026: a black space (#1A1A1A) drew a pink C and a red light. A grey has no hue, macOS reports 0
     /// (red), and the colour was pushed to 0.35 saturation. A grey, black or white space stays neutral; a tinted one keeps
     /// its colour, and the push fades in with how much colour there is, so nothing jumps between the two.

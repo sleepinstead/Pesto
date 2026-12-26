@@ -2,25 +2,31 @@ import PestoCore
 import Foundation
 import Testing
 
-/// What closed theme and window-chrome issues shipped, where no older test pinned it: the theme
-/// editor's one-colour default (bug-170), the tooltip tones on a reporter's space (bug-152) and the
+/// What closed theme and window-chrome issues shipped, where no older test pinned it: a theme's
+/// saved wheel (bug-632), the tooltip tones on a reporter's space (bug-152) and the
 /// edge-to-edge setting (bug-24).
 struct ShippedThemesTests {
-    /// A new space starts on one of Arc's Brand colours, alone on the pad, on Auto (bug-170: Edit
-    /// Space no longer starts every theme with two colours). Index 3 is the CloudDev red.
-    @Test(.bug(id: "bug-170"), arguments: 0..<9)
-    func newSpaceStartsOnOneBrandColour(index: Int) {
-        let theme = SpaceColorPresets.newSpaceTheme(index: index)
-        #expect(theme.key == [SpaceColorPresets.brand[index]])
-        #expect(theme.intensity == 0.8 && theme.noise == 0 && theme.appearance == "auto")
-        #expect(SpaceColorPresets.page(of: theme.key ?? []) == 0, "the editor opens on Brand, the page holding it")
-        #expect(SpaceColorPresets.newSpaceTheme(index: 3).key == ["#F25E6B"])
+    /// The wheel is saved with two or three colours and read back; one colour saves none, and a wheel this Pesto doesn't
+    /// know is dropped, not the theme (bug-632).
+    @Test(.bug(id: "bug-632"))
+    func wheelIsSaved() throws {
+        let three = SpaceThemeVariants.theme(key: ["#F25E6B", "#01E497", "#4FADE6"], intensity: 0.8, noise: 0, appearance: "light", wheel: .complimentary)
+        let saved = try JSONDecoder().decode(SpaceTheme.self, from: JSONEncoder().encode(three))
+        #expect(saved.wheel == .complimentary && saved == three)
+        let threeJSON = String(decoding: try JSONEncoder().encode(three), as: UTF8.self)
+        #expect(threeJSON.contains("\"wheel\":\"complimentary\""))
+        let one = SpaceThemeVariants.theme(key: ["#F25E6B"], intensity: 0.8, noise: 0, appearance: "light", wheel: .complimentary)
+        let oneJSON = String(decoding: try JSONEncoder().encode(one), as: UTF8.self)
+        #expect(one.wheel == nil && !oneJSON.contains("wheel"))
+        let odd = ##"{"colors":["#F25E6B","#01E4DB"],"intensity":0.8,"noise":0,"appearance":"light","key":["#F25E6B","#01E4DB"],"wheel":"triad"}"##
+        let read = try JSONDecoder().decode(SpaceTheme.self, from: Data(odd.utf8))
+        #expect(read.wheel == nil && read.key?.count == 2)
     }
 
     /// One colour picked in Light is saved as a solid theme, the same shape an Arc `single`
     /// (`blendedSingleColor`) import has: the colour twice, flat, as its own accent (bug-170).
     @Test(.bug(id: "bug-170"),
-          arguments: SpaceColorPresets.pages.flatMap(\.swatches).filter { $0.count == 1 })
+          arguments: ThemeSwatches.all.filter { $0.count == 1 })
     func oneColourIsSavedLikeAnArcSingleImport(swatch: [String]) {
         let hex = swatch[0]
         // A colour too dark for a light theme is lifted to Arc's default light half (editorHalves).
@@ -37,7 +43,7 @@ struct ShippedThemesTests {
     /// ThemeTonesTests checks from Arc's own shadedDark; here it comes from the theme alone.
     @Test(.bug(id: "bug-152"))
     func cloudDevTipTakesArcsTones() {
-        let cloudDev = SpaceColorPresets.newSpaceTheme(index: 3).resolved(systemDark: false)
+        let cloudDev = SpaceThemeVariants.theme(key: ["#F25E6B"], intensity: 0.8, noise: 0, appearance: "auto").resolved(systemDark: false)
         let tones = TooltipTones(theme: cloudDev)
         func near(_ c: RGB, _ e: (Double, Double, Double)) -> Bool {
             abs(c.r * 255 - e.0) <= 4 && abs(c.g * 255 - e.1) <= 4 && abs(c.b * 255 - e.2) <= 4

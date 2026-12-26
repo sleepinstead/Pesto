@@ -42,7 +42,7 @@ extension MainWindowController {
         guard let window, let current = store.space(space.id) else { return }
         let store = self.store, id = space.id
         let dialog = AppDialog(title: SpaceRenameDialog.title(current.title), actions: SpaceRenameDialog.actions,
-                               input: current.title, requiresInput: true, icon: .tile("pencil", .main))
+                               input: current.title, inputLetter: ToastMessage.initial(current.title), requiresInput: true)
         dialog.present(over: window) { response in
             guard response == .alertFirstButtonReturn, var s = store.space(id),
                   let name = SpaceRenameDialog.newName(dialog.input ?? "", current: s.title) else { return }
@@ -57,7 +57,7 @@ extension MainWindowController {
         guard let window, let item = store.item(id) else { return }
         let store = self.store, shown = item.displayTitle
         let dialog = AppDialog(title: TabRenameDialog.title, actions: TabRenameDialog.actions,
-                               input: shown, icon: .tile("pencil", .main))
+                               input: shown, inputLetter: ToastMessage.initial(shown))
         dialog.present(over: window) { response in
             guard response == .alertFirstButtonReturn, let now = store.item(id),
                   case .rename(let name) = TabRenameDialog.outcome(dialog.input ?? "", shown: shown, hasOwnName: now.title != nil)
@@ -78,20 +78,21 @@ extension MainWindowController {
         popover = IconPickerPanel.show(picker, relativeTo: tile.bounds, of: tile, onClose: onClose)
     }
 
-    /// The + in the sidebar's bottom row and New Space…: the space's icon, name and colour. It is on the profile of the one it
-    /// was opened from. `created` runs with its id (Move to ▸ New Space…, bug-356).
+    /// The + in the sidebar's bottom row and New Space…: the space's icon, name, colour and profile, at first the one it was
+    /// opened from has. `created` runs with its id (Move to ▸ New Space…, bug-356).
     func beginSpaceCreation(created: ((UUID) -> Void)? = nil) {
         guard let window else { return }
         let store = self.store, windowID = self.windowID
         let shared = isStandalone ? nil : SpaceProfiles.forNewSpace(from: store.focusedSpace, profiles: store.profiles)
-        let draft = SpaceDraft(color: .forNewSpace(among: store.orderedSpaces.map(\.theme)))
+        let draft = SpaceDraft(color: .forNewSpace(among: store.orderedSpaces.map(\.theme)), profileID: shared)
+        let profiles = isStandalone ? [] : [ProfileChoice(id: nil, name: store.profileName(nil))] + store.profiles.map { ProfileChoice(id: $0.id, name: $0.name) }
         PestoLog.note("new space dialog opens")
         DialogPanel.present(over: window) { close in
-            CreateSpaceDialog(draft: draft, showIcons: Self.showIcons, onCreate: { draft in
+            CreateSpaceDialog(draft: draft, profiles: profiles, showIcons: Self.showIcons, onCreate: { draft in
                 close()
                 let space = store.createSpace(title: draft.title, emoji: draft.icon.emoji, symbol: draft.icon.symbol, theme: draft.color.theme)
                 if let picture = draft.icon.image { SpaceIconImage.setPicture(picture, space: space.id, in: store) }
-                store.setProfile(shared, forSpace: space.id)
+                store.setProfile(draft.profileID, forSpace: space.id)
                 PestoLog.note("space made, colour \(draft.color.rawValue)")
                 created?(space.id)
                 if !store.isStandalone(window: windowID) { store.focusSpace(space.id, window: windowID) }

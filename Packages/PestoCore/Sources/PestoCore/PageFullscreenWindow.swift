@@ -8,12 +8,18 @@ public struct PageFullscreenWindow: Equatable, Sendable {
 
     /// The window is full screen because a page asked: it is not remembered for the next launch (bug-426).
     public private(set) var enteredForPage = false
+    /// The window is on its way out of full screen, about 0.7 s in which AppKit still calls it full screen and drops
+    /// what is asked of it.
+    private var leaving = false
+    /// A page went full screen on that way out: the window goes back in with it once it has left (bug-2306).
+    private var askedOnTheWayOut = false
 
     public init() {}
 
     /// A page in the window went in or out of its full screen. `closing`: the window is closing or being put
     /// in the menu bar, which takes it out of full screen itself.
     public mutating func page(fullscreen: Bool, windowFullscreen: Bool, closing: Bool) -> Step {
+        askedOnTheWayOut = fullscreen && leaving && !closing
         if fullscreen {
             guard !windowFullscreen, !closing else { return .stay }
             enteredForPage = true
@@ -24,8 +30,23 @@ public struct PageFullscreenWindow: Equatable, Sendable {
         return .leave
     }
 
-    /// The window left full screen, however it did.
-    public mutating func windowLeftFullScreen() { enteredForPage = false }
+    /// The window starts to leave full screen, however it does.
+    public mutating func windowLeavesFullScreen() { leaving = true }
+
+    /// The window left full screen, however it did. `true`: a page asked for it on the way out, and keeps its own full
+    /// screen while the window goes back in.
+    @discardableResult
+    public mutating func windowLeftFullScreen() -> Bool {
+        defer { (leaving, askedOnTheWayOut) = (false, false) }
+        enteredForPage = askedOnTheWayOut
+        return askedOnTheWayOut
+    }
+
+    /// AppKit failed to take the window out, so it is full screen still: for the page that asked on the way, if one did.
+    public mutating func windowFailedToLeaveFullScreen() {
+        if askedOnTheWayOut { enteredForPage = true }
+        (leaving, askedOnTheWayOut) = (false, false)
+    }
 
     /// AppKit announced the window's entry and then failed it (windowDidFailToEnterFullScreen), so the window is
     /// still a window. `true`: a page took it there, and leaves its own full screen, as in Chrome. Before this the

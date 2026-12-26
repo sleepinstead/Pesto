@@ -1574,8 +1574,11 @@ final class BrowserManager: NSObject, @preconcurrency PestoBrowserDelegate {
 
     /// Whether any visible tab could enter automatic Picture in Picture if this window became covered.
     var hasAutoPiPCandidate: Bool {
-        visibleTabIDs.contains { id in
-            guard !videoSpaces.contains(id), let rt = runtimes[id], !rt.browser.isInPictureInPicture else { return false }
+        let windowFullScreen = windowFullScreen()
+        return visibleTabIDs.contains { id in
+            guard !videoSpaces.contains(id), let rt = runtimes[id], !rt.browser.isInPictureInPicture,
+                  AutoPictureInPictureMoment.opensOutOfSight(windowFullScreen: windowFullScreen, pageFullScreen: fullscreenTabs.contains(id))
+            else { return false }
             if rt.pendingAutoPictureInPicture { return true }
             guard rt.isAudible || rt.browser.isCapturingMedia else { return false }
             return store.settings.allowsAutoPictureInPicture(url: rt.browser.currentURL)
@@ -2701,6 +2704,8 @@ final class BrowserManager: NSObject, @preconcurrency PestoBrowserDelegate {
     private(set) var videoSpaces = FullscreenVideoSpaces()
     /// The window is closing or going to the menu bar: a page going full screen then opens no Space of its own.
     var windowCloses: () -> Bool = { false }
+    /// The window is in macOS's full screen, by the user or for a page.
+    var windowFullScreen: () -> Bool = { false }
 
     /// The tabs whose pages are on screen: this window's shown tabs, and pages full screen in a Space of their own.
     private var onScreenTabIDs: [UUID] { visibleTabIDs + videoSpaces.tabs.filter { !visibleTabIDs.contains($0) }.sorted { $0.uuidString < $1.uuidString } }
@@ -3336,8 +3341,8 @@ final class BrowserManager: NSObject, @preconcurrency PestoBrowserDelegate {
     /// sheet blocked the whole window until it was answered.
     private func askPermission(_ request: PermissionRequest) {
         let alert = PermissionPopover(title: PermissionPrompt.message(origin: PermissionPrompt.host(request.origin), kinds: request.kinds),
-                                      actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)],
-                                      symbol: PermissionPrompt.symbol(kinds: request.kinds))
+                                      actions: [DialogAction("Allow"), DialogAction("Don’t Allow", role: .cancel)],
+                                      letter: ToastMessage.initial(PermissionPrompt.host(request.origin)), symbol: PermissionPrompt.symbol(kinds: request.kinds))
         guard let window = container.window else { request.completion(false); return }
         permissionSheet = (request, alert)
         let page = paneHost?(request.tabID) ?? container

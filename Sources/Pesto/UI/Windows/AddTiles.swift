@@ -214,13 +214,13 @@ final class AddTileView: NSView {
         var t = CATransform3DMakeTranslation(b.midX, b.midY, 0)
         t = CATransform3DScale(t, s, s, 1)
         t = CATransform3DTranslate(t, -b.midX, -b.midY, 0)
-        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if !ReduceMotion.isOn {
             let a = CASpringAnimation(keyPath: "transform")
             a.stiffness = 420
-            a.damping = 22
+            a.damping = 33
             a.fromValue = layer.presentation()?.transform ?? layer.transform
             a.toValue = t
-            a.duration = min(0.4, a.settlingDuration)
+            a.duration = a.settlingDuration
             layer.add(a, forKey: "grow")
         }
         layer.transform = t

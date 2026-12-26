@@ -3925,6 +3925,11 @@ enum BrowserManagerLifecycleTests {
         rv.browser.isAudible = true
         expect(manager.hasAutoPiPCandidate, "audible visible tab is an auto-PiP candidate")
 
+        manager.windowFullScreen = { true }
+        expect(!manager.hasAutoPiPCandidate, "a full-screen window left for another desktop keeps its video (bug-2305)")
+        manager.windowFullScreen = { false }
+        expect(manager.hasAutoPiPCandidate, "out of full screen it is one again")
+
         store.settings.autoPictureInPicture = false
         expect(!manager.hasAutoPiPCandidate, "global auto-PiP off disables candidate")
         store.settings.autoPictureInPicture = true

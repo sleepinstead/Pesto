@@ -92,15 +92,6 @@ public enum DownloadList {
     /// for it.
     public static let stuckAfter: TimeInterval = 30
 
-    /// Whether the bin over the Library button stays for these downloads: one still running whose
-    /// ring is worth watching (bug-272). A paused one stays until it resumes or is cancelled. A running
-    /// one that hasn't received a byte for `stuckAfter` doesn't hold it: two downloads that never got
-    /// a file name sat at "0 bytes", and their bin stayed over the sidebar's buttons for good (bug-491).
-    /// The row keeps showing it, with Cancel in its menu.
-    public static func holdsBin(_ live: [Live], now: Date) -> Bool {
-        live.contains { $0.running && ($0.paused || now.timeIntervalSince($0.moved) < stuckAfter) }
-    }
-
     /// The live rows once Chrome has dropped download `id` from its own list: an extension erased it
     /// (chrome.downloads.erase, as Free Download Manager's does to each download it takes over) or
     /// chrome://downloads' Remove took it out. Its row leaves with it, as it leaves chrome://downloads; it had

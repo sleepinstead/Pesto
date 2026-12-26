@@ -43,14 +43,6 @@ struct ImportReportTests {
         #expect(ImportReport(kind).summary == text)
     }
 
-    /// A tile too narrow for "1500 of 1501 tabs ›" drops the noun, at the same font size as its
-    /// neighbours; with nothing read it keeps its words.
-    @Test func theShortWordingDropsTheNoun() {
-        #expect(ImportReport(.archive, copied: 1500, skipped: [Self.page("https://example.com/old", .archive)]).shortSummary == "1500 of 1501")
-        #expect(ImportReport(.favorites, copied: 1).shortSummary == "1 of 1")
-        #expect(ImportReport(.tabs).shortSummary == "No tabs")
-    }
-
     /// A file that could not be read is one row, and adds nothing to the total: how many tabs it
     /// held is unknown.
     @Test func anUnreadableFileIsARowWithoutACount() {

@@ -62,4 +62,13 @@ struct SpacePagerWindowTests {
         #expect(SpacePagerWindow.crossedRange(count: 5, fromPage: 4.4, toIndex: 4) == 4...4)
         #expect(SpacePagerWindow.crossedRange(count: 5, fromPage: -0.4, toIndex: 0) == 0...0)
     }
+
+    /// Another space dragged past the open one moves its page along: nothing slides. Another space opened does (bug-2316).
+    @Test func aNewOrderDoesNotSlideTheOpenSpace() {
+        #expect(SpacePagerWindow.carried(2, sameSpace: true, from: 2, to: 1) == 1)
+        // On its way there still, it keeps what is left of the way.
+        #expect(SpacePagerWindow.carried(2.25, sameSpace: true, from: 2, to: 0) == 0.25)
+        #expect(SpacePagerWindow.carried(2, sameSpace: false, from: 2, to: 1) == 2)
+        #expect(SpacePagerWindow.carried(nil, sameSpace: true, from: 2, to: 1) == nil)
+    }
 }

@@ -73,11 +73,6 @@ public enum SidebarHeaderLayout {
     /// lights fill y 18..31, every box in Developer Mode's row (toggle, ← → ⌄) y 8..39, its glyph y 18..31 (bug-1730).
     public static let titleRowBoxRaise: Double = 1
 
-    /// The sidebar toggle's 32 pt box in a window, from the window's edge: its 18 pt glyph is then at 84–102 pt, where
-    /// Arc 1.178.2 draws it (centre 93.25, lights 20/43/66). Pesto's box was at 79, the
-    /// glyph 2 pt right (bug-2206, measured at 2x on window captures and on the reporter's pixel-aligned pair at 1x).
-    public static let toggleAfterLights: Double = 77
-
     /// A title-row box's top (in a flipped header) for a box `height` tall on a row whose lights are centred at `centre`.
     public static func titleRowBox(centre: Double, height: Double) -> (y: Double, glyphDrop: Double) {
         (centre - titleRowBoxRaise - height / 2, titleRowBoxRaise)

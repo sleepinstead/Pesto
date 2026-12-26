@@ -172,13 +172,6 @@ struct NowPlayingColors {
         self.floatingGlass = floatingGlass.map { NSColor(srgbRed: $0.r, green: $0.g, blue: $0.b, alpha: $0.a) }
     }
 
-    /// The fill as "#RRGGBB", for the tests' player readout.
-    var fillHex: String {
-        let c = fill.usingColorSpace(.sRGB) ?? fill
-        return String(format: "#%02X%02X%02X", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()),
-                      Int((c.blueComponent * 255).rounded()))
-    }
-
     var disabled: NSColor { foreground.withAlphaComponent(foreground.alphaComponent / 3) }
 
     /// Row-button colours for the card (only the hover fill is used; glyphs take `tint`).
@@ -209,8 +202,6 @@ final class NowPlayingTrayView: NSView {
     private let observation = ObservationGate()
     private var drawerID: UUID?
     private var colors = NowPlayingColors(themeColor: nil, dark: true)
-    /// The actual last fill of a media card fading out because its page is shown.
-    private(set) var debugLastHiddenFill: String?
     /// What `expanded` was when place last ran: a fold right after an open still replaces the open's animation.
     private var placedExpanded = false
     /// The tray's layout passes since the tests' last count (debugLayouts).
@@ -259,7 +250,6 @@ final class NowPlayingTrayView: NSView {
         // Keep its old colours through the fade; surviving and newly made cards use the new palette.
         let onScreen = ui.nowPlaying.onScreen
         for (id, card) in cards where !incoming.contains(id) && !onScreen.contains(id) {
-            var card = card
             card.colors = colors
         }
     }
@@ -296,7 +286,6 @@ final class NowPlayingTrayView: NSView {
             if fresh, style == .island { ui.nowPlaying.perform(e.id, .refreshMedia) }
         }
         for (id, card) in cards where !ids.contains(id) {
-            if ui.nowPlaying.onScreen.contains(id) { debugLastHiddenFill = card.colors.fillHex }
             cards[id] = nil
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.15
@@ -351,9 +340,9 @@ final class NowPlayingTrayView: NSView {
         var frames: [(any NowPlayingCard, NSRect, CGFloat)] = []
         var y: CGFloat = 0
         for (k, id) in order.reversed().enumerated() {
-            guard var card = cards[id] else { continue }
+            guard let card = cards[id] else { continue }
             card.drawerOpen = expanded && drawerID == id
-            card.setOpened(expanded, animated: animated && window != nil)
+            card.setOpened(expanded, animated: animated && window != nil && !ReduceMotion.isOn)
             if expanded {
                 let w = bounds.width - 2 * m.inset
                 let h = (card.openHeight(width: w) ?? m.expandedHeight(width: w)) + (card.drawerOpen ? m.drawerHeight : 0)
@@ -366,14 +355,13 @@ final class NowPlayingTrayView: NSView {
         }
         // The front card on top. Cards behind it show only their edge, and their buttons must not
         // take the hover meant for the front card's (tracking areas don't know what covers them).
-        for (card, _, alpha) in frames.reversed() {
+        for (card, _, _) in frames.reversed() {
             addSubview(card, positioned: .above, relativeTo: nil)
         }
         let front = frames.first?.0
         let second = frames.count > 1 ? frames[1].0 : nil
         let hideBehind = { [expanded] in
-            for (c, _, _) in frames {
-                var card = c
+            for (card, _, _) in frames {
                 card.ghostVisible = m.ghostRow && !expanded && card === second   // pictured before its controls hide
                 card.contentHidden = !expanded && card !== front
             }
@@ -381,7 +369,7 @@ final class NowPlayingTrayView: NSView {
         let turned = expanded != placedExpanded
         placedExpanded = expanded
         if expanded { hideBehind() }
-        guard animated, window != nil else {
+        guard animated, window != nil, !ReduceMotion.isOn else {
             for (card, f, a) in frames { card.frame = f; card.alphaValue = a }
             hideBehind()
             return
@@ -558,6 +546,8 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         titleShown = open
         let rows: [NSView] = [titleRow, pip, close]
         let alpha: CGFloat = open ? 1 : 0
+        // Turned round on its way, a row goes on from where it is.
+        let rode = rows.map { r in r.layer.flatMap { l in l.animation(forKey: Self.rideKey) == nil ? nil : l.presentation().map { $0.position.y - l.position.y } } }
         for r in rows { r.layer?.removeAnimation(forKey: Self.rideKey) }
         guard animated else { rows.forEach { $0.alphaValue = alpha }; return }
         let m = NowPlayingMetrics.tray
@@ -573,11 +563,11 @@ final class NowPlayingCardView: NSView, NowPlayingCard {
         let drop = CGFloat(PlayerCardMotion.titleDrop(openHeight: Double(NowPlayingMetrics.expandedHeight),
                                                       restingHeight: Double(NowPlayingMetrics.collapsedHeight), progress: 0))
         let down = content.isFlipped ? drop : -drop
-        for r in rows {
+        for (r, rode) in zip(rows, rode) {
             guard let layer = r.layer else { continue }
             let ride = CABasicAnimation(keyPath: "position.y")
             ride.isAdditive = true
-            ride.fromValue = open ? down : 0
+            ride.fromValue = rode ?? (open ? down : 0)
             ride.toValue = open ? 0 : down
             ride.duration = duration
             ride.timingFunction = timing

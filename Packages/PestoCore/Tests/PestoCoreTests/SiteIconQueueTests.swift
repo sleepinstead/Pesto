@@ -83,6 +83,17 @@ struct SiteIconQueueTests {
         #expect(q.next()?.host == "secret.com")
     }
 
+    /// Hacker News refused a page (503) that Pesto asked for its icon in the same moment.
+    @Test(.bug(id: "bug-2311"))
+    func aTabWithItsPageOpenNeverAsks() {
+        var q = SiteIconQueue()
+        let asked = q.want(.init(url: "https://news.example.com/", iconKey: "news.example.com", incognito: false, open: true))
+        #expect(!asked && q.next() == nil)
+        // Asleep and still without an icon, it asks.
+        q.want(tab("https://news.example.com/"))
+        #expect(q.next()?.host == "news.example.com")
+    }
+
     @Test func theOriginKeepsSchemeHostAndPort() {
         var q = SiteIconQueue()
         q.want(tab("http://127.0.0.1:8123/deep/page.html?q=1#top"))

@@ -44,8 +44,8 @@ enum NewestCopy {
     /// have activated it yet), and it closes by itself (.OK) once the old copy is gone.
     @MainActor private static func stillOpenAlert(_ theirs: String, pid: pid_t) -> NSApplication.ModalResponse {
         let alert = AppDialog(title: "Pesto \(theirs) is still open",
-                              message: "Quit it to open Pesto \(version). If it asked whether to quit, choose Quit.",
-                              actions: [DialogAction("Try Again"), DialogAction("Force Quit", role: .destructive), .cancel], icon: .tile("macwindow.on.rectangle", .main))
+                              message: "Quit it to open Pesto \(version).",
+                              actions: [DialogAction("Try Again"), DialogAction("Force Quit", role: .destructive), .cancel], picture: .pesto)
         let window = alert.prepareWindow()
         window.hidesOnDeactivate = false
         if let screen = NSScreen.main?.visibleFrame {

@@ -136,16 +136,16 @@ struct TypedAppLinksTests {
         let clipper = AppLinks.ask(app: "Obsidian", initiator: "chrome-extension://cnjifjpddelmedmihgijeibhnjfabmlf",
                                    rememberable: true, pageHost: "example.com")
         #expect(clipper.title == "Open Obsidian?")
-        #expect(clipper.message == "chrome-extension://cnjifjpddelmedmihgijeibhnjfabmlf wants to open this application.")
-        #expect(clipper.alwaysAllow == "Always allow chrome-extension://cnjifjpddelmedmihgijeibhnjfabmlf to open links of this type in the associated app")
+        #expect(clipper.message == "chrome-extension://cnjifjpddelmedmihgijeibhnjfabmlf wants to open this app.")
+        #expect(clipper.alwaysAllow == "Always open these links in Obsidian")
         let site = AppLinks.ask(app: "Zoom", initiator: "https://zoom.us", rememberable: true, pageHost: "zoom.us")
-        #expect(site.message == "zoom.us wants to open this application.")
-        #expect(site.alwaysAllow == "Always allow zoom.us to open links of this type in the associated app")
+        #expect(site.message == "zoom.us wants to open this app.")
+        #expect(site.alwaysAllow == "Always open these links in Zoom")
         let plain = AppLinks.ask(app: "Zoom", initiator: "http://intranet", rememberable: false, pageHost: "intranet")
-        #expect(plain.message == "http://intranet wants to open this application.")
+        #expect(plain.message == "http://intranet wants to open this app.")
         #expect(plain.alwaysAllow == nil)
         let typed = AppLinks.ask(app: "Spotify", initiator: nil, rememberable: false, pageHost: "open.spotify.com")
-        #expect(typed.message == "open.spotify.com wants to open this application." && typed.alwaysAllow == nil)
+        #expect(typed.message == "open.spotify.com wants to open this app." && typed.alwaysAllow == nil)
     }
 }
 

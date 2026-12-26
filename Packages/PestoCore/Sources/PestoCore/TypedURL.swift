@@ -8,8 +8,9 @@ public enum TypedURL {
         t.hasPrefix("/") || t == "~" || t.hasPrefix("~/")
     }
 
+    /// localhost in any case, or an IPv6 address in its brackets (bug-2320).
     private static func isLocalhost(_ t: String) -> Bool {
-        t.range(of: #"^localhost\.?(:\d*)?([/?#].*)?$"#, options: .regularExpression) != nil
+        t.range(of: #"^(?i:localhost\.?|\[(?=[^\]]*:[^\]]*:)[0-9a-f:.]+\])(:\d*)?([/?#].*)?$"#, options: .regularExpression) != nil
     }
 
     public static func looksLikeURL(_ s: String, filePaths: Bool = true) -> Bool {

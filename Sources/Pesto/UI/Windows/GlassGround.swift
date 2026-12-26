@@ -7,15 +7,34 @@ import SwiftUI
 final class GlassGround: NSView {
     private let blur = NSVisualEffectView()
     private let tint: Tint
+    /// A toast's own changes as it unfolds.
+    var corner: CGFloat {
+        didSet {
+            guard corner != oldValue else { return }
+            blur.maskImage = Self.mask(corner)
+            tint.layer?.cornerRadius = corner
+        }
+    }
+    private static var masks: [CGFloat: NSImage] = [:]
+    /// To the half point: one image each, however often a toast passes it.
+    private static func mask(_ corner: CGFloat) -> NSImage? {
+        guard corner > 0 else { return nil }
+        let corner = (corner * 2).rounded() / 2
+        if let mask = masks[corner] { return mask }
+        let mask = NSImage.roundedMask(radius: corner)
+        masks[corner] = mask
+        return mask
+    }
 
     /// `corner` 0 leaves the shape to the window.
-    /// `thin` shows more of what is behind (`DialogPalette.barGlass`), as a menu does.
+    /// `thin` shows more of what is behind (`DialogPalette.menuGlass`), as a menu does.
     init(corner: CGFloat, edge: Bool = true, thin: Bool = false) {
+        self.corner = corner
         tint = Tint(corner: corner, edge: edge, thin: thin)
         super.init(frame: .zero)
         blur.material = .menu
         blur.state = .active
-        if corner > 0 { blur.maskImage = .roundedMask(radius: corner) }
+        blur.maskImage = Self.mask(corner)
         for view in [blur, tint] {
             view.autoresizingMask = [.width, .height]
             addSubview(view)
@@ -55,7 +74,7 @@ final class GlassGround: NSView {
         override var wantsUpdateLayer: Bool { true }
         override func updateLayer() {
             let palette = DialogPalette.of(effectiveAppearance)
-            layer?.backgroundColor = (ReduceTransparency.shared.isOn ? NSColor(palette.card) : NSColor(thin ? palette.barGlass : palette.glass)).cgColor
+            layer?.backgroundColor = (ReduceTransparency.shared.isOn ? NSColor(palette.card) : NSColor(thin ? palette.menuGlass : palette.glass)).cgColor
             layer?.borderColor = NSColor(palette.ink, alpha: palette.edgeOpacity).cgColor
             layer?.borderWidth = edge ? 1 : 0
         }

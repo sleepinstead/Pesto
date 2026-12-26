@@ -173,7 +173,7 @@ public enum PortraitCapture {
     /// brightness on the trailing end, and 30° of hue back toward cyan on the leading end, a little more saturated.
     /// A colour without hue (grey, black, white) stays as it is.
     public static func gradient(for color: RGB) -> (leading: RGB, trailing: RGB) {
-        let (h, s, v) = hsb(color)
+        let (h, s, _) = hsb(color)
         // A grey or black site has no hue to turn: it keeps its own colour.
         guard s >= 0.04 else { return (color, color) }
         let sat = min(1, s + 0.03)

@@ -45,10 +45,10 @@ public enum GmailPreview {
         while mails.count < limit, let start = rest.range(of: "<entry>"), let end = rest.range(of: "</entry>", range: start.upperBound..<rest.endIndex) {
             let entry = String(rest[start.upperBound..<end.lowerBound])
             let author = first("author", in: entry).flatMap { first("name", in: $0) } ?? ""
-            mails.append(Mail(from: unescape(author), subject: unescape(first("title", in: entry) ?? ""),
-                              snippet: unescape(first("summary", in: entry) ?? ""),
+            mails.append(Mail(from: HTMLEntities.decoded(author), subject: HTMLEntities.decoded(first("title", in: entry) ?? ""),
+                              snippet: HTMLEntities.decoded(first("summary", in: entry) ?? ""),
                               received: (first("issued", in: entry) ?? first("modified", in: entry)).flatMap(date),
-                              link: href(in: entry).map(unescape)))
+                              link: href(in: entry).map(HTMLEntities.decoded)))
             rest = rest[end.upperBound...]
         }
         return Inbox(unread: count, mails: mails)
@@ -88,10 +88,5 @@ public enum GmailPreview {
     private static func first(_ tag: String, in s: String) -> String? {
         guard let a = s.range(of: "<\(tag)>"), let b = s.range(of: "</\(tag)>", range: a.upperBound..<s.endIndex) else { return nil }
         return String(s[a.upperBound..<b.lowerBound])
-    }
-
-    private static func unescape(_ s: String) -> String {
-        s.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'")
     }
 }

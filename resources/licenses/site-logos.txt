@@ -1,0 +1,5 @@
+Site logos in resources/sites (Calendar, Drive, Figma, GitHub, Gmail, Maps, Notion, Slack, Spotify, YouTube)
+
+The files come from https://github.com/gilbarbara/logos (CC0 1.0); Drive and Maps are redrawn here. The logos are trademarks of their owners. Pesto
+shows them only as examples of sites a person may use, in its first launch, and is not
+connected to any of them.

@@ -187,8 +187,7 @@ struct PerformancePane: View {
             Button("Export Diagnostics") { actions.exportDiagnostics() }
             Button(copied ? "Copied" : "Copy Summary") {
                 guard let r = report else { return }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(PerfSummary.text(r), forType: .string)
+                AppDelegate.copy(PerfSummary.text(r))
                 copied = true
             }
             .disabled(report == nil)
@@ -202,8 +201,8 @@ struct PerformancePane: View {
 
     private func confirmClear() {
         let alert = AppDialog(title: "Clear the performance recording?",
-                              message: "This session's numbers, the last 24 hours and saved freezes are deleted.",
-                              actions: [DialogAction("Clear", role: .destructive), .cancel], icon: .delete)
+                              message: "The last 24 hours and saved freezes are deleted.",
+                              actions: [DialogAction("Clear", role: .destructive), .cancel], picture: .delete)
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         PerfRecorder.clear()
         report = nil

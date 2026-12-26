@@ -53,7 +53,7 @@ final class DrawnWindowShadow {
     func show(active: Bool) {
         guard let owner else { return }
         let look = DrawnShadowLook.look(active: active)
-        let panel = self.panel ?? makePanel()
+        if panel == nil { makePanel() }
         let key = ImageKey(active: active, radius: Self.cornerRadius(of: owner), scale: max(1, owner.backingScaleFactor))
         if key != imageKey, let image = Self.image(for: key, look: look), let layer = picture {
             CATransaction.begin()
@@ -156,7 +156,7 @@ final class DrawnWindowShadow {
         return look.frame(around: owner.frame, under: ceiling)
     }
 
-    private func makePanel() -> DrawnShadowPanel {
+    private func makePanel() {
         let p = DrawnShadowPanel(contentRect: NSRect(x: 0, y: 0, width: 1, height: 1), styleMask: [.borderless, .nonactivatingPanel],
                                  backing: .buffered, defer: true)
         p.isOpaque = false
@@ -183,7 +183,6 @@ final class DrawnWindowShadow {
         view.setAccessibilityElement(false)
         p.contentView = view
         panel = p
-        return p
     }
 
     /// Matches `panel`'s WindowServer sub-level to `owner`'s so `order(.below, relativeTo:)` can actually

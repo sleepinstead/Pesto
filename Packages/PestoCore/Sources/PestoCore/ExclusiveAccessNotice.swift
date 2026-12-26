@@ -75,7 +75,7 @@ public struct KeyboardLockEscape: Equatable, Sendable {
 
     /// The key cap and the words after it, for the toast.
     public static let againKeys = "⎋"
-    public static let againText = "again to exit full screen"
+    public static let againText = "Press again to leave"
 
     private var offeredAt: TimeInterval?
 

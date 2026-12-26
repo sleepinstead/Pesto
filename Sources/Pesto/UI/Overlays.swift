@@ -448,13 +448,20 @@ final class FindBarPanel: NSPanel {
         orderOut(nil)
     }
 
-    /// The bar slides to `frame` inside an animation group.
-    func slide(to frame: NSRect) {
+    /// The bar slides to `frame`.
+    func slide(to frame: NSRect, _ way: Glide.Way) {
         // Through NSWindow: animator() is AppKit's proxy, not a FindBarPanel, and this final class's own setFrame, called
         // on it directly, read the proxy's memory as the panel's and crashed.
-        guard let host = inWindowHost else { let proxy: NSWindow = animator(); proxy.setFrame(frame, display: true); return }
+        guard let host = inWindowHost else {
+            return NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = ReduceMotion.time(way.time)
+                ctx.timingFunction = way.timing
+                let proxy: NSWindow = animator()
+                proxy.setFrame(frame, display: true)
+            }
+        }
         super.setFrame(frame, display: false)
-        if let target = host.target { host.animator().frame = target }
+        if let target = host.target { Glide.move(host, to: target, way) }
     }
 
     /// The browser window moved, and the bar with it: only this panel's frame needs to know. Returns by how much.

@@ -845,6 +845,7 @@ final class PaneToolbarView: NSView {
     fileprivate func endPaneMove() -> Bool {
         guard paneMove.finish() else { return false }
         NSCursor.pop()
+        actions.dropPane()
         return true
     }
 

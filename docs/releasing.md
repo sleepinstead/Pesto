@@ -2,6 +2,7 @@
 
 1. Set the version in `VERSION` and describe it in `CHANGELOG.md`: one `-` line for each change. The first six show in Pesto's
    update dialog.
+   The last two numbers stop at 9: after 0.0.9 comes 0.1.0, then 0.1.1, and after 0.9.9 comes 1.0.0.
 2. Commit, and push to `main`.
 3. Check, test, build and package: `scripts/release.sh`.
 4. Open `build/dist/Pesto-<version>.dmg` once, on a Mac that has never run Pesto if you can.

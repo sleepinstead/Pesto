@@ -15,6 +15,7 @@ texts are in `resources/licenses`, `resources/blocklist/NOTICE.txt` and, for the
 | [AdAway hosts](https://github.com/AdAway/adaway.github.io) | Built-in block list, reduced to domains | Kicelo, Dominik Schuermann and contributors | CC BY 3.0 |
 | [Anudeep's Blacklist](https://github.com/anudeepND/blacklist) | Built-in block list, reduced to domains | Anudeep ND | MIT |
 | [browser-logos](https://github.com/alrra/browser-logos) and the browsers' own icons | Naming the browsers you can import from | Their owners | `resources/licenses/browser-logos.txt` |
+| [gilbarbara/logos](https://github.com/gilbarbara/logos) | Site logos in the first launch's pictures | Gil Barbara; the marks are their owners' | CC0 1.0, `resources/licenses/site-logos.txt` |
 
 Pesto downloads other block lists (EasyList, uBlock filters, AdGuard and more) from their authors while it runs. It doesn't
 include them. Their licences are on the authors' sites.

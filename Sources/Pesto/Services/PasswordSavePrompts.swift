@@ -29,7 +29,8 @@ final class PasswordSavePrompts {
     /// The sheet for `prompt`, not shown yet.
     static func sheet(for prompt: PasswordSavePrompt) -> AppDialog {
         AppDialog(title: prompt.title, message: PasswordSavePrompt.message, actions: PasswordSavePrompt.actions,
-                  icon: .tile("key", .main), detail: prompt.username.isEmpty ? nil : .init(symbol: "person", text: prompt.username, end: "••••••••"))
+                  picture: .letter(ToastMessage.initial(prompt.host), badge: .key),
+                  details: prompt.username.isEmpty ? [] : [.init(label: "Name", value: prompt.username), .init(label: "Password", value: "••••••••")])
     }
 
     /// For the tests: the title, the buttons and where the sheet is; "none" without one.

@@ -1,5 +1,6 @@
 import AppKit
 import Compression
+import PestoCore
 
 // Firefox (and Zen's bookmarks and favicons, see ZenImporter): bookmarks from places.sqlite and
 // open tabs from the session store (mozLz4). Saved logins come in only through
@@ -189,46 +190,8 @@ enum FirefoxImporter {
     }
 }
 
-/// Exported password files: Firefox (url, username, password, …) and Safari
-/// (Title, URL, Username, Password, Notes, OTPAuth). Columns are found by name.
-enum PasswordCSV {
+extension PasswordCSV {
     static func logins(in text: String) -> [ImportedLogin] {
-        var rows = parse(text)
-        guard !rows.isEmpty else { return [] }
-        let header = rows.removeFirst().map { $0.lowercased().trimmingCharacters(in: .whitespaces) }
-        guard let urlCol = header.firstIndex(where: { $0 == "url" || $0 == "origin" }),
-              let userCol = header.firstIndex(where: { $0 == "username" || $0 == "login" }),
-              let passCol = header.firstIndex(of: "password") else { return [] }
-        return rows.compactMap { r in
-            guard r.count > max(urlCol, userCol, passCol) else { return nil }
-            return ImportedLogin(url: r[urlCol], username: r[userCol], password: r[passCol])
-        }
-    }
-
-    /// RFC 4180: quoted fields may hold commas, quotes ("") and newlines.
-    static func parse(_ text: String) -> [[String]] {
-        var rows: [[String]] = [], row: [String] = [], field = ""
-        var quoted = false
-        var it = Array(text.unicodeScalars).makeIterator()
-        var pending: Unicode.Scalar?
-        while let c = pending ?? it.next() {
-            pending = nil
-            if quoted {
-                if c == "\"" {
-                    if let n = it.next() { if n == "\"" { field.unicodeScalars.append("\"") } else { quoted = false; pending = n } }
-                    else { quoted = false }
-                } else { field.unicodeScalars.append(c) }
-            } else if c == "\"" { quoted = true }
-            else if c == "," { row.append(field); field = "" }
-            else if c == "\n" || c == "\r" {
-                if c == "\r", let n = it.next(), n != "\n" { pending = n }
-                row.append(field); field = ""
-                if row.contains(where: { !$0.isEmpty }) { rows.append(row) }
-                row = []
-            } else { field.unicodeScalars.append(c) }
-        }
-        row.append(field)
-        if row.contains(where: { !$0.isEmpty }) { rows.append(row) }
-        return rows
+        rows(in: text).compactMap { ImportedLogin(url: $0.url, username: $0.username, password: $0.password) }
     }
 }

@@ -33,6 +33,9 @@ final class EmojiLabel: NSTextField {
                       height: bounds.height + (font?.pointSize ?? 13) * 2)
     }
 
+    /// Whole while its row slides past the list's edge (see PressView).
+    override var visibleRect: NSRect { bounds }
+
     /// Drawn twice: a stock label's text reaches the screen composited twice (its antialiased edges
     /// are a + a(1 − a) of one pass, byte for byte at 1x and 2x), while a label that draws itself
     /// composites once, and the dock and header snapshots showed the emoji's edges fainter. Two

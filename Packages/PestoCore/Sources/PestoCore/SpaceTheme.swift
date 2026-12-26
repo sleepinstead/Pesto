@@ -42,9 +42,8 @@ public struct SpaceTheme: Codable, Equatable {
     /// The theme editor's pad colours the theme was built from (Arc: the editor's key colour and
     /// the ones its wheel adds); nil for a preset or an import, whose own colours go on the pad.
     public var key: [String]? = nil
-    /// The pad's wheel for two or three `key` colours (Arc: the saved theme's `wheel`), which + , −
-    /// and a drag place them on (bug-632); nil for one colour, a preset or an import, and for a theme
-    /// saved before 0.1.53 (SpaceColorPresets.wheel(of:) then picks it).
+    /// The colour wheel two or three `key` colours were placed on (Arc: the saved theme's `wheel`, bug-632); nil for one
+    /// colour, a preset or an import, and for a theme saved before 0.1.53.
     public var wheel: SpaceThemeWheel? = nil
     /// The grain's texture as saved (Arc's `overlay`): nil is grain, so a theme from before bug-1293, or with grain, saves
     /// as it did. Read and set it as `texture`.
@@ -194,17 +193,6 @@ public struct SpaceTheme: Codable, Equatable {
     /// `forcedDark`: View ▸ Appearance set to Dark (true) or Light (false), nil on Automatic.
     public func usesLightMaterial(systemDark: Bool, forcedDark: Bool? = nil) -> Bool {
         Self.isLight(appearance, systemDark: systemDark, forcedDark: forcedDark)
-    }
-
-    /// Light or Dark as they are, Auto as macOS shows: Arc's appearance setting, which picks the
-    /// one-colour material and the theme editor's card (light card, black controls) alike (bug-455).
-    /// View ▸ Appearance set to Light or Dark (`forcedDark`) is that setting for every space, as in Arc,
-    /// where it is one for the whole browser (bug-700).
-    /// Which of the sun, moon and Auto the theme editor opens on for a space whose appearance is `appearance`: View ▸
-    /// Appearance while it is Light or Dark (`forcedDark`), which the sidebar shows whatever the space says (bug-700), else
-    /// the space's own (bug-1144).
-    public static func themeEditorAppearance(_ appearance: String, forcedDark: Bool?) -> String {
-        forcedDark.map { $0 ? "dark" : "light" } ?? appearance
     }
 
     public static func isLight(_ appearance: String, systemDark: Bool, forcedDark: Bool? = nil) -> Bool {

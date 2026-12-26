@@ -4,6 +4,7 @@ import AppKit
 /// pane): a card with nothing in it, the window's backdrop showing through. With Links ▸ "Stack panes in a split"
 /// on it also says where the page goes ("Add Bottom Split"), as the split Joyce sent does; Arc's says nothing.
 final class SplitDropRegionView: NSView {
+    let id = UUID()
     var isDark = false { didSet { if isDark != oldValue { refresh() } } }
     var label: String? {
         didSet {
@@ -51,14 +52,6 @@ final class SplitDropRegionView: NSView {
         text.frame = NSRect(x: 12, y: (pill.bounds.height - textHeight) / 2, width: max(0, pill.bounds.width - 24), height: textHeight)
     }
     required init?(coder: NSCoder) { fatalError() }
-
-    /// For the tests: "none", or the label and whether it shows whole or is cut short.
-    var labelReadout: String {
-        guard let label, !pill.isHidden else { return "none" }
-        layoutSubtreeIfNeeded()
-        let needs = text.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: 10_000, height: 100)).width ?? 0
-        return "\(label) \(needs <= text.frame.width + 0.5 ? "whole" : "cut") in \(Int(bounds.width))x\(Int(bounds.height))"
-    }
 
     /// It never takes a click or a drop itself: the drag stays with the panes under it.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }

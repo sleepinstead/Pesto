@@ -65,15 +65,15 @@ struct MediaPauseTests {
 
     @Test(.bug(id: "bug-438")) func theToastSaysWhatHappened() {
         var r = MediaPause.Report<Int>()
-        #expect(r.toast == "Nothing Is Playing")
+        #expect(r.toast.text == "Nothing is playing")
         r.add(1, .paused)
         r.add(2, .quiet)
-        #expect(r.toast == "Paused 1 Tab")
+        #expect(r.toast.text == "1 tab paused")
         r.add(3, .paused)
-        #expect(r.toast == "Paused 2 Tabs")
+        #expect(r.toast.text == "2 tabs paused")
         r.add(4, .keptPlaying)
-        #expect(r.toast == "Paused 2 Tabs, 1 Kept Playing")
+        #expect(r.toast.text == "2 paused, 1 still playing")
         #expect(r.keptPlaying == [4])
-        #expect(MediaPause.Report<Int>(keptPlaying: [1, 2]).toast == "2 Tabs Kept Playing")
+        #expect(MediaPause.Report<Int>(keptPlaying: [1, 2]).toast.text == "2 tabs still playing")
     }
 }

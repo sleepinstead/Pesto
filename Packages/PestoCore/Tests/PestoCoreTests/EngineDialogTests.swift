@@ -16,6 +16,8 @@ struct EngineDialogTests {
         let dialog = try #require(EngineDialog(signIn))
         #expect(dialog.title == "Sign in")
         #expect(dialog.message == "http://shop.example\nYour connection to this site is not private")
+        #expect(dialog.heading.title == "Sign in to shop.example")
+        #expect(dialog.heading.message == "Your connection to this site is not private")
         #expect(dialog.fields == ["Username", "Password"])
         #expect(dialog.fieldIndices == [6, 8])
         #expect(dialog.accept == "Sign In" && dialog.acceptIndex == 10)
@@ -26,6 +28,7 @@ struct EngineDialogTests {
         let dialog = try #require(EngineDialog([E(role: "AXHeading", text: "Confirm Form Resubmission"), E(role: "AXScrollArea"), E(role: "AXStaticText", text: "Do you want to continue?"),
                                                 E(role: "AXButton", text: "Cancel"), E(role: "AXButton", text: "Continue")]))
         #expect(dialog.fields.isEmpty)
+        #expect(dialog.heading == ("Confirm Form Resubmission", "Do you want to continue?"))
         #expect(dialog.accept == "Continue")
     }
 

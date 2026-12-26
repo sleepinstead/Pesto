@@ -896,6 +896,7 @@ final class FloatingSidebarController {
         // Its lights go where it goes, and the same animation takes them there.
         let stay = lightsStay
         if !stay { showWindowLights(true, back: shown ? 0 : abs(slideFrame(shown: true).minX - slideFrame(shown: false).minX)) }
+        if ReduceMotion.isOn { return fade(shown: shown, from: from - layer.position.x, stay: stay, completion: completion) }
         let animation: CABasicAnimation
         if gently {
             animation = CABasicAnimation()
@@ -939,6 +940,29 @@ final class FloatingSidebarController {
         for l in lightsRide ? slidingLayers : [layer, shadowView.layer].compactMap({ $0 }) { l.add(animation, forKey: Self.slideKey) }
         CATransaction.commit()
     }
+
+    /// With Reduce Motion it fades in at its place, and out from `from` points off where it goes.
+    private func fade(shown: Bool, from: CGFloat, stay: Bool, completion: @escaping () -> Void) {
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { MainActor.assumeIsolated(completion) }
+        if stay { if shown { showWindowLights(true) } else { (window as? FloatingLightsWindow)?.floatingLightsShift = .zero } }
+        for l in stay ? [slider.layer, shadowView.layer].compactMap({ $0 }) : slidingLayers {
+            let running = l.animation(forKey: Self.slideKey) != nil
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = running ? l.presentation()?.opacity ?? l.opacity : shown ? 0 : l.opacity
+            fade.toValue = shown ? l.opacity : 0
+            let stand = CABasicAnimation(keyPath: "position.x")
+            stand.isAdditive = true
+            stand.fromValue = shown ? 0 : from
+            stand.toValue = shown ? 0 : from
+            let both = CAAnimationGroup()
+            both.animations = [fade, stand]
+            both.duration = Self.fadeTime
+            l.add(both, forKey: Self.slideKey)
+        }
+        CATransaction.commit()
+    }
+    private static let fadeTime = 0.15
 
     /// Only a scripted Pesto (tests, PESTO_COMMAND_FILE) samples the slide.
     private static let samplesSlide = ProcessInfo.processInfo.environment["PESTO_COMMAND_FILE"] != nil

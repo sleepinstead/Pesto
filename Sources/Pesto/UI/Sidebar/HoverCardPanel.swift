@@ -49,7 +49,8 @@ class HoverCardPanel: NSPanel {
 
     /// Keep the card just above its parent. Ordering it to the front also raised the browser
     /// over the app in use when a meeting reminder appeared (bug-758).
-    func open() {
+    /// `grows`: out of its row or tile. One that takes another's place only fades in.
+    func open(grows: Bool = true) {
         if let parent { order(.above, relativeTo: parent.windowNumber) } else { orderFront(nil) }
         guard let layer = card.layer else { return }
         setAnchor(layer)
@@ -57,7 +58,7 @@ class HoverCardPanel: NSPanel {
         fade.fromValue = 0
         fade.toValue = 1
         var animations: [CAAnimation] = [fade]
-        if !ReduceMotion.isOn {
+        if grows, !ReduceMotion.isOn {
             let grow = CABasicAnimation(keyPath: "transform.scale")
             grow.fromValue = opening.scale
             grow.toValue = 1
@@ -77,11 +78,14 @@ class HoverCardPanel: NSPanel {
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in self?.orderOut(nil) }
         let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 1
+        // It may be on its way in still.
+        let shown = layer.presentation() ?? layer
+        fade.fromValue = shown.opacity
         fade.toValue = 0
         let shrink = CABasicAnimation(keyPath: "transform.scale")
-        shrink.fromValue = 1
-        shrink.toValue = ReduceMotion.isOn ? 1 : closing.scale
+        let scale = shown.value(forKeyPath: "transform.scale") as? CGFloat ?? 1
+        shrink.fromValue = scale
+        shrink.toValue = ReduceMotion.isOn ? scale : closing.scale
         let group = CAAnimationGroup()
         group.animations = [fade, shrink]
         group.duration = closing.duration

@@ -786,7 +786,9 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Pes
     private let triggerWindowNumber: Int?
     private let showOnFirstFrame: Bool
     private var firstFrameSettlingUntil: TimeInterval?
-    private var resizeMotion: Timer?
+    private var resizeMotion: FrameClock?
+    /// Goes on with the resize, and ends it once its time is over.
+    private var resizeStep: (() -> Void)?
     private var layoutKey: LayoutKey?
     private var warmLayout: SavedLayout?
     private var measuredSignature: String?
@@ -1050,6 +1052,8 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Pes
     }
 
     private func measure() {
+        // A busy moment can keep the last tick away: a resize whose time is over is over.
+        resizeStep?()
         guard let b = browser, !closing, !measuring, resizeMotion == nil else { return }
         measuring = true
         let script = Self.measureScript(maxWidth: Int(pageLimit.width))
@@ -1160,29 +1164,33 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Pes
     private func apply(_ size: NSSize, animated: Bool = false) {
         guard pageSize != size else { return }
         pageSize = size
+        endResize()
         PestoLog.note("extension page window: \(Int(size.width))x\(Int(size.height))")
-        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        guard animated, !ReduceMotion.isOn else {
             place(size, display: true)
             positionHost()
             return
         }
         let start = pageRect.size
-        let startTime = ProcessInfo.processInfo.systemUptime
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] timer in
-            MainActor.assumeIsolated {
-                guard let self, !self.closing else { timer.invalidate(); return }
-                let t = min(1, (ProcessInfo.processInfo.systemUptime - startTime) / 0.10)
-                let ease = t * t * (3 - 2 * t)
-                let next = NSSize(width: start.width + (size.width - start.width) * ease,
-                                  height: start.height + (size.height - start.height) * ease)
-                self.place(next, display: true)
-                self.positionHost()
-                if t >= 1 { timer.invalidate(); self.resizeMotion = nil }
-            }
+        let startTime = FrameClock.now, time = 0.1
+        let step = { [weak self] in
+            guard let self, !self.closing, self.resizeMotion != nil else { return }
+            let t = min(1, (FrameClock.now - startTime) / time)
+            let left = pow(1 - t, 3), dx = (start.width - size.width) * left, dy = (start.height - size.height) * left
+            let there = max(abs(dx), abs(dy)) < 0.5
+            self.place(there ? size : NSSize(width: size.width + dx, height: size.height + dy), display: true)
+            self.positionHost()
+            if there { self.endResize() }
         }
-        resizeMotion = timer
-        RunLoop.main.add(timer, forMode: .common)
+        let clock = FrameClock(step)
+        (resizeMotion, resizeStep) = (clock, step)
+        if let view = contentView { clock.run(time, in: view) }
         PestoLog.note("extension popup animates late content size")
+    }
+
+    private func endResize() {
+        resizeMotion?.stop()
+        (resizeMotion, resizeStep) = (nil, nil)
     }
 
     private func attach(_ host: NSWindow) {
@@ -1252,7 +1260,7 @@ final class ExtensionPageWindow: NSWindow, NSWindowDelegate, @preconcurrency Pes
         if let pointerMonitor { NSEvent.removeMonitor(pointerMonitor); self.pointerMonitor = nil }
         revealTimeout?.cancel()
         measureTimer?.invalidate()
-        resizeMotion?.invalidate()
+        endResize()
         if let host = browser?.hostWindow { removeChildWindow(host); host.orderOut(nil) }
         browser?.close()
         browser = nil

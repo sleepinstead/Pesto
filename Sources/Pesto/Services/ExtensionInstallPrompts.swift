@@ -37,7 +37,7 @@ final class ExtensionInstallPrompts {
     static func sheet(for ask: ExtensionInstallAsk, icon: NSImage?) -> AppDialog {
         let text = ExtensionInstallDialogText(ask)
         return AppDialog(title: text.title, message: text.message ?? "", actions: [DialogAction(ExtensionInstallDialogText.accept), .cancel],
-                         icon: .extensionInstall(icon), list: text.heading.map { AppDialog.ListBox(heading: $0, lines: text.lines) })
+                         picture: icon.map(DialogPicture.image) ?? .glyph(.note), list: text.heading.map { AppDialog.ListBox(heading: $0, lines: text.lines) })
     }
 
     /// For the tests: the title, Arc's line or "It can:" and how many lines, whether Add Extension

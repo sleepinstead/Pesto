@@ -96,13 +96,7 @@ final class SettingsFormView: NSView {
         var moved = false
         for case let card as SettingsCardView in blocks.map(\.body) where card.refresh() { moved = true }
         guard moved else { return }
-        guard animated, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return layoutBlocks(animated: false) }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.2
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            ctx.allowsImplicitAnimation = true
-            layoutBlocks(animated: true)
-        }
+        layoutBlocks(animated: animated && window != nil)
     }
 
     override func layout() {
@@ -115,7 +109,7 @@ final class SettingsFormView: NSView {
 
     private func place(_ view: NSView, _ frame: NSRect, _ animated: Bool) {
         guard view.frame != frame else { return }
-        if animated { view.animator().frame = frame } else { view.frame = frame }
+        if animated { Glide.move(view, to: frame, .spring(.card), sized: true) } else { view.frame = frame }
     }
 
     private func layoutBlocks(animated: Bool) {
@@ -149,7 +143,10 @@ final class SettingsFormView: NSView {
             y += height
             if let note = block.note { y += 10 + words(note, y + 10) }
         }
-        place(document, NSRect(x: 0, y: 0, width: bounds.width, height: max(y + 28, bounds.height)), animated)
+        // A shorter page can scroll back by itself: what is on it goes along instead of jumping there.
+        let scrolled = scroll.contentView.bounds.minY
+        place(document, NSRect(x: 0, y: 0, width: bounds.width, height: max(y + 28, bounds.height)), false)
+        if animated { Glide.follow(document, dy: scroll.contentView.bounds.minY - scrolled, .spring(.card)) }
     }
 
     func scrollToTop() { document.scroll(.zero) }
@@ -175,6 +172,8 @@ final class SettingsCardView: SettingsLayerView {
     private var rows: [SettingsRowView] = []
     private let context: SettingsContext
     private var ordersToolbar = false
+    /// Rows that came since the last layout.
+    private var fresh: Set<ObjectIdentifier> = []
 
     init(section: SettingsSection, context: SettingsContext) {
         self.context = context
@@ -197,7 +196,7 @@ final class SettingsCardView: SettingsLayerView {
     }
 
     func rowView(_ title: String) -> SettingsRowView? {
-        rows.first { $0.row.title == title && !$0.isHidden } ?? (ordersToolbar && title == "Toolbar buttons" ? rows.first : nil)
+        rows.first { $0.row.title == title && !$0.isAway } ?? (ordersToolbar && title == "Toolbar buttons" ? rows.first : nil)
     }
 
     /// Whether a row came or went.
@@ -206,11 +205,15 @@ final class SettingsCardView: SettingsLayerView {
         var moved = false
         for row in rows {
             let hidden = !row.row.shows(s)
-            if row.isHidden != hidden {
-                row.isHidden = hidden
+            if row.isAway != hidden {
+                row.isAway = hidden
+                // Until the layout says whether it fades.
+                row.isHidden = false
+                fresh.insert(ObjectIdentifier(row))
                 moved = true
             }
-            row.refresh(s)
+            // One that goes keeps how it looked.
+            if !hidden { row.refresh(s) }
         }
         if ordersToolbar, dragged == nil {
             let order = s.toolbar.order
@@ -228,13 +231,37 @@ final class SettingsCardView: SettingsLayerView {
 
     func layoutRows(width: CGFloat, animated: Bool) -> CGFloat {
         var y: CGFloat = 0
-        for row in rows where !row.isHidden {
+        for row in rows where row.isAway && !row.isHidden && fresh.contains(ObjectIdentifier(row)) {
+            // It fades where it stands while the ones under it close over it.
+            guard animated, row.frame.width > 0, !ReduceMotion.isOn else { row.isHidden = true; continue }
+            Glide.fadeOut(row, 0.2) { [weak row] in
+                guard let row, row.isAway else { return }
+                row.isHidden = true
+                row.layer?.mask = nil
+            }
+        }
+        for row in rows where !row.isAway {
             row.drawsLine = y > 0
             let height = row.height(width)
             let f = NSRect(x: 0, y: y, width: width, height: height)
-            if row !== dragged, row.frame != f { if animated, row.frame.width > 0 { row.animator().frame = f } else { row.frame = f } }
+            if animated, fresh.contains(ObjectIdentifier(row)) {
+                // Where it belongs from the start, while the ones under it make room.
+                row.frame = f
+                Glide.fadeIn(row, 0.2)
+            } else if row !== dragged, row.frame != f || row.alphaValue < 1 {
+                // It may have been fading out.
+                row.alphaValue = 1
+                row.layer?.mask = nil
+                if animated, row.frame.width > 0 { Glide.move(row, to: f, .spring(.card)) } else { row.frame = f }
+            }
             y += height
         }
+        if animated {
+            for (i, row) in rows.enumerated() where fresh.contains(ObjectIdentifier(row)) {
+                if let next = rows[(i + 1)...].first(where: { !$0.isAway && !fresh.contains(ObjectIdentifier($0)) }) { Glide.curtain(row, above: next) }
+            }
+        }
+        fresh = []
         return y
     }
 
@@ -248,27 +275,31 @@ final class SettingsCardView: SettingsLayerView {
         dragged = row
         row.layer?.zPosition = 1
         row.lifted = true
+        var speed = PointerSpeed(), end = event.timestamp
         while let e = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]), e.type == .leftMouseDragged {
-            let y = min(max(convert(e.locationInWindow, from: nil).y - grip, 0), bounds.height - row.frame.height)
+            let y = GlideMotion.held(convert(e.locationInWindow, from: nil).y - grip, in: 0...max(0, bounds.height - row.frame.height), length: row.frame.height)
+            speed.add(NSPoint(x: 0, y: y), at: e.timestamp)
+            end = e.timestamp
             row.setFrameOrigin(NSPoint(x: 0, y: y))
             let to = min(max(Int((y / row.frame.height).rounded()), 0), rows.count - 1)
             guard let from = rows.firstIndex(where: { $0 === row }), from != to else { continue }
             rows.insert(rows.remove(at: from), at: to)
-            animateRows()
-        }
-        dragged = nil
-        row.lifted = false
-        animateRows()
-        row.layer?.zPosition = 0
-        if let to = rows.firstIndex(where: { $0 === row }) { context.change { $0.toolbar.move(row.button, to: to) } }
-    }
-
-    private func animateRows() {
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.16
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             _ = layoutRows(width: bounds.width, animated: true)
         }
+        // The release has the time of its own event, which ends the loop.
+        if let up = NSApp.currentEvent, up.type == .leftMouseUp { end = max(end, up.timestamp) }
+        dragged = nil
+        if let to = rows.firstIndex(where: { $0 === row }) {
+            let thrown = speed.speed(at: end), f = NSRect(x: 0, y: rows[..<to].reduce(0) { $0 + $1.frame.height }, width: row.frame.width, height: row.frame.height)
+            Glide.move(row, to: f, .spring(.drop(speed: thrown)), speed: thrown) { [weak self, weak row] in
+                // It covers the ones it still passes until it is in its place.
+                guard self?.dragged !== row else { return }
+                row?.layer?.zPosition = 0
+                row?.lifted = false
+            }
+        }
+        _ = layoutRows(width: bounds.width, animated: true)
+        if let to = rows.firstIndex(where: { $0 === row }) { context.change { $0.toolbar.move(row.button, to: to) } }
     }
 }
 
@@ -284,6 +315,8 @@ class SettingsRowView: NSView {
     private var show: (AppSettings) -> Void = { _ in }
     private let wash = SettingsLayerView()
     private var helpHeight: (width: CGFloat, height: CGFloat) = (-1, 0)
+    /// Not among the settings that apply now: it takes no room, and at most still fades out.
+    var isAway = false
     var drawsLine = false { didSet { if drawsLine != oldValue { needsDisplay = true } } }
     /// Room before the tile, for a grip.
     fileprivate var lead: CGFloat { 0 }
@@ -314,6 +347,7 @@ class SettingsRowView: NSView {
 
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { isAway ? nil : super.hitTest(point) }
 
     private var textX: CGFloat { SettingsMetrics.cardRowInset + lead + (tile == nil ? 0 : SettingsMetrics.tile + SettingsMetrics.rowGap) }
     private var controlSize: NSSize { control.map { $0 is NSImageView ? $0.frame.size : $0.fittingOrIntrinsicSize } ?? .zero }
@@ -564,13 +598,19 @@ final class SettingsTrailing: NSView {
 final class SettingsToolbarButtonRow: SettingsRowView {
     let button: ToolbarOptions.Button
     private let grip = SettingsGrip()
-    private let backing = SettingsLayerView()
-    var lifted = false { didSet { backing.fill = lifted ? SettingsPalette.lifted : nil } }
+    private let backing = SettingsLayerView(fill: SettingsPalette.lifted)
+    var lifted = false {
+        didSet {
+            guard lifted != oldValue else { return }
+            lifted ? Glide.fadeIn(backing, 0.08) : Glide.fadeOut(backing, 0.15) {}
+        }
+    }
     fileprivate override var lead: CGFloat { 18 }
 
     init(button: ToolbarOptions.Button, context: SettingsContext) {
         self.button = button
         super.init(row: SettingsCatalog.toolbarRow(button), context: context)
+        backing.alphaValue = 0
         addSubview(backing, positioned: .below, relativeTo: nil)
         grip.pressed = { [weak self] event in
             guard let self else { return }

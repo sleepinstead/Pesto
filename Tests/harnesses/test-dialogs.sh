@@ -17,7 +17,7 @@ for flag in ${PESTO_TEST_SWIFTC_FLAGS:-}; do
 done
 xcrun swiftc "${swift_flags[@]}" \
   "${PESTOCORE[@]}" \
-  Sources/Pesto/UI/Colors.swift Sources/Pesto/UI/RoundedMask.swift Sources/Pesto/UI/ReduceTransparency.swift Sources/Pesto/UI/Windows/GlassGround.swift Sources/Pesto/UI/BrandMark.swift \
+  Sources/Pesto/UI/Colors.swift Sources/Pesto/UI/RoundedMask.swift Sources/Pesto/UI/ReduceTransparency.swift Sources/Pesto/UI/ReduceMotion.swift Sources/Pesto/UI/Windows/FrameClock.swift Sources/Pesto/UI/Windows/GlassGround.swift Sources/Pesto/UI/BrandMark.swift Sources/Pesto/UI/MenuPresses.swift \
   Sources/Pesto/UI/Windows/DialogComponents.swift Sources/Pesto/UI/Windows/AppDialog.swift Sources/Pesto/UI/Windows/DialogClick.swift Sources/Pesto/UI/Windows/SpaceDialogs.swift \
   Sources/Pesto/Services/Scheduler.swift Sources/Pesto/Services/ExtensionInstallPrompts.swift Sources/Pesto/Services/PasswordSavePrompts.swift Tests/Support/ManualScheduler.swift \
   Tests/DialogTests.swift -o "$TEST_DIR/dialog-tests"
@@ -29,7 +29,7 @@ xcrun clang++ -std=c++17 "${clang_flags[@]}" -Iengine/chromium -framework AppKit
 xcrun clang++ -std=c++17 "${clang_flags[@]}" -Iengine/chromium -c engine/chromium/pesto/page_dialog_sheet.mm -o "$TEST_DIR/page_dialog_sheet.o"
 xcrun swiftc "${swift_flags[@]}" -import-objc-header engine/chromium/pesto/page_dialog_sheet.h \
   "${PESTOCORE[@]}" \
-  Sources/Pesto/UI/Colors.swift Sources/Pesto/UI/RoundedMask.swift Sources/Pesto/UI/ReduceTransparency.swift Sources/Pesto/UI/Windows/GlassGround.swift Sources/Pesto/UI/BrandMark.swift \
+  Sources/Pesto/UI/Colors.swift Sources/Pesto/UI/RoundedMask.swift Sources/Pesto/UI/ReduceTransparency.swift Sources/Pesto/UI/ReduceMotion.swift Sources/Pesto/UI/Windows/FrameClock.swift Sources/Pesto/UI/Windows/GlassGround.swift Sources/Pesto/UI/BrandMark.swift \
   Sources/Pesto/UI/Windows/DialogComponents.swift Sources/Pesto/UI/Windows/AppDialog.swift Sources/Pesto/UI/Windows/DialogClick.swift \
   Sources/Pesto/UI/Windows/PageDialogs.swift Tests/PageDialogTests.swift "$TEST_DIR/page_dialog_sheet.o" -lc++ -o "$TEST_DIR/page-dialog-tests"
 "$TEST_DIR/page-dialog-tests"

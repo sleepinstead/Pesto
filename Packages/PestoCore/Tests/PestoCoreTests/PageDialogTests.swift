@@ -17,6 +17,14 @@ struct PageDialogTests {
         #expect(leave.key(at: 1) == "esc")
     }
 
+    @Test func aPageDialogShowsItsSitesLetter() {
+        #expect(PageDialog.site(in: "journal.example.com says") == "journal.example.com")
+        #expect(PageDialog.site(in: "http://127.0.0.1:8000") == "127.0.0.1:8000")
+        #expect(PageDialog.site(in: "localhost:3000 says") == "localhost:3000")
+        #expect(PageDialog.site(in: "This page says") == nil)
+        #expect(PageDialog.site(in: "Leave site?") == nil)
+    }
+
     @Test func theCardNarrowsToFitASplitPane() {
         #expect(PageDialog.width(usual: 387, pageWidth: 1000) == 387)
         #expect(PageDialog.width(usual: 387, pageWidth: 380) == 356)

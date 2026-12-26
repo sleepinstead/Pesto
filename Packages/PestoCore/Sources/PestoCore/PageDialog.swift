@@ -7,6 +7,12 @@ public enum PageDialog {
         DialogActions([DialogAction(accept)] + (cancel.map { [DialogAction($0, role: .cancel)] } ?? []))
     }
 
+    /// The site a page's title names ("journal.example.com says"), for its letter; nil without one ("This page says").
+    public static func site(in text: String) -> String? {
+        text.split(whereSeparator: \.isWhitespace).map { PermissionPrompt.host(String($0)) }
+            .first { $0 == "localhost" || $0.hasPrefix("localhost:") || $0.contains(".") && $0.last != "." }
+    }
+
     /// The card's width over a page `pageWidth` wide: the usual one, narrower where a split pane has no room for it.
     public static func width(usual: Double, pageWidth: Double) -> Double {
         min(usual, max(280, pageWidth - 24))

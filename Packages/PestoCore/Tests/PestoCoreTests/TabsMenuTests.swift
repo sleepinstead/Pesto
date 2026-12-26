@@ -8,10 +8,6 @@ struct TabsMenuTests {
         #expect(TabsMenu.head == ["newTab", "pinTab", "promoteLittleWindow", "newFolder"])
     }
 
-    @Test func openInNamesTheSpace() {
-        #expect(TabsMenu.openInTitle(space: "Home") == "Open in Home")
-    }
-
     @Test(arguments: [true, false])
     func openInShowsOnlyForALittleWindow(front: Bool) {
         #expect(TabsMenu.showsOpenIn(littleWindowWithPage: front) == front)

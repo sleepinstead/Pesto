@@ -1,15 +1,26 @@
 import SwiftUI
 
-/// Create Space: its icon, picked on the space's own tile, its name and one of eight colours.
+/// A profile to choose in a dialog: nil is the default one.
+struct ProfileChoice: Hashable {
+    let id: UUID?
+    let name: String
+}
+
+/// New space: its name, its colour or icon, picked in one row, and its profile.
 struct CreateSpaceDialog: View {
     typealias ShowIcons = (_ under: NSView, _ current: SpaceIcon, _ onPick: @escaping (SpaceIcon) -> Void, _ onClose: @escaping () -> Void) -> Void
+    /// None where a space has no profile of its own (a standalone or incognito window).
+    let profiles: [ProfileChoice]
     let showIcons: ShowIcons
     let onCreate: (SpaceDraft) -> Void
     let onCancel: () -> Void
     @State private var draft: SpaceDraft
+    @State private var picksIcon = false
+    private let palette = DialogPalette.app
 
-    init(draft: SpaceDraft, showIcons: @escaping ShowIcons, onCreate: @escaping (SpaceDraft) -> Void, onCancel: @escaping () -> Void) {
+    init(draft: SpaceDraft, profiles: [ProfileChoice] = [], showIcons: @escaping ShowIcons, onCreate: @escaping (SpaceDraft) -> Void, onCancel: @escaping () -> Void) {
         _draft = State(initialValue: draft)
+        self.profiles = profiles
         self.showIcons = showIcons
         self.onCreate = onCreate
         self.onCancel = onCancel
@@ -18,75 +29,187 @@ struct CreateSpaceDialog: View {
     private func create() { if draft.canCreate { onCreate(draft) } }
 
     var body: some View {
-        DialogForm(title: "Create Space", message: "Each space has its own tabs, pins and folders.",
-                   action: "Create Space", enabled: draft.canCreate, onAction: create, onCancel: onCancel) {
-            SpaceIconTile(icon: $draft.icon, color: draft.color, showIcons: showIcons)
-        } content: {
-            DialogLabeled("Name") { DialogTextField(text: $draft.name, placeholder: "Space Name", onSubmit: create) }
-            DialogLabeled("Color") { DialogColorRow(color: $draft.color) }
+        DialogCard {
+            HStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("New space").textLine(13, 18, weight: .medium).foregroundStyle(Color(palette.body)).accessibilityAddTraits(.isHeader)
+                    DialogInputField(text: $draft.name, placeholder: "Space name", name: "Space name", leading: 0, font: .systemFont(ofSize: 22, weight: .title),
+                                     ink: NSColor(palette.title), placeholderInk: NSColor(palette.placeholder), onSubmit: create)
+                        .frame(height: 30)
+                }
+                tile
+            }
+            .padding(EdgeInsets(top: 10, leading: 14, bottom: 10, trailing: 10))
+            .dialogPart(0)
+            Group {
+                if picksIcon { SpaceIconRow(icon: $draft.icon, showIcons: showIcons).transition(Self.swap) }
+                else { SpaceColorRow(color: $draft.color).transition(Self.swap) }
+            }
+            .animation(DialogMotion.part(0).moving, value: picksIcon)
+            .dialogPart(1)
+            if profiles.count > 1 { ProfileMenuRow(profiles: profiles, chosen: $draft.profileID).dialogPart(1) }
+            DialogAnswers(action: "Create Space", enabled: draft.canCreate, onAction: create, onCancel: onCancel)
+        }
+    }
+
+    private static let swap = AnyTransition.asymmetric(insertion: .offset(y: DialogMotion.partDrop).combined(with: .opacity), removal: .identity)
+
+    /// The space's own tile. A press swaps the colours for the icons, and back.
+    private var tile: some View {
+        Button { picksIcon.toggle() } label: {
+            DialogTile(fill: Color(hex: draft.color.hex)) {
+                SpaceIconGlyph(icon: draft.icon, size: 20).foregroundStyle(.white).id(draft.icon)
+                    .transition(.scale(scale: DialogMotion.pictureScale).combined(with: .opacity))
+            }
+            .animation(DialogMotion.pop.moving, value: draft.icon)
+            .animation(.easeOut(duration: 0.25), value: draft.color)
+            .overlay(alignment: .bottomTrailing) { DialogBadge(glyph: .pencil).offset(x: 7, y: 7) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(picksIcon ? "Choose a color" : "Choose an icon")
+        .accessibilityLabel(picksIcon ? "Choose a color" : "Choose an icon")
+        .clickTarget("Choose an icon")
+    }
+}
+
+private struct SpaceIconGlyph: View {
+    let icon: SpaceIcon
+    let size: CGFloat
+
+    var body: some View {
+        switch icon {
+        case .emoji(let e): Text(e).font(.system(size: size * 1.2))
+        case .symbol(let name): PestoSymbol(name: name, size: size, weight: .regular)
+        case .image(let data): Image(nsImage: NSImage(data: data) ?? NSImage()).resizable().scaledToFit().frame(width: size * 1.35, height: size * 1.35)
+        case .none: Circle().frame(width: size * 0.4, height: size * 0.4)
         }
     }
 }
 
-/// The tile of a space being made, in its colour with its icon on it. A press opens the icon picker.
-private struct SpaceIconTile: View {
+extension ButtonSize {
+    /// One of a row of colours or icons.
+    static let choice = ButtonSize(height: 34, padding: 0, font: 13.5, icon: 18, gap: 0, corner: 10)
+}
+
+/// The eight colours in a row, the chosen one round and ticked.
+private struct SpaceColorRow: View {
+    @Binding var color: SpaceColor
+
+    private static func fill(_ color: SpaceColor) -> ButtonColors.Fill? { HexColor.components(color.hex).map { ButtonColors.Fill(RGB($0.r, $0.g, $0.b)) } }
+
+    var body: some View {
+        HStack(spacing: DialogMetrics.rowGap) {
+            ForEach(SpaceColor.allCases, id: \.self) { c in
+                Button { color = c } label: {
+                    GlyphView(glyph: .tick, size: 17, line: 2.6).foregroundStyle(.white).opacity(c == color ? 1 : 0).animation(.easeOut(duration: 0.15), value: color)
+                }
+                .buttonStyle(PestoButtonStyle(size: .choice, fills: true, rest: Self.fill(c), keepsRest: true, isRound: c == color))
+                .help(c.name)
+                .accessibilityLabel(c.name)
+                .accessibilityAddTraits(c == color ? [.isSelected] : [])
+            }
+        }
+    }
+}
+
+/// A few icons, and at the end the picker with all of them.
+private struct SpaceIconRow: View {
     @Binding var icon: SpaceIcon
-    let color: SpaceColor
     let showIcons: CreateSpaceDialog.ShowIcons
-    @State private var anchor = Anchor()
+    @State private var anchor = DialogAnchor()
     @State private var isOpen = false
     @Environment(\.dialogPalette) private var palette
 
-    /// The view the picker hangs from.
-    final class Anchor { weak var view: NSView? }
-
-    private struct AnchorView: NSViewRepresentable {
-        let anchor: Anchor
-        func makeNSView(context: Context) -> NSView {
-            let view = NSView()
-            anchor.view = view
-            return view
+    var body: some View {
+        let own = SpaceDraft.symbols.contains { icon == .symbol($0) }
+        HStack(spacing: DialogMetrics.rowGap) {
+            ForEach(SpaceDraft.symbols, id: \.self) { name in
+                cell(chosen: icon == .symbol(name), .symbol(name)) { icon = .symbol(name) }.accessibilityLabel(name)
+            }
+            cell(chosen: !own, own ? .symbol("ellipsis") : icon) {
+                guard !isOpen, let view = anchor.view else { return }
+                isOpen = true
+                showIcons(view, icon, { icon = $0 }, { isOpen = false })
+            }
+            .background(DialogAnchorView(anchor: anchor))
+            .help("More icons")
+            .accessibilityLabel("More icons")
         }
-        func updateNSView(_ view: NSView, context: Context) {}
     }
+
+    private func cell(chosen: Bool, _ shown: SpaceIcon, press: @escaping () -> Void) -> some View {
+        Button(action: press) { SpaceIconGlyph(icon: shown, size: 14).foregroundStyle(Color(chosen ? palette.mainInk : palette.title)) }
+            .buttonStyle(PestoButtonStyle(kind: chosen ? .main : .grey, size: .choice, fills: true, isRound: chosen))
+            .accessibilityAddTraits(chosen ? [.isSelected] : [])
+    }
+}
+
+/// The view something opens under.
+final class DialogAnchor { weak var view: NSView? }
+
+struct DialogAnchorView: NSViewRepresentable {
+    let anchor: DialogAnchor
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
+}
+
+/// "Profile", and the chosen one at the right: Pesto's own menu opens under it.
+private struct ProfileMenuRow: View {
+    let profiles: [ProfileChoice]
+    @Binding var chosen: UUID?
+    @State private var anchor = DialogAnchor()
+    @State private var isOpen = false
+    @Environment(\.dialogPalette) private var palette
+
+    private var name: String { profiles.first { $0.id == chosen }?.name ?? profiles.first?.name ?? "" }
 
     var body: some View {
-        Button {
-            guard !isOpen, let view = anchor.view else { return }
-            isOpen = true
-            showIcons(view, icon, { icon = $0 }, { isOpen = false })
-        } label: {
-            let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-            glyph
-                .foregroundStyle(.white)
-                .frame(width: DialogMetrics.tile, height: DialogMetrics.tile)
-                .background(shape.fill(Color(hex: color.hex)))
-                .overlay { if isOpen { RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(Color(palette.main), lineWidth: 2).padding(-4) } }
-                .overlay(alignment: .bottomTrailing) {
-                    PestoSymbol(name: "pencil", size: 8, weight: .bold).foregroundStyle(Color(palette.title))
-                        .frame(width: 14, height: 14)
-                        .background(Circle().fill(Color(palette.button(.grey).hover.over(palette.card))))
-                        .padding(2)
-                        .background(Circle().fill(Color(palette.card)))
-                        .offset(x: 5, y: 5)
-                }
-                .contentShape(shape)
+        Button(action: open) {
+            HStack(spacing: 8) {
+                Text("Profile").tracking(-0.08)
+                Spacer(minLength: 10)
+                LetterTile(letter: ToastMessage.initial(name), size: 11.5)
+                Text(name).tracking(-0.08).lineLimit(1)
+                GlyphView(glyph: .chevronDown, size: 16, line: 2).foregroundStyle(Color(palette.wellPlaceholder))
+                    .rotationEffect(.degrees(isOpen ? 180 : 0)).animation(ButtonMotion.corner.moving, value: isOpen)
+            }
+            .font(.system(size: 13.5, weight: .medium))
         }
-        .buttonStyle(.plain)
-        .background(AnchorView(anchor: anchor))
-        .animation(.easeOut(duration: 0.12), value: color)
-        .help("Choose an icon")
-        .accessibilityLabel("Choose an icon")
-        .clickTarget("Choose an icon")
+        .buttonStyle(PestoButtonStyle(kind: .quiet, size: .dialog, fills: true, rest: palette.well))
+        .background(DialogAnchorView(anchor: anchor))
+        .accessibilityLabel("Profile")
+        .accessibilityValue(name)
+        .clickTarget("Profile")
     }
 
-    @ViewBuilder private var glyph: some View {
-        switch icon {
-        case .emoji(let e): Text(e).font(.system(size: 22))
-        case .symbol(let name): PestoSymbol(name: name, size: 18)
-        case .image(let data): Image(nsImage: NSImage(data: data) ?? NSImage()).resizable().scaledToFit().frame(width: 26, height: 26)
-        case .none: Circle().frame(width: 8, height: 8)
+    private func open() {
+        guard let view = anchor.view else { return }
+        let menu = NSMenu(), pick = MenuPick { chosen = profiles[$0].id }
+        for (i, profile) in profiles.enumerated() {
+            let item = NSMenuItem(title: profile.name, action: #selector(MenuPick.pick(_:)), keyEquivalent: "")
+            item.target = pick
+            item.tag = i
+            item.state = profile.id == chosen ? .on : .off
+            menu.addItem(item)
         }
+        menu.minimumWidth = view.bounds.width
+        isOpen = true
+        // The arrow turns while the menu, which waits for its answer, is up.
+        DispatchQueue.main.async {
+            menu.toggle(from: view, at: NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY + 3 : -3))
+            withExtendedLifetime(pick) { isOpen = false }
+        }
+    }
+
+    private final class MenuPick: NSObject {
+        private let picked: (Int) -> Void
+        init(_ picked: @escaping (Int) -> Void) { self.picked = picked }
+        @objc func pick(_ item: NSMenuItem) { picked(item.tag) }
     }
 }
 
@@ -112,14 +235,12 @@ struct CreateProfileDialog: View {
     private func create() { if !trimmed.isEmpty { onCreate(trimmed, moves ? Set([space?.id].compactMap { $0 }) : []) } }
 
     var body: some View {
-        DialogForm(title: "Create Profile", message: "Profiles separate your logins, cookies, passwords, extensions, credit cards and history.",
-                   symbol: "person", action: "Create Profile", enabled: !trimmed.isEmpty, onAction: create, onCancel: onCancel) {
-            DialogLabeled("Name") {
-                DialogTextField(text: $name, placeholder: "Profile Name", onSubmit: create)
-                let note = ProfileSyncNote.runs(syncOn: syncOn)
-                DialogNote(note.lead + note.bold + note.tail)
-            }
-            if let space { DialogSwitchRow(title: "Use it in “\(space.title)”", isOn: $moves) }
+        DialogForm(title: "Create Profile", message: "Each profile has its own logins and history.", picture: .symbol("person"),
+                   action: "Create Profile", enabled: !trimmed.isEmpty, onAction: create, onCancel: onCancel) {
+            DialogTextField(text: $name, label: "Name", onSubmit: create)
+            let note = ProfileSyncNote.runs(syncOn: syncOn)
+            DialogNote(note.lead + note.bold + note.tail)
+            if let space { DialogTickRow(title: "Use it in “\(space.title)”", isOn: $moves) }
         }
         .onAppear {
             // For a test: the line under the name as it shows (bug-1453).
@@ -158,45 +279,36 @@ struct ChangeProfileDialog: View {
         if creating {
             CreateProfileDialog(space: space, syncOn: syncOn, onCreate: onCreate, onCancel: onCancel)
         } else {
-            DialogForm(title: "Change “\(space.title)” Profile",
-                       message: "Each profile has its own logins and extensions, so you may have to sign in to websites again.",
-                       symbol: "person.2", action: "Change Profile", enabled: chosen != space.profileID, onAction: { onChange(chosen) }, onCancel: onCancel) {
-                DialogBox(rows: [row(defaultName, nil)] + profiles.map { row($0.name, $0.id) } + [
-                    AnyView(Button { creating = true } label: {
-                        HStack(spacing: 10) {
-                            PestoSymbol(name: "plus", size: 11, weight: .semibold).frame(width: 14)
-                            Text("New Profile…").textLine(13, 18, weight: .medium)
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(Rectangle())
-                    }.buttonStyle(.plain))
-                ])
+            DialogForm(title: "Change profile of “\(space.title)”", message: "Each profile has its own logins and history.", picture: .space(space.icon),
+                       action: "Change", enabled: chosen != space.profileID, onAction: { onChange(chosen) }, onCancel: onCancel) {
+                ForEach([ProfileChoice(id: nil, name: defaultName)] + profiles.map { ProfileChoice(id: $0.id, name: $0.name) }, id: \.self) { profile in
+                    ProfileRow(profile: profile, ticked: chosen == profile.id) { chosen = profile.id }
+                }
+                DialogButton(title: "New Profile", size: .dialog, fills: true, leads: true) { creating = true }
             }
         }
     }
-
-    private func row(_ name: String, _ id: UUID?) -> AnyView {
-        AnyView(Button { chosen = id } label: { ProfileRow(name: name, dot: ProfileDot.color(id, among: profiles.map(\.id)), ticked: chosen == id) }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(chosen == id ? [.isSelected] : []))
-    }
 }
 
-/// A profile to choose: its dot, its name and a tick.
+/// A profile to choose: its letter, its name and a tick.
 private struct ProfileRow: View {
-    let name: String
-    let dot: RGB
+    let profile: ProfileChoice
     let ticked: Bool
+    let press: () -> Void
     @Environment(\.dialogPalette) private var palette
 
     var body: some View {
-        HStack(spacing: 10) {
-            Circle().fill(Color(dot)).frame(width: 10, height: 10).padding(.horizontal, 2)
-            Text(name).textLine(13, 18, weight: .medium)
-            Spacer(minLength: 0)
-            if ticked { PestoSymbol(name: "checkmark", size: 11, weight: .bold).foregroundStyle(Color(palette.main)) }
+        Button(action: press) {
+            HStack(spacing: 12) {
+                LetterTile(letter: ToastMessage.initial(profile.name), side: 24)
+                Text(profile.name).font(.system(size: 13.5, weight: .medium)).tracking(-0.08).frame(maxWidth: .infinity, alignment: .leading)
+                GlyphView(glyph: .tick, size: 18, line: 2.3).scaleEffect(ticked ? 1 : 0.5).opacity(ticked ? 1 : 0).animation(DialogMotion.pop.moving, value: ticked)
+            }
         }
-        .contentShape(Rectangle())
+        .buttonStyle(PestoButtonStyle(kind: .quiet, size: .dialog, fills: true, rest: palette.well))
+        .accessibilityLabel(profile.name)
+        .accessibilityAddTraits(ticked ? [.isSelected] : [])
+        .clickTarget(profile.name)
     }
 }
 
@@ -225,11 +337,9 @@ struct HomeSiteDialog: View {
     private func save() { if isSite { onSave(url, name) } }
 
     var body: some View {
-        DialogForm(title: title, message: message, symbol: "globe", action: action, enabled: isSite, onAction: save, onCancel: onCancel) {
-            VStack(alignment: .leading, spacing: 14) {
-                DialogLabeled("Website") { DialogTextField(text: $url, placeholder: "example.com", onSubmit: save) }
-                DialogLabeled("Name") { DialogTextField(text: $name, placeholder: "Optional", opensFocused: false, onSubmit: save) }
-            }
+        DialogForm(title: title, message: message, picture: .glyph(.globe), action: action, enabled: isSite, onAction: save, onCancel: onCancel) {
+            DialogTextField(text: $url, label: "Website", placeholder: "example.com", onSubmit: save)
+            DialogTextField(text: $name, label: "Name", placeholder: "Optional", opensFocused: false, onSubmit: save)
         }
     }
 }
@@ -251,13 +361,11 @@ struct EditPinnedURLDialog: View {
     private func save() { if let destination { onSave(destination) } }
 
     var body: some View {
-        DialogForm(title: "Edit Pinned URL", message: "The page this tab opens first, and goes back to when you click its icon.",
-                   symbol: "pin", action: "Save", enabled: destination != nil, onAction: save, onCancel: onCancel) {
+        DialogForm(title: "Edit Pinned URL", message: "The page this tab opens and goes back to.",
+                   picture: .glyph(.pin), action: "Save", enabled: destination != nil, onAction: save, onCancel: onCancel) {
             let wrong = destination == nil && !text.trimmingCharacters(in: .whitespaces).isEmpty
-            VStack(alignment: .leading, spacing: 7) {
-                DialogTextField(text: $text, placeholder: "Enter a URL…", isError: wrong, onSubmit: save)
-                if wrong { DialogNote("Type a full address, like example.com/page.", isError: true) }
-            }
+            DialogTextField(text: $text, label: "Address", isError: wrong, onSubmit: save)
+            if wrong { DialogNote("Type a full address, like example.com/page.", isError: true) }
         }
     }
 }

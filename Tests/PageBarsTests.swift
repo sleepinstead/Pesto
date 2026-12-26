@@ -42,13 +42,13 @@ enum PageBarsTests {
         var pressed = 0
         let plain = FlatButton("Reload", size: .large) { pressed += 1 }
         let keyed = FlatButton("Reload", key: "⌘R", size: .large) { pressed += 1 }
-        expect(plain.frame.height == 36 && keyed.frame.height == 36, "a large button is 36 pt tall")
+        expect(plain.frame.height == 40 && keyed.frame.height == 40, "a large button is 40 pt tall")
         expect(keyed.frame.width >= plain.frame.width + 7 + 18, "a key gets room of its own beside the title")
         expect(plain.accessibilityPerformPress() && pressed == 1, "a press runs the button")
         plain.isEnabled = false
         expect(!plain.accessibilityPerformPress() && pressed == 1, "a button that is off can't be pressed")
         let glyph = FlatButton("", symbol: "plus", label: "Larger Text", size: .medium) {}
-        expect(glyph.frame.size == NSSize(width: 28, height: 28) && glyph.accessibilityLabel() == "Larger Text", "a symbol alone is square and has a name")
+        expect(glyph.frame.size == NSSize(width: 32, height: 32) && glyph.accessibilityLabel() == "Larger Text", "a symbol alone is square and has a name")
     }
 
     @MainActor private static func checkBars() {
@@ -76,19 +76,19 @@ enum PageBarsTests {
 
     @MainActor private static func checkPermissionCard() {
         func ask() -> PermissionPopover {
-            PermissionPopover(title: "meet.example.com wants to use your camera and microphone", actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)],
-                              symbol: "camera.fill")
+            PermissionPopover(title: "meet.example.com wants to use your camera and microphone", actions: [DialogAction("Allow"), DialogAction("Don’t Allow", role: .cancel)],
+                              letter: "m", symbol: "camera.fill")
         }
         let w = window(NSSize(width: 900, height: 600)), page = w.contentView!
         w.orderBack(nil)
-        for (name, answer) in [("Allow", NSApplication.ModalResponse.alertFirstButtonReturn), ("Not Now", .alertSecondButtonReturn)] {
+        for (name, answer) in [("Allow", NSApplication.ModalResponse.alertFirstButtonReturn), ("Don’t Allow", .alertSecondButtonReturn)] {
             var answers: [NSApplication.ModalResponse] = []
             var ended = 0
             let card = ask()
             card.onEnd = { ended += 1 }
             card.present(over: page) { answers.append($0) }
             let buttons = card.card!.buttons
-            expect(names(buttons) == ["Not Now", "Allow"], "the answer that changes nothing comes first")
+            expect(names(buttons) == ["Don’t Allow", "Allow"], "the answer that changes nothing comes first")
             expect(!(card.card!.window!.canBecomeKey), "the page keeps the keys: Return in it can't allow anything")
             let at = card.card!.window!.frame
             expect(card.card!.convert(card.card!.bounds, to: nil).size == at.size && card.card!.frame.origin == .zero, "the card fills its panel (bug-2266)")
@@ -132,8 +132,8 @@ enum PageBarsTests {
                         PageInfoBar(id: 2, message: "Sharing this tab to meet.example.com", ok: "Stop sharing", link: "Learn more")])
             let crash = CrashedPageView(message: PageCrash.message(kind: "terminated", detail: "crashed")!) {}
             crash.setFrameSize(NSSize(width: 760, height: 420))
-            let card = PermissionCardView(title: "meet.example.com wants to use your camera and microphone", symbol: "camera.fill",
-                                          actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)]) { _ in }
+            let card = PermissionCardView(title: "meet.example.com wants to use your camera and microphone", letter: "m", symbol: "camera.fill",
+                                          actions: [DialogAction("Allow"), DialogAction("Don’t Allow", role: .cancel)]) { _ in }
             for (file, view) in [("bars", strip), ("crash", crash), ("permission", card)] as [(String, NSView)] {
                 let w = window(view.frame.size)
                 w.appearance = NSAppearance(named: name)

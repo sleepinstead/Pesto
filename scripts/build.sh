@@ -23,6 +23,9 @@ source scripts/swift-sdk-args.sh
 STAGE="$(mktemp -d "$PWD/build/compat-XXXXXXXX")"
 # The translated sources and their objects stay here between builds, so only what changed is compiled again.
 WORK="$PWD/build/existing"
+DONE=0
+# A build that fails takes its folder with it.
+trap '[[ "$DONE" == 1 ]] || rm -rf "$STAGE"' EXIT
 echo "$STAGE"
 mkdir -p "$STAGE/Packages/PestoCore/Sources" "$WORK"
 cp -cRp Packages/PestoCore/Sources/PestoCore "$STAGE/Packages/PestoCore/Sources/"
@@ -76,7 +79,7 @@ cp resources/{Pesto.icns,Pesto.sdef,Pesto.html} LICENSE "$R/"
 for doc in PRIVACY TERMS THIRD_PARTY_NOTICES; do python3 -I scripts/legal-page.py "$doc.md" "$R/$doc.html"; done
 cp resources/brand/{pesto.png,ravioli.png,horizon.heic} "$R/brand/"
 cp -R resources/blocklist/{adaway.txt,anudeep.txt,NOTICE.txt,chromium,*.js} "$R/blocklist/"
-cp -R resources/{browsers,licenses,fonts,welcome} "$R/"
+cp -R resources/{browsers,licenses,fonts,sites,welcome} "$R/"
 cp engine/chromium/patches/ungoogled/LICENSE "$R/licenses/ungoogled-chromium.txt"
 cp -cRp "$ENGINE" "$F/"
 node scripts/pesto-resources.mjs "$F/Pesto Browser.framework/Resources" --brand
@@ -89,9 +92,9 @@ otool -L "$M/Pesto" > "$STAGE/links.txt"
 grep -F 'Pesto Browser.framework' "$STAGE/links.txt"
 if grep -i 'WebKit.framework' "$STAGE/links.txt"; then exit 1; fi
 node scripts/pesto-resources.mjs "$F/Pesto Browser.framework/Resources" --check
-if [[ "$STAGE_ONLY" == 1 ]]; then echo "$APP"; exit 0; fi
+if [[ "$STAGE_ONLY" == 1 ]]; then DONE=1; echo "$APP"; exit 0; fi
 # The app in the project's root is the one to try: the last one steps aside until the new one is in place.
 if [[ -e "$OUT" ]]; then mv "$OUT" "$STAGE/previous.bundle"; fi
-mv "$APP" "$OUT" || { if [[ -e "$STAGE/previous.bundle" ]]; then mv "$STAGE/previous.bundle" "$OUT"; fi; exit 1; }
+mv "$APP" "$OUT" || { DONE=1; if [[ -e "$STAGE/previous.bundle" ]]; then mv "$STAGE/previous.bundle" "$OUT"; fi; exit 1; }
 rm -rf "$STAGE"
 echo "$OUT"

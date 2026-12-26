@@ -307,17 +307,9 @@ public struct SharedExtensions: Codable, Equatable, Sendable {
 /// profile.
 public enum ExtensionRemoval {
     public static func message(isShared: Bool, isPestoCopy: Bool, profileCount: Int?) -> String {
-        if isShared { return "It is shared, so it will be removed from every profile, each with its data." }
-        if isPestoCopy, profileCount.map({ $0 > 1 }) ?? true { return "It will be removed from every profile that has it." }
-        return "It will be removed from this profile, with its data."
-    }
-
-    /// The profiles whose chrome://extensions page can remove a Web Store extension that isn't shared (bug-842):
-    /// Chrome uninstalls a profile's own install from that profile's page only, so Settings opens the page there,
-    /// not in the space it was opened from. Two or more: Remove… asks which, in Settings' profile order. A folder
-    /// no profile of Pesto's owns any more has no page to open; `installedIn` nil is every profile.
-    public static func pageProfiles(installedIn: Set<String>?, allProfiles: [String]) -> [String] {
-        allProfiles.filter { installedIn?.contains($0) ?? true }
+        if isShared { return "It goes from every profile, with its data." }
+        if isPestoCopy, profileCount.map({ $0 > 1 }) ?? true { return "It goes from every profile that has it." }
+        return "It goes from this profile, with its data."
     }
 
     /// The profile Chrome uninstalls from when a pinned extension's menu says Remove: the profile the menu is for

@@ -332,4 +332,11 @@ struct PeekExpandPopTests {
         // Below the card as beside it: no drop.
         #expect(PeekLayout.shadowDrop == 0)
     }
+
+    /// With Reduce Motion a Peek fades where it stands, a swiped one from what still shows of it.
+    @Test func aStillPeekOnlyFades() {
+        let card = PeekLayout.Moment(frame: CGRect(x: 10, y: 20, width: 300, height: 200), sourceOpacity: 0, buttonsOpacity: 0.5)
+        #expect(card.faded(1) == card && card.faded(0).cardOpacity == 0 && card.faded(0).buttonsOpacity == 0)
+        #expect([0, 0.3, 1].allSatisfy { card.faded($0).frame == card.frame } && card.faded(0.5).cardOpacity == 0.5)
+    }
 }

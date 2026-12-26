@@ -5,7 +5,7 @@ import Testing
 /// Edit Space… → Save turned an imported space's symbol into 🌱 stacked on the symbol (bug-205).
 struct SpaceIconTests {
     static func space(emoji: String, symbol: String?) -> Space {
-        Space(id: UUID(), title: "S", emoji: emoji, theme: SpaceColorPresets.newSpaceTheme(), favoritesContainerID: UUID(),
+        Space(id: UUID(), title: "S", emoji: emoji, theme: SpaceThemeVariants.colourless(appearance: "auto"), favoritesContainerID: UUID(),
               pinnedContainerID: UUID(), todayContainerID: UUID(), createdAt: Date(timeIntervalSince1970: 0), symbol: symbol)
     }
 

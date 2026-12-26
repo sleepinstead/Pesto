@@ -9,10 +9,6 @@ extension LittleWindowController {
     func cameUp() {
         pageTries.reset()
         pageCheckedOnKey = Date()
-        if let mode = Self.debugBreakNextShow {
-            Self.debugBreakNextShow = nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.debugBreakPage(mode) }
-        }
         checkPageDraws("came up")
     }
 
@@ -95,14 +91,5 @@ extension LittleWindowController {
         // Chromium's own occlusion pass (WindowOcclusionCheckerMac) may be what hid it: an occlusion change of the window
         // makes it work out every window's state again, and this one is in sight.
         NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
-    }
-
-    /// For tests: leaves the page as bug-848's white Little Window was, hidden or laid out at
-    /// the grow-in's 48 x 30 start.
-    private func debugBreakPage(_ mode: String) {
-        guard let page = pageView else { return }
-        if mode == "hide" { page.isHidden = true }
-        if mode == "size" { page.frame = NSRect(x: 0, y: 0, width: 48, height: 30) }
-        PestoLog.note("little window page broken for the test: \(mode)")
     }
 }

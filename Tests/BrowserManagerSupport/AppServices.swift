@@ -7,7 +7,7 @@ import PestoEngine
     let title: String
     private(set) var completion: ((NSApplication.ModalResponse) -> Void)?
     var isUp: Bool { completion != nil }
-    init(title: String, actions: [DialogAction], symbol: String = "") { self.title = title }
+    init(title: String, actions: [DialogAction], letter: String = "", symbol: String = "") { self.title = title }
     var onEnd: (() -> Void)?
     func present(over window: NSWindow, completion: @escaping (NSApplication.ModalResponse) -> Void) {
         self.completion = completion

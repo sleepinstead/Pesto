@@ -4,16 +4,14 @@ import CoreGraphics
 
 /// Why the window is up.
 public enum ImportMode: Equatable, Sendable {
-    /// Import from Another Browser…: a card over the browser window.
+    /// Import from Another Browser…: over the whole browser window.
     case importing
     /// Pesto's first launch: a window of its own, before there is a browser window.
     case firstLaunch
-    /// Help ▸ Show Welcome: the first launch again, as a card over the browser window.
+    /// Help ▸ Show Welcome: the first launch again, beside the browser window.
     case welcomeAgain
 
     public var isWelcome: Bool { self != .importing }
-    /// What leaves the import: in the welcome there are more pages after it.
-    public var leaveTitle: String { isWelcome ? "Skip" : "Cancel" }
     /// A new install starts with one empty space, which only gets in the way of the ones that come over. A space that is
     /// empty later is the person's own.
     public var replacesEmptySpaces: Bool { self == .firstLaunch }
@@ -21,38 +19,53 @@ public enum ImportMode: Equatable, Sendable {
     public func endTitle(needsRestart: Bool) -> String { needsRestart && self == .welcomeAgain ? "Restart Pesto" : "Start Browsing" }
 }
 
+/// The pages of the welcome, in their order. The import from the menu has its three: `pick`, `bring` and `running`.
 public enum ImportPage: Int, Sendable, CaseIterable {
-    case welcome, setup, pick, running, pins, look
+    case welcome, spaces, privacy, alone
+    /// Which browser, what of it, and on its way.
+    case pick, bring, running
+    case setup, pins, color, address, ready
 
     public static func first(_ mode: ImportMode) -> ImportPage { mode.isWelcome ? .welcome : .pick }
 
     /// The page after this one; nil when the window is done. `offersPins` is false for someone who has a row of favorites.
     public func next(_ mode: ImportMode, offersPins: Bool) -> ImportPage? {
-        let tail: ImportPage? = mode.isWelcome ? (offersPins ? .pins : .look) : nil
+        guard mode.isWelcome else { return nil }
+        if self == .setup, !offersPins { return .color }
+        return ImportPage(rawValue: rawValue + 1)
+    }
+
+    /// The page Back goes to; nil where there is no Back. From Set up it is the browsers, past an import that is over.
+    public func back(offersPins: Bool) -> ImportPage? {
         switch self {
-        case .welcome: return .setup
+        case .welcome: return nil
         case .setup: return .pick
-        case .pick, .running: return tail
-        case .pins: return .look
-        case .look: return nil
+        case .color: return offersPins ? .pins : .setup
+        default: return ImportPage(rawValue: rawValue - 1)
         }
     }
+
+    /// Skip intro is on it: the pages that tell about Pesto and ask nothing.
+    public var isIntro: Bool { [.spaces, .privacy, .alone].contains(self) }
+    /// What Skip goes to: past the intro, or past the import.
+    public static let afterIntro = ImportPage.pick, afterImport = ImportPage.setup
+
+    /// Which of the dots at the top is this page's: the import's three share one. nil on the first and the last page.
+    public func dot(offersPins: Bool) -> Int? {
+        switch self {
+        case .welcome, .ready: return nil
+        case .spaces, .privacy, .alone: return rawValue - 1
+        case .pick, .bring, .running: return 3
+        case .setup: return 4
+        case .pins: return 5
+        case .color, .address: return rawValue - Self.color.rawValue + (offersPins ? 6 : 5)
+        }
+    }
+    public static func dots(offersPins: Bool) -> Int { offersPins ? 8 : 7 }
 
     /// Whether Esc, ⌘W and a click beside the card close the window here. The first launch is only gone through, and an
     /// import under way is cancelled first.
     public func closes(_ mode: ImportMode, running: Bool) -> Bool { mode != .firstLaunch && !running }
-}
-
-/// Where the import's card stands in the browser window: in the middle, as big as the window lets it be.
-public struct ImportPlacement: Equatable, Sendable {
-    public static let size = CGSize(width: 720, height: 440)
-    public let card: CGRect
-
-    public init(window: CGSize) {
-        let margin = SettingsPlacement.margin
-        let width = min(Self.size.width, max(0, window.width - 2 * margin)), height = min(Self.size.height, max(0, window.height - 2 * margin))
-        card = CGRect(x: ((window.width - width) / 2).rounded(), y: ((window.height - height) / 2).rounded(), width: width, height: height)
-    }
 }
 
 // MARK: - What comes over
@@ -69,28 +82,6 @@ public enum ImportPart: String, CaseIterable, Sendable {
         case .passwords: return "Passwords and Sign-ins"
         case .extensions: return "Extensions"
         case .settings: return "Settings"
-        }
-    }
-
-    public var symbol: String {
-        switch self {
-        case .spaces: return "square.stack.3d.up.fill"
-        case .bookmarks: return "bookmark.fill"
-        case .favorites: return "star.fill"
-        case .archive: return "archivebox.fill"
-        case .passwords: return "key.fill"
-        case .extensions: return "puzzlepiece.extension.fill"
-        case .settings: return "slider.horizontal.3"
-        }
-    }
-
-    public var tile: SettingsRow.Tile.Color {
-        switch self {
-        case .spaces, .bookmarks: return .blue
-        case .favorites: return .orange
-        case .archive, .settings: return .gray
-        case .passwords: return .green
-        case .extensions: return .purple
         }
     }
 }
@@ -197,7 +188,55 @@ public struct ImportOffer: Equatable, Sendable {
     }
 }
 
+/// "What should come over?": the offer on up to three cards, each on or off.
+public struct ImportCard: Equatable, Sendable {
+    public enum Kind: Sendable { case spaces, passwords, extensions }
+    public let kind: Kind
+    public let detail: String
+    public let isOn: Bool
+    public var title: String { (kind == .spaces ? ImportPart.spaces : kind == .passwords ? .passwords : .extensions).title }
+    public init(kind: Kind, detail: String, isOn: Bool) { (self.kind, self.detail, self.isOn) = (kind, detail, isOn) }
+    /// The sidebar's parts go with its spaces.
+    public static let sidebar: [ImportPart] = [.spaces, .favorites, .archive, .settings]
+}
+
 extension ImportOffer {
+    /// `tabs` are those of the picked spaces.
+    public func cards(tabs: Int) -> [ImportCard] {
+        let rows = rows, chosen = Set(chosen), asks = "macOS asks first"
+        func count(_ n: Int, _ word: String) -> String { "\(n) \(word)\(n == 1 ? "" : "s")" }
+        var cards: [ImportCard] = []
+        if rows.contains(where: { ImportCard.sidebar.contains($0.part) }) {
+            let words = lockedSidebar != nil ? asks : spaces.all == 0 ? count(favorites, "favorite") : "\(count(spaces.all, "space")), \(count(tabs, "tab"))"
+            cards.append(ImportCard(kind: .spaces, detail: words, isOn: !chosen.isDisjoint(with: ImportCard.sidebar)))
+        }
+        if rows.contains(where: { $0.part == .passwords }) {
+            var words = asks
+            if case .file(let picked, let name) = passwords { words = picked == nil ? "Choose the exported file" : name }
+            cards.append(ImportCard(kind: .passwords, detail: words, isOn: chosen.contains(.passwords)))
+        }
+        if extensions.all > 0 { cards.append(ImportCard(kind: .extensions, detail: extensions.words, isOn: extensions.picked > 0)) }
+        return cards
+    }
+
+    /// What goes with the spaces, in their list.
+    public var alongside: [ImportRow] { rows.filter { [.favorites, .archive, .settings].contains($0.part) } }
+
+    /// What a card's list says it has picked, where there is more than one thing to pick from; nil where there is no list.
+    public func listWords(_ kind: ImportCard.Kind) -> String? {
+        switch kind {
+        case .spaces:
+            guard lockedSidebar == nil, spaces.all + alongside.count > 1 else { return nil }
+            // Off altogether the spaces' own words say it; on for its favorites alone they would not.
+            let others = alongside.filter { $0.control == .toggle(true) }
+            return spaces.picked == 0 && !others.isEmpty ? (others.count == 1 ? "Only \(others[0].part.title)" : "No spaces") : spaces.words
+        case .passwords:
+            if case .keychain(let profiles) = passwords, profiles.all > 1 { return profiles.words }
+            return nil
+        case .extensions: return extensions.all > 1 ? extensions.words : nil
+        }
+    }
+
     /// "214 bookmarks and 142 passwords", what a picked file holds.
     public static func fileWords(bookmarks: Int, passwords: Int) -> String {
         let words = [(bookmarks, "bookmark"), (passwords, "password")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s")" }
@@ -233,22 +272,9 @@ public struct ImportStep: Equatable, Sendable {
     }
 
     public var hasLeftOut: Bool { state == .done && report?.skipped.isEmpty == false }
-
-    /// The right of the row.
-    public var value: String {
-        switch state {
-        case .waiting, .working, .skipped: return ""
-        case .unlocking: return "Waiting for password"
-        case .failed(let words): return words
-        case .done:
-            guard let report, hasLeftOut else { return count.map(String.init) ?? "" }
-            // Spaces list the tabs that stayed behind, which their own number doesn't count.
-            return part == .spaces || part == .bookmarks ? "\(count.map { "\($0), " } ?? "")\(report.skipped.count) left out" : report.shortSummary
-        }
-    }
 }
 
-/// An import under way or over: its rows, what it says over them and its buttons.
+/// An import under way or over: its steps, what it says and its buttons.
 public struct ImportRun: Equatable, Sendable {
     public enum Action: Equatable, Sendable { case cancel, later, restart, done, skip, retry }
     public struct Button: Equatable, Sendable {
@@ -263,7 +289,8 @@ public struct ImportRun: Equatable, Sendable {
     public var needsRestart = false
     /// Extensions that could not be copied, by name.
     public var missingExtensions: [String] = []
-    private var stopped = false
+    /// Cancelled with something in already.
+    public private(set) var wasStopped = false
     private var over = false
 
     public init(browser: String, mode: ImportMode, parts: [ImportPart]) {
@@ -296,7 +323,7 @@ public struct ImportRun: Equatable, Sendable {
     public mutating func stop() -> Bool {
         guard broughtSome else { return false }
         for i in steps.indices where steps[i].state != .done { steps[i].state = .waiting }
-        stopped = true
+        wasStopped = true
         over = true
         return true
     }
@@ -323,20 +350,48 @@ public struct ImportRun: Equatable, Sendable {
     public var title: String {
         if !over { return onlyBookmarks ? "Importing your bookmarks" : "Importing from \(browser)" }
         if let failed { return failed.part == .passwords ? "Passwords didn’t come over" : "Spaces didn’t come over" }
-        if stopped { return "Import stopped" }
+        if wasStopped { return "Import stopped" }
         return onlyBookmarks ? "Your bookmarks are in Pesto" : "\(browser) is now in Pesto"
     }
 
     public var detail: String {
-        if !over { return "This takes a moment." }
-        if failed != nil { return broughtSome ? "Everything else is in Pesto." : "Nothing has come over yet." }
-        if stopped { return "What came over stays in Pesto." }
+        if !over { return now }
+        if let failed {
+            var why = ""
+            if case .failed(let words) = failed.state { why = words == Self.locked ? "\(browser) wasn’t unlocked. " : "They \(words.prefix(1).lowercased() + words.dropFirst()). " }
+            return why + (broughtSome ? "Everything else is in Pesto." : "Nothing has come over yet.")
+        }
+        if wasStopped { return "What came over stays in Pesto." }
         if let name = missingExtensions.first {
             return missingExtensions.count == 1 ? "\(name) couldn’t be copied." : "\(name) and \(missingExtensions.count - 1) more couldn’t be copied."
         }
-        if restartsHere { return "Restart once to finish." }
+        if restartsHere {
+            let new = [ImportPart.passwords, .extensions].filter { self[$0]?.state == .done && self[$0]?.count != 0 }.map(\.rawValue)
+            return new.isEmpty ? "Restart once to finish." : "Restart once to turn on your \(new.joined(separator: " and "))."
+        }
+        if !leftOut.isEmpty { return leftOut.count == 1 ? "One thing stayed behind." : "\(leftOut.count) things stayed behind." }
         return steps.contains { $0.state == .skipped } ? "The rest stayed behind." : "Everything came over."
     }
+    /// What a step says whose browser macOS wasn't allowed to unlock.
+    public static let locked = "Not unlocked"
+
+    /// What is coming over now.
+    private var now: String {
+        let step = steps.first { $0.state == .working || $0.state == .unlocking } ?? steps.first { $0.state == .waiting }
+            // Settings came with the spaces.
+            ?? steps.last { $0.part != .settings } ?? steps.last
+        guard let step else { return "" }
+        if step.state == .unlocking { return "macOS asks for your password" }
+        switch step.part {
+        case .spaces: return "Spaces and tabs"
+        case .archive: return "Archived tabs"
+        case .passwords: return "Passwords and sign-ins"
+        default: return step.part.title
+        }
+    }
+
+    /// What stayed behind of all of it, for one list.
+    public var leftOut: [ImportSkip] { over ? steps.filter(\.hasLeftOut).flatMap { $0.report?.skipped ?? [] } : [] }
 
     /// The welcome goes on to its next page, and Pesto restarts at its end.
     private var restartsHere: Bool { needsRestart && !mode.isWelcome }
@@ -351,7 +406,7 @@ public struct ImportRun: Equatable, Sendable {
     public var main: Button? {
         if !over { return nil }
         if failed != nil { return Button(title: "Try Again", action: .retry) }
-        if restartsHere { return Button(title: "Restart Pesto", action: .restart) }
+        if restartsHere { return Button(title: "Restart", action: .restart) }
         return Button(title: mode.isWelcome ? "Continue" : "Done", action: .done)
     }
 }

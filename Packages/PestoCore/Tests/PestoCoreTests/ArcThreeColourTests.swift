@@ -73,8 +73,7 @@ struct ArcThreeColourTests {
         #expect(SpaceGradient.overlayLayerOpacity(at: 0, baseOpacity: 0.5) == 0)
     }
 
-    /// The pad's first two colours are the base, the third the overlay, the order Arc's editor shows its dots in
-    /// (ArcThemeImport.pad, bug-1330).
+    /// The first two colours are the base, the third the overlay, the order of the dots in Arc's editor.
     @Test(.bug(id: "bug-1581"))
     func threeColoursAreABaseAndAnOverlay() {
         #expect(SpaceGradient.layers(["#F5A3C7", "#8EE07A", "#4FD1C5"]) == (["#F5A3C7", "#8EE07A"], "#4FD1C5"))
@@ -104,16 +103,5 @@ struct ArcThreeColourTests {
         #expect(three.colors == two.colors + ["#00FF00"])
         #expect(three.colors == ["#E6001A", "#0000FF", "#00FF00"])
         #expect(SpaceGradient.layers(three.colors).overlay == "#00FF00")
-        #expect(ArcThemeImport.pad(from: space([clear, green]))?.key == ["#FF0000", "#0000FF", "#00FF00"],
-                "the editor's dots in the same order")
-    }
-
-    /// A space imported before bug-1581 has its overlay baked into two stops; the editor still finds its dots in Arc's file.
-    @Test(.bug(id: "bug-1581"))
-    func anImportFromBeforeStillFindsItsDots() throws {
-        let file = try ArcThemePadTests.sidebarFile()
-        var before = try #require(ArcThemeImport.theme(from: ArcThemePadTests.space("gradientVibrantLight")))
-        before.colors = ["#F1E58A", "#FBC67D"]
-        #expect(ArcThemeImport.pad(for: before, inSidebar: file) == ArcThemePadTests.arcPads[0].pad)
     }
 }

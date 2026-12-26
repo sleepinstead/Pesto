@@ -127,14 +127,14 @@ struct ShortcutPriorityTests {
         #expect(kept)
     }
 
-    /// Arc's toast: the keys in a cap, then "again to <action>", with "Edit the shortcut ↗" under it (bug-2135).
+    /// The toast says what the next press does, with the keys at its end (bug-2135).
     @Test(.bug(id: "bug-2135"), arguments: [
-        ("Hide Sidebar", "again to Hide Sidebar"),
-        ("Settings…", "again to Settings"),
-        ("Find…", "again to Find"),
+        ("Hide Sidebar", "Press again to hide the sidebar ⌘S"),
+        ("Settings…", "Press again for Settings ⌘S"),
+        ("Find…", "Press again for Find ⌘S"),
     ])
-    func useBothToastSaysItLikeArc(action: String, text: String) {
-        #expect(UseBothPresses.againText(action) == text)
+    func useBothToastSaysWhatTheNextPressDoes(action: String, text: String) {
+        #expect(UseBothPresses.again(action, keys: "⌘S").spoken == text)
     }
 
     /// A slow page that hands the press back after the toast came: Pesto ran the shortcut, so the

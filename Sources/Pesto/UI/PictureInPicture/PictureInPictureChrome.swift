@@ -1147,7 +1147,7 @@ final class PictureInPictureOverlayView: NSView {
         let rest = p.magnify(by: magnification, minSize: limits.min, maxSize: limits.max, visible: limits.visible)
         if p.scale != 1, pinch?.scale == 1 { PestoLog.note("pip: pinch from \(Self.size(p.startFrame))") }
         pinch = p
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if ReduceMotion.isOn {
             if target.frame != rest { givePinchFrame(rest, to: target) }
         } else if var motion = pinchMotion {
             guard motion.rest != rest else { return }

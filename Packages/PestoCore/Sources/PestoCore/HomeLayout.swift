@@ -9,12 +9,12 @@ public enum HomeMotion {
     public static let smooth = Spring(response: 0.4, dampingFraction: 0.85)
     /// Small, quick changes: a hover, a button coming alive.
     public static let snappy = Spring(response: 0.2, dampingFraction: 0.9)
-    /// A little overshoot: tiles landing, a pill popping in.
-    public static let bouncy = Spring(response: 0.3, dampingFraction: 0.6)
+    /// A touch of overshoot: tiles landing, a pill popping in.
+    public static let bouncy = Spring(response: 0.3, dampingFraction: 0.8)
     /// A press going down.
     public static let press = Spring(response: 0.12, dampingFraction: 1)
     /// A press coming back up.
-    public static let release = Spring(response: 0.28, dampingFraction: 0.55)
+    public static let release = Spring(response: 0.28, dampingFraction: 0.8)
     /// How long apart tiles start when a row or grid comes in one after another.
     public static let stagger: Double = 0.035
     /// A pressed tile or button's scale.
@@ -117,8 +117,8 @@ public enum RiseLayout {
     public static let siteGap: CGFloat = 8
     /// From the bar's resting bottom to the row's top.
     public static let barToSites: CGFloat = 34
-    /// When the first site card sets off (seconds from the light's first frame), just after the mark's top segment
-    /// (HomeMark.delays); the others follow HomeMotion.stagger apart.
+    /// When the first site card sets off (seconds from the light's first frame), just after the mark;
+    /// the others follow HomeMotion.stagger apart.
     public static let sitesDelay: Double = 0.3
     /// The row is never wider than eight cards, nor closer than 24 pt to the card's sides.
     public static let sitesMaxWidth: CGFloat = 728
@@ -161,61 +161,8 @@ extension RiseLayout {
     }
 }
 
-/// The Pesto mark (brand/pesto-segments.svg) as the home page draws it: four arcs, one per segment.
+/// The ravioli on the home page.
 public enum HomeMark {
-    /// The segments' ends on the 64 pt canvas (y down), as the SVG gives them: yellow, green, red, blue. Each is an arc
-    /// of radius 18, the short way, sweep 0 (anticlockwise on screen).
-    public static let segments: [(from: CGPoint, to: CGPoint)] = [
-        (CGPoint(x: 23, y: 47.59), CGPoint(x: 43.08, y: 46.18)),
-        (CGPoint(x: 14.04, y: 30.74), CGPoint(x: 24.68, y: 48.44)),
-        (CGPoint(x: 25.26, y: 15.31), CGPoint(x: 14.01, y: 32.63)),
-        (CGPoint(x: 43.08, y: 17.82), CGPoint(x: 23.55, y: 16.11)),
-    ]
-    public static let radius: CGFloat = 18
-    /// The stroke's width on the canvas.
-    public static let stroke: CGFloat = 12
-    /// The white border's width on the canvas: a wider white stroke under each segment, as the brand file draws it.
-    public static let border: CGFloat = 19
-
-    /// When each segment sets off (seconds): the bottom two together, then the left, then the top, which drifts in
-    /// sideways (RiseLayout.drift). The top ones are drawn behind, so each rises from behind the ones under it.
-    public static let delays: [Double] = [0.08, 0.08, 0.17, 0.25]
-    public static let drifts: [Bool] = [false, false, false, true]
-
-    /// How far below its place a segment starts: its height over the bar and 2 pt more, so it shows the moment it
-    /// sets off and comes up in one even movement.
-    public static func hidden(topAboveBar: CGFloat) -> CGFloat { max(0, topAboveBar) + 2 }
-
-    /// The highest point of segment `i`'s stroke on the canvas (y down).
-    public static func top(of i: Int) -> CGFloat {
-        let seg = segments[i]
-        let c = center(from: seg.from, to: seg.to)
-        let a0 = atan2(seg.from.y - c.y, seg.from.x - c.x)
-        var turn = atan2(seg.to.y - c.y, seg.to.x - c.x) - a0
-        // Sweep 0 on a y-down canvas: the angle grows less.
-        while turn > 0 { turn -= 2 * .pi }
-        while turn <= -2 * .pi { turn += 2 * .pi }
-        var top = CGFloat.infinity
-        for k in 0...96 {
-            let a = a0 + turn * CGFloat(k) / 96
-            top = min(top, c.y + radius * sin(a))
-        }
-        return top - stroke / 2
-    }
-
-    /// The centre of the SVG arc from `a` to `b` (y down, small arc, sweep 0). The four segments don't share one: each
-    /// ends where its own circle puts it, and drawing them about a common centre bends their ends.
-    public static func center(from a: CGPoint, to b: CGPoint, radius r: CGFloat = radius) -> CGPoint {
-        // SVG implementation notes F.6.5, no rotation: large-arc = sweep, so the root's sign is negative.
-        let x1 = (a.x - b.x) / 2, y1 = (a.y - b.y) / 2
-        let d2 = x1 * x1 + y1 * y1
-        guard d2 > 0 else { return a }
-        let k = -sqrt(max(0, r * r - d2) / d2)
-        return CGPoint(x: k * y1 + (a.x + b.x) / 2, y: -k * x1 + (a.y + b.y) / 2)
-    }
-}
-
-extension HomeMark {
     /// The ravioli over the search box: its height, and its distance to the box.
     public static let height: CGFloat = 63
     public static let gapToBar: CGFloat = 39
@@ -241,15 +188,4 @@ extension HomeMark {
     }
     /// How much chroma (the channels' spread) a colour needs before the push to a vivid colour is whole.
     public static let neutralChroma = 0.06
-
-    /// The four segments in one colour (hue, saturation, brightness, 0...1), in `segments` order: the foot of the C
-    /// deepest and most saturated, its top lightest, as one shape lit from above.
-    public static func tones(hue: Double, saturation: Double, brightness: Double) -> [(hue: Double, saturation: Double, brightness: Double)] {
-        segments.indices.map { i in
-            let t = Double(i) / Double(segments.count - 1)
-            // Brightness runs from three quarters of the colour's toward white, so a bright colour still lightens upward.
-            let deep = brightness * 0.75
-            return (hue, min(1, max(0, saturation * (1.1 - 0.55 * t))), min(1, max(0, deep + (1 - deep) * 0.8 * t)))
-        }
-    }
 }

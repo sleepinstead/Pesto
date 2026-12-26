@@ -40,17 +40,30 @@ struct DialogPaletteTests {
         }
     }
 
+    /// A dialog's field is let into the card: darker than it, with its words and its placeholder as easy to read.
+    @Test(arguments: [DialogPalette.dark, .light])
+    func aFieldIsLetIntoTheCard(_ p: DialogPalette) {
+        for card in grounds(p) {
+            let well = p.well.over(card)
+            #expect(luminance(well) < luminance(card))
+            for words in [p.title, p.body, p.wellPlaceholder] { #expect(contrast(words, well) >= 4.5, "\(hex(words)) on \(hex(well))") }
+        }
+    }
+
+    /// Only a hint of the page: at 0.72 and 0.80 a colourful one was too strong (the owner, 25 Dec 2026).
     @Test func aCardIsALittleSeeThrough() {
-        for p in [DialogPalette.dark, .light] { #expect((0.7...0.85).contains(p.glass.opacity)) }
+        for p in [DialogPalette.dark, .light] { #expect((0.85...0.95).contains(p.glass.opacity)) }
     }
 
     @Test(arguments: [DialogPalette.dark, .light])
     func aButtonsTitleReadsInEachState(_ p: DialogPalette) {
-        // The red the owner picked is brighter than 4.5 allows: its semibold title stays over 3.
-        for (kind, least) in [(ButtonKind.main, 4.5), (.grey, 4.5), (.greyRed, 4.5), (.red, 3)] {
+        for kind in [ButtonKind.main, .grey, .quiet, .red] {
             let c = p.button(kind)
             for card in grounds(p) {
-                for fill in [c.rest, c.hover, c.press].map({ $0.over(card) }) { #expect(contrast(c.label, fill) >= least, "\(kind) on \(hex(fill))") }
+                for fill in [c.rest, c.hover, c.press].map({ $0.over(card) }) {
+                    #expect(contrast(c.label, fill) >= 4.5, "\(kind) on \(hex(fill))")
+                    #expect(contrast(c.keyLabel, fill) >= 3, "\(kind)'s key on \(hex(fill))")
+                }
             }
         }
     }
@@ -63,34 +76,44 @@ struct DialogPaletteTests {
             }
         }
         #expect(DialogPalette.dark.button(.quiet).rest.opacity == 0)
-        let off = DialogPalette.dark.offButton
+        let off = DialogPalette.dark.offButton(.small)
         #expect(off.rest == off.hover && off.rest == off.press)
+        // A dialog's says what is still missing, so its words stay readable.
+        for p in [DialogPalette.dark, .light] { #expect(contrast(p.offButton(.dialog).label, p.offButton(.dialog).rest.over(p.card)) >= 4.5) }
     }
 
     /// Ink: the main button is white in the dark and black in the light, and red only deletes. No other colour is a button's.
     @Test func theMainButtonIsInkAndRedDeletes() {
         let dark = DialogPalette.dark.button(.main), light = DialogPalette.light.button(.main)
-        #expect(hex(dark.rest.color) == "#F5F6F7" && hex(dark.label) == "#17181A" && dark.keyLabel == dark.label)
-        #expect(hex(light.rest.color) == "#1A1B1E" && hex(light.label) == "#FFFFFF" && light.keyLabel == light.label)
+        #expect(hex(dark.rest.color) == "#F5F6F7" && hex(dark.label) == "#17181A")
+        #expect(hex(light.rest.color) == "#1A1B1E" && hex(light.label) == "#FFFFFF")
         for p in [DialogPalette.dark, .light] {
             #expect(p.button(.main).rest == .init(p.main) && p.button(.main).label == p.mainInk)
-            #expect(hex(p.button(.red).rest.color) == "#F0483E" && p.button(.red).label == .white)
+            #expect(p.button(.red).rest.color.r > 0.8 && p.button(.red).rest.color.g < 0.25 && p.button(.red).label == .white)
+            for kind in [ButtonKind.grey, .quiet] { #expect(p.button(kind).rest.color == p.ink && p.button(kind).label == p.title) }
         }
     }
 
-    /// A dialog's tile is its main button's colour, so its glyph is the button's ink: white on white was the risk.
+    /// Dialogs are grey, black and white: what a dialog is about stands on the grey button's square.
     @Test(arguments: [DialogPalette.dark, .light])
-    func aTilesGlyphReadsOnIt(_ p: DialogPalette) {
-        #expect(p.tile(.main).fill == .init(p.main) && p.tile(.red).fill == p.button(.red).rest && p.tile(.grey).fill == p.button(.grey).rest)
-        for kind in TileKind.allCases {
-            let tile = p.tile(kind)
-            #expect(contrast(tile.glyph, tile.fill.over(p.card)) >= 3, "\(kind)")
+    func aTileIsGreyAndItsGlyphReads(_ p: DialogPalette) {
+        #expect(p.tile.fill == p.button(.grey).rest && p.tile.glyph == p.title)
+        #expect(contrast(p.tile.glyph, p.tile.fill.over(p.card)) >= 4.5)
+    }
+
+    /// Four equal corners at rest, fully round under the pointer.
+    @Test func aButtonsCornersFollowItsSize() {
+        let sizes = [ButtonSize.dialog, .large, .medium, .small, .toast]
+        #expect(sizes.map(\.corner) == [10, 10, 9, 7, 8])
+        #expect(sizes.map(\.hoverCorner) == [22, 20, 16, 13, 13])
+        for size in sizes {
+            #expect(ButtonMotion.corner(of: size, hover: 0) == size.corner && ButtonMotion.corner(of: size, hover: 1) == size.hoverCorner)
+            // The spring goes a little past round, which no box can draw.
+            #expect(ButtonMotion.corner(of: size, hover: 1.1) == size.hoverCorner && ButtonMotion.corner(of: size, hover: -0.1) < size.corner)
         }
     }
 
-    @Test func aButtonsCornersFollowItsSize() {
-        #expect([ButtonSize.large, .medium, .small].map(\.corner) == [10, 9, 8])
-        for size in [ButtonSize.large, .medium, .small] { #expect(ButtonSize.corner(height: size.height) == size.corner) }
+    @Test func aGlyphsBoxStaysARoundedSquare() {
         #expect([32, 26, 22, 18, 12].map { ButtonSize.corner(height: $0) } == [10, 9, 7, 6, 4])
     }
 
@@ -100,11 +123,11 @@ struct DialogPaletteTests {
         #expect(ButtonSize.hoverBox(in: CGSize(width: 26, height: 28)) == CGRect(x: 0, y: 1, width: 26, height: 26))
     }
 
-    /// The command bar shows more of the page than a dialog, and its addresses still read over a white page or a black one
-    /// (the grounds measured on screen, 23 Dec 2026).
+    /// A menu shows more of the page than a dialog, and its quiet words, the solid command bar's too, still read over a white
+    /// page or a black one (the grounds measured on screen, 23 Dec 2026).
     @Test(arguments: [DialogPalette.dark, .light])
-    func theCommandBarLetsThePageThroughAndReads(p: DialogPalette) {
-        #expect(p.barGlass.opacity < p.glass.opacity)
+    func aMenuLetsThePageThroughAndReads(p: DialogPalette) {
+        #expect(p.menuGlass.opacity < p.glass.opacity)
         for ground in [p.card, RGB(hex: p.isDark ? 0x424244 : 0xDDDDDD)] {
             let words = ButtonColors.Fill(p.ink, p.barQuietOpacity).over(ground)
             #expect(contrast(words, ground) >= 4.5, "\(hex(words)) on \(hex(ground))")

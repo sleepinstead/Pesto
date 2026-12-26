@@ -93,6 +93,24 @@ struct TypedURLTests {
         #expect(TypedURL.looksLikeURL(input) == isAddress)
     }
 
+    /// A capital letter or IPv6's brackets sent a local address to the search engine.
+    @Test(.bug(id: "bug-2320"), arguments: [
+        ("Localhost:3000", "http://Localhost:3000"),
+        ("LOCALHOST/a", "http://LOCALHOST/a"),
+        ("[::1]", "http://[::1]"),
+        ("[::1]:3000/a?b", "http://[::1]:3000/a?b"),
+        ("[fe80::1:2]:8080", "http://[fe80::1:2]:8080"),
+    ])
+    func localAddressesAreNotSearches(input: String, url: String) {
+        #expect(TypedURL.looksLikeURL(input))
+        #expect(TypedURL.fromInput(input) == url)
+    }
+
+    @Test(.bug(id: "bug-2320"), arguments: ["[draft]", "[a]", "[]", "[1]", "[::1", "[abc] notes"])
+    func bracketsAloneAreASearch(input: String) {
+        #expect(!TypedURL.looksLikeURL(input))
+    }
+
     @Test func searchesAreNotAddresses() {
         #expect(!TypedURL.looksLikeURL("pesto browser"))
         #expect(TypedURL.looksLikeURL("view-source:https://example.com"))

@@ -24,6 +24,11 @@ public struct CommandBarScopeHint: Equatable, Sendable {
     public static let homeHintToKeycapGap: CGFloat = 8
     public static let homeLeadingGap: CGFloat = 10
 
+    /// The room the typed text keeps beside the hint. With less, as in a narrow window, the hint isn't shown (bug-2310).
+    public static let leastTextWidth: CGFloat = 120
+
+    public static func leavesRoom(from textX: CGFloat, to fieldMaxX: CGFloat) -> Bool { fieldMaxX - textX >= leastTextWidth }
+
     public struct Layout: Equatable, Sendable {
         public var hint: CGRect
         public var tabKeycap: CGRect

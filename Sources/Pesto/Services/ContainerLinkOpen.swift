@@ -13,7 +13,7 @@ enum ContainerLinkOpen {
         guard let parsed = ContainerLink.parse(link) else {
             PestoLog.note("container link from \(source) refused: no name, or not an http or https page")
             AppDialog(title: "Pesto can’t open this container link",
-                      message: "It needs a container name and a web page (http or https).").present(over: window) { _ in }
+                      message: "It needs a container name and a web page.", picture: .problem).present(over: window) { _ in }
             return
         }
         // One question at a time: another link while one is up gets nothing.
@@ -24,11 +24,10 @@ enum ContainerLinkOpen {
         let store = app.store
         let existing = parsed.existing(in: store.tabContainers)
         let site = URL(string: parsed.url)?.host ?? parsed.url
-        let message = existing.map { "Another app asked to open \(parsed.url) in the “\($0.name)” container, with its sign-ins." }
-            ?? "Another app asked to open \(parsed.url) in a new container named “\(parsed.name)”. Pesto makes it for this page."
+        let message = existing == nil ? "Another app asked for it. Pesto makes the container." : "Another app asked for it. It uses that container’s sign-ins."
         PestoLog.note("container link from \(source) offers \(site) in \(existing == nil ? "new" : "existing") container")
         AppDialog(title: "Open \(site) in “\(existing?.name ?? parsed.name)”?", message: message,
-                  actions: [DialogAction("Open"), .cancel], icon: .tile("square.stack.3d.up", .main)).present(over: window) { response in
+                  actions: [DialogAction("Open"), .cancel], picture: .letter(ToastMessage.initial(site)), details: [.init(label: "Page", value: parsed.url)]).present(over: window) { response in
             guard response == .alertFirstButtonReturn else {
                 PestoLog.note("container link: cancelled, \(store.tabContainers.count) containers")
                 return

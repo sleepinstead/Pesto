@@ -474,15 +474,15 @@ enum CaptureOverlayTests {
         do {
             let fixture = Fixture()
             defer { fixture.close() }
-            fixture.main.showCaptureToast(.failed("Messages Isn't Available", "message"), in: fixture.peek)
-            expect(fixture.peek.toasts == ["Messages Isn't Available"] && fixture.main.toasts.isEmpty,
+            fixture.main.showCaptureToast(.noMessages, in: fixture.peek)
+            expect(fixture.peek.toasts == [ToastMessage.noMessages.text] && fixture.main.toasts.isEmpty,
                    "Messages unavailable toast surfaces on the Little Window when capture started there")
-            fixture.main.showCaptureToast(.failed("Messages Isn't Available", "message"), in: nil)
-            expect(fixture.main.toasts == ["Messages Isn't Available"],
+            fixture.main.showCaptureToast(.noMessages, in: nil)
+            expect(fixture.main.toasts == [ToastMessage.noMessages.text],
                    "Messages unavailable toast surfaces on the main window for main-window capture")
             pressCapture(fixture)
             fixture.peekBrowser.fail("Page.captureScreenshot", with: "boom")
-            expect(fixture.peek.toasts.last == "Capture Failed",
+            expect(fixture.peek.toasts.last == ToastMessage.captureFailed.text,
                    "a failed Little Window screenshot surfaces its toast on the Little Window")
         }
     }

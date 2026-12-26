@@ -24,7 +24,7 @@ final class SettingsShortcutsView: NSView {
         addSubview(details)
         list.picked = { [weak self] in self?.choose($0) }
         tools.typed = { [weak self] in self?.query = $0 }
-        tools.done = { [weak self] in self.map { $0.window?.makeFirstResponder($0.list.table) } }
+        tools.done = { [weak self] in _ = self.map { $0.window?.makeFirstResponder($0.list.table) } }
         tools.moved = { [weak self] by in self?.move(by) }
         tools.openFilter = { [weak self] in self?.openFilter(from: $0) }
         tools.openMore = { [weak self] in self?.openMore(from: $0) }
@@ -376,7 +376,7 @@ private final class SettingsShortcutList: SettingsLayerView, NSTableViewDataSour
             let caps = row.keys.first?.caps ?? [], keys = caps.isEmpty ? 0 : SettingsKeyCaps.width(caps)
             Draw.text(row.name, .systemFont(ofSize: 13), on ? SettingsPalette.mainInk : SettingsPalette.title,
                       in: NSRect(x: 12, y: 0, width: bounds.width - 24 - (keys == 0 ? 0 : keys + 10), height: bounds.height))
-            SettingsKeyCaps.draw(caps, at: NSPoint(x: bounds.width - 12 - keys, y: (bounds.height - 22) / 2), fill: on ? DialogPalette.dynamic { NSColor($0.button(.main).keyCap) } : SettingsPalette.chosenRow,
+            SettingsKeyCaps.draw(caps, at: NSPoint(x: bounds.width - 12 - keys, y: (bounds.height - 22) / 2), fill: on ? DialogPalette.dynamic { NSColor($0.mainInk, alpha: 0.12) } : SettingsPalette.chosenRow,
                                  ink: on ? SettingsPalette.mainInk : SettingsPalette.title)
         }
     }

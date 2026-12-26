@@ -9,23 +9,27 @@ final class AppDialog {
 
     let message: String
 
-    let actions: DialogActions
+    var actions: DialogActions
 
-    let icon: Icon
+    let picture: DialogPicture?
 
     let list: ListBox?
 
-    /// A small button beside the title.
+    /// A small button under the title.
     let link: Link?
 
-    /// A line in a box: whose password it is.
-    let detail: Detail?
+    /// Lines it shows and doesn't ask for: whose password it is.
+    let details: [Detail]
 
     let width: CGFloat
 
     var input: String?
 
     let placeholder: String
+
+    /// The field's name, inside it at its left, and a letter on a tile there.
+    let inputLabel: String
+    let inputLetter: String
 
     let requiresInput: Bool
 
@@ -38,6 +42,12 @@ final class AppDialog {
 
     /// The default button is off, and Return does nothing, while this is set: the install sheet's first half second (bug-998).
     var holdsDefault = false
+
+    /// A download under way in the buttons' place: its name and percent. Esc still takes the dialog down.
+    var progress: Progress?
+
+    /// Asked before a button takes the dialog down: true when it stays up.
+    var staysOpen: ((Int) -> Bool)?
 
     /// A key besides Return that presses the first button, auto-repeats aside: ⌘Q again on "Quit Pesto?", as in Arc.
     var firstButtonKey: ((NSEvent) -> Bool)?
@@ -54,18 +64,21 @@ final class AppDialog {
     private var result = NSApplication.ModalResponse.abort
 
     init(title: String, message: String = "", actions: [DialogAction] = [DialogAction("OK")],
-         input: String? = nil, placeholder: String = "", requiresInput: Bool = false, inputKind: DialogInputKind = .text, suppressionTitle: String? = nil,
-         icon: Icon = .note, list: ListBox? = nil, link: Link? = nil, detail: Detail? = nil, width: CGFloat = DialogMetrics.width) {
+         input: String? = nil, inputLabel: String = "", inputLetter: String = "", placeholder: String = "", requiresInput: Bool = false,
+         inputKind: DialogInputKind = .text, suppressionTitle: String? = nil, picture: DialogPicture? = nil, list: ListBox? = nil, link: Link? = nil,
+         details: [Detail] = [], width: CGFloat = DialogMetrics.width) {
         self.title = title
         self.message = message
         self.actions = DialogActions(actions)
-        self.icon = icon
+        self.picture = picture
         self.list = list
         self.link = link
-        self.detail = detail
+        self.details = details
         self.width = width
         self.input = input
         self.placeholder = placeholder
+        self.inputLabel = inputLabel
+        self.inputLetter = inputLetter
         self.requiresInput = requiresInput
         self.inputKind = inputKind
         self.suppressionTitle = suppressionTitle
@@ -73,36 +86,12 @@ final class AppDialog {
 
     convenience init(error: Error) {
         let error = error as NSError
-        self.init(title: error.localizedDescription, message: error.localizedRecoverySuggestion ?? error.localizedFailureReason ?? "")
+        self.init(title: error.localizedDescription, message: error.localizedRecoverySuggestion ?? error.localizedFailureReason ?? "", picture: .problem)
     }
 }
 
 extension AppDialog {
-    /// What the dialog is about, at its top left.
-    enum Icon: Equatable {
-        /// An SF Symbol on a tile of colour, grey without one.
-        case tile(String, TileKind)
-        /// An app's icon: Pesto's own, or the app a page becomes (Install Page as App…).
-        case app(NSImage)
-        /// Pesto's icon over the title, everything in the middle ("Quit Pesto?").
-        case centredApp
-        /// The install sheet (bug-998): the extension's icon (nil draws a placeholder), an arrow and Pesto's.
-        case extensionInstall(NSImage?)
-
-        /// Something Pesto says, with nothing to choose.
-        static let note = Icon.tile("questionmark", .grey)
-        static let delete = Icon.tile("trash", .red)
-
-        /// The title and what is under it stand in the middle of the card.
-        var isCentred: Bool {
-            switch self {
-            case .centredApp, .extensionInstall: return true
-            case .tile, .app: return false
-            }
-        }
-    }
-
-    /// Lines in a box under the title: the install sheet's "It can:" (bug-998).
+    /// Lines under the title: the install sheet's "It can:" (bug-998).
     struct ListBox {
         let heading: String
         let lines: [ExtensionInstallAsk.Permission]
@@ -113,23 +102,27 @@ extension AppDialog {
         let open: () -> Void
     }
 
-    struct Detail {
-        let symbol: String
-        let text: String
-        let end: String
+    struct Detail: Hashable {
+        let label: String
+        let value: String
     }
 
-    /// The privacy warning before a share link is made, worded for what is shared: "Folder", or "Split View" (bug-356, bug-600).
-    static func shareLink(kind: String = "Folder") -> AppDialog {
-        AppDialog(title: "Share this \(kind) with another Pesto user?",
-                  message: "Anyone with the link can view this \(kind). The link holds a snapshot and won’t receive future updates.",
-                  actions: [DialogAction("Copy Link"), .cancel], suppressionTitle: "Don’t show this again", icon: .tile("square.and.arrow.up", .main))
+    struct Progress: Equatable {
+        let title: String
+        let percent: Int
+    }
+
+    /// The privacy warning before a share link is made, worded for what is shared: "folder", or "split view" (bug-356, bug-600).
+    static func shareLink(kind: String = "folder") -> AppDialog {
+        AppDialog(title: "Share this \(kind) with a link?", message: "Anyone with the link can view this copy.",
+                  actions: [DialogAction("Copy Link"), .cancel], suppressionTitle: "Don’t show this again",
+                  picture: .glyph(kind == "folder" ? .folder : .splitView))
     }
 
     /// "Quit Pesto?" (General ▸ Warn before quitting). `tabs`: how many wait for the next start.
     static func quit(tabs: Int) -> AppDialog {
         AppDialog(title: "Quit Pesto?", message: QuitPrompt.message(tabs: tabs), actions: [DialogAction("Quit"), DialogAction("Stay", role: .cancel)],
-                  icon: .centredApp)
+                  picture: .pesto)
     }
 
     static var parentWindow: NSWindow? { parentWindow(fitting: 0) }
@@ -204,6 +197,11 @@ extension AppDialog {
         // The panel sees a key before its field and the field's input method do.
         window.handleKey = { [weak self] event in
             guard let self else { return false }
+            if progress != nil {
+                guard [36, 53, 76].contains(event.keyCode) else { return false }
+                if event.keyCode == 53 { close() }
+                return true
+            }
             if !event.isARepeat, firstButtonKey?(event) == true {
                 select(0)
                 return true
@@ -225,12 +223,13 @@ extension AppDialog {
 
     /// Whether the button at `index` takes a click or its key now.
     func isEnabled(at index: Int) -> Bool {
-        actions.isEnabled(at: index, input: input, requiresInput: requiresInput, held: holdsDefault)
+        if index == actions.defaultIndex, inputKind == .oneTimeCode, !VerificationCodeText.isComplete(input ?? "") { return false }
+        return actions.isEnabled(at: index, input: input, requiresInput: requiresInput, held: holdsDefault)
     }
 
     func select(_ index: Int) {
         guard let window = presentedWindow, !window.isDismissing, actions.buttons.indices.contains(index),
-              isEnabled(at: index) else { return }
+              isEnabled(at: index), staysOpen?(index) != true else { return }
         result = NSApplication.ModalResponse(rawValue: NSApplication.ModalResponse.alertFirstButtonReturn.rawValue + index)
         window.close()
     }
@@ -239,131 +238,86 @@ extension AppDialog {
 private struct AppDialogView: View {
     @Bindable var dialog: AppDialog
 
-    private var room: CGFloat { dialog.width - 2 * DialogMetrics.inset }
+    private var text: Binding<String> { Binding(get: { dialog.input ?? "" }, set: { dialog.input = $0 }) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DialogMetrics.gap) {
-            DialogScrollContent(width: room, maximumHeight: max(140, (NSScreen.main?.visibleFrame.height ?? 800) - 250)) {
-                AppDialogDetails(dialog: dialog)
-            }
-            if dialog.input != nil {
-                DialogTextField(text: Binding(get: { dialog.input ?? "" }, set: { dialog.input = $0 }), placeholder: dialog.placeholder, width: room, kind: dialog.inputKind)
-            }
-            if let title = dialog.suppressionTitle {
-                DialogSwitchRow(title: title, isOn: $dialog.isSuppressed)
-            }
-            VStack(spacing: 8) {
-                ForEach(dialog.actions.rows, id: \.self) { row in
-                    // Titles too long for one row stack, the main button first: they ran off the card's edges.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 10) { buttons(row, keepTitles: true) }
-                        VStack(spacing: 8) { buttons(dialog.actions.stackedOrder.filter(row.contains)) }
-                    }
+        DialogCard(width: dialog.width, palette: dialog.palette) {
+            DialogScrollContent(width: dialog.width - 2 * DialogMetrics.inset, maximumHeight: max(140, (NSScreen.main?.visibleFrame.height ?? 800) - 250)) {
+                VStack(alignment: .leading, spacing: 0) {
+                    DialogHeading(title: dialog.title, message: dialog.message.isEmpty ? dialog.list?.heading ?? "" : dialog.message, picture: dialog.picture, link: dialog.link)
+                    if let list = dialog.list { DialogPermissionList(lines: list.lines).padding(.top, DialogMetrics.gap) }
                 }
             }
-            .fixedSize(horizontal: false, vertical: true)
+            .dialogPart(0)
+            if dialog.input != nil || !dialog.details.isEmpty {
+                VStack(spacing: DialogMetrics.rowGap) {
+                    ForEach(dialog.details, id: \.self) { DialogDetailRow(label: $0.label, value: $0.value) }
+                    if dialog.input != nil {
+                        if dialog.inputKind == .oneTimeCode { DialogCodeField(text: Binding(get: { text.wrappedValue }, set: { text.wrappedValue = VerificationCodeText.clean($0) })) }
+                        else { DialogTextField(text: text, label: dialog.inputLabel, placeholder: dialog.placeholder, letter: dialog.inputLetter, kind: dialog.inputKind) }
+                    }
+                }
+                .dialogPart(1)
+            }
+            if let title = dialog.suppressionTitle { DialogTickRow(title: title, isOn: $dialog.isSuppressed).dialogPart(1) }
+            Group {
+                if let progress = dialog.progress { DialogProgressBar(progress: progress) } else { answers }
+            }
+            .dialogPart(2)
         }
-        .padding(DialogMetrics.inset)
-        .frame(width: dialog.width)
+    }
+
+    private var answers: some View {
+        VStack(spacing: DialogMetrics.rowGap) {
+            ForEach(dialog.actions.rows, id: \.self) { row in
+                // Titles too long for one row stack, the main button first: they ran off the card's edges.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: DialogMetrics.rowGap) { buttons(row, keepTitles: true) }
+                    VStack(spacing: DialogMetrics.rowGap) { buttons(dialog.actions.stackedOrder.filter(row.contains)) }
+                }
+            }
+        }
         .fixedSize(horizontal: false, vertical: true)
-        .modifier(DialogSurface())
-        .environment(\.dialogPalette, dialog.palette)
     }
 
     private func buttons(_ order: [Int], keepTitles: Bool = false) -> some View {
         ForEach(order, id: \.self) { index in
-            // With nothing to choose there is nothing to point at: one grey button.
             DialogButton(title: dialog.actions.buttons[index].title, key: dialog.actions.key(at: index), enabled: dialog.isEnabled(at: index),
-                         kind: dialog.actions.buttons.count == 1 ? .grey : dialog.actions.kind(at: index), fills: true, keepsTitle: keepTitles) { dialog.select(index) }
+                         kind: dialog.actions.kind(at: index), size: .dialog, fills: true, keepsTitle: keepTitles, leads: true) { dialog.select(index) }
         }
     }
 }
 
-/// A dialog's heading and what it lists.
-private struct AppDialogDetails: View {
-    let dialog: AppDialog
+/// A download filling a button's place, its words turned over where it has come to.
+private struct DialogProgressBar: View {
+    let progress: AppDialog.Progress
     @Environment(\.dialogPalette) private var palette
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DialogMetrics.gap) {
-            if dialog.icon.isCentred { centred } else {
-                HStack(alignment: .center, spacing: 12) {
-                    DialogHeading(title: dialog.title, message: dialog.message) { lead }
-                    if let link = dialog.link { DialogLinkButton(link: link) }
-                }
-            }
-            if let detail = dialog.detail {
-                DialogBox(rows: [AnyView(HStack(spacing: 10) {
-                    PestoSymbol(name: detail.symbol, size: 13).foregroundStyle(Color(palette.body)).frame(width: 18)
-                    Text(detail.text).textLine(13, 18, weight: .medium).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-                    Text(detail.end).font(.system(size: 13)).foregroundStyle(Color(palette.body))
-                })])
-            }
-            if let list = dialog.list { DialogPermissionList(lines: list.lines) }
+        let shape = RoundedRectangle(cornerRadius: ButtonSize.dialog.corner, style: .continuous), part = Double(progress.percent) / 100
+        ZStack {
+            words(palette.title).background(Color(palette.button(.grey).rest))
+            words(palette.mainInk).background(Color(palette.main))
+                .mask(alignment: .leading) { GeometryReader { Rectangle().frame(width: $0.size.width * part) } }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
+        .animation(.easeOut(duration: 0.2), value: progress)
+        .frame(height: ButtonSize.dialog.height)
+        .clipShape(shape)
+        .accessibilityElement()
+        .accessibilityLabel(progress.title)
+        .accessibilityValue("\(progress.percent) percent")
     }
 
-    @ViewBuilder private var lead: some View {
-        switch dialog.icon {
-        case .tile(let symbol, let kind): DialogTile(symbol: symbol, kind: kind)
-        case .app(let image): DialogAppIcon(image: image)
-        case .centredApp, .extensionInstall: EmptyView()
+    private func words(_ ink: RGB) -> some View {
+        HStack {
+            Text(progress.title)
+            Spacer(minLength: 10)
+            Text("\(progress.percent) %").monospacedDigit()
         }
-    }
-
-    private var centred: some View {
-        VStack(spacing: 14) {
-            if case .extensionInstall(let image) = dialog.icon { ExtensionInstallIcons(extensionIcon: image) } else { DialogAppIcon().frame(height: 48) }
-            VStack(spacing: 4) {
-                Text(dialog.title).textLine(16, 21, weight: .title).tracking(-0.19).foregroundStyle(Color(palette.title)).accessibilityAddTraits(.isHeader)
-                let line = dialog.message.isEmpty ? dialog.list?.heading ?? "" : dialog.message
-                if !line.isEmpty { Text(line).textLine(13, 19).foregroundStyle(Color(palette.body)) }
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-/// "Release notes ↗" beside the title of "Pesto … is available".
-private struct DialogLinkButton: View {
-    let link: AppDialog.Link
-    @Environment(\.dialogPalette) private var palette
-
-    var body: some View {
-        Button(action: link.open) {
-            HStack(spacing: 4) {
-                Text(link.title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Color(palette.body))
-                PestoSymbol(name: "arrow.up.right", size: 8, weight: .bold).foregroundStyle(Color(palette.body))
-            }
-        }
-        .buttonStyle(PestoButtonStyle(size: .small))
-        .fixedSize()
-        .clickTarget(link.title)
-    }
-}
-
-/// Over the install sheet (bug-998): the extension's icon and an arrow to Pesto's.
-struct ExtensionInstallIcons: View {
-    let extensionIcon: NSImage?
-    @Environment(\.dialogPalette) private var palette
-
-    var body: some View {
-        HStack(spacing: 16) {
-            if let extensionIcon {
-                Image(nsImage: extensionIcon).resizable().interpolation(.high).frame(width: 56, height: 56)
-            } else {
-                // Chromium gives every extension an icon, its puzzle piece when it has none; a made-up prompt has none.
-                DialogTile(symbol: "puzzlepiece.extension", kind: .purple, size: 56)
-            }
-            PestoSymbol(name: "arrow.right", size: 17, weight: .semibold).foregroundStyle(Color(palette.faint))
-            DialogAppIcon(size: 56)
-        }
-        .padding(.top, 4)
-        .accessibilityHidden(true)
+        .font(.system(size: ButtonSize.dialog.font, weight: .semibold)).tracking(-0.08)
+        .foregroundStyle(Color(ink))
+        .padding(.horizontal, ButtonSize.dialog.padding)
+        .frame(maxHeight: .infinity)
     }
 }
 
@@ -374,7 +328,11 @@ enum DialogInputKind { case text, secure, oneTimeCode }
 struct DialogInputField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
-    let width: CGFloat
+    /// What VoiceOver calls it.
+    var name = ""
+    /// Where its text starts.
+    var leading: CGFloat = DialogMetrics.rowInset
+    var font = DialogInputContainer.usual
     var ink = NSColor.white
     var placeholderInk: NSColor?
     var kind = DialogInputKind.text
@@ -385,8 +343,9 @@ struct DialogInputField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(text: $text, onSubmit: onSubmit) }
 
     func makeNSView(context: Context) -> DialogInputContainer {
-        let container = DialogInputContainer(placeholder: placeholder, width: width, ink: ink, placeholderInk: placeholderInk, kind: kind, opensFocused: opensFocused)
+        let container = DialogInputContainer(placeholder: placeholder, leading: leading, font: font, ink: ink, placeholderInk: placeholderInk, kind: kind, opensFocused: opensFocused)
         container.onFocus = onFocus
+        if !name.isEmpty { container.field.setAccessibilityLabel(name) }
         container.field.delegate = context.coordinator
         container.field.stringValue = text
         return container
@@ -429,25 +388,29 @@ final class DialogInputContainer: NSView {
     let field: NSTextField
     private var didAutoFocus = false
     private let opensFocused: Bool
+    private let leading: CGFloat
     private var watch: NSKeyValueObservation?
     var onFocus: ((Bool) -> Void)?
 
-    init(placeholder: String, width: CGFloat, ink: NSColor = .white, placeholderInk: NSColor? = nil, kind: DialogInputKind = .text, opensFocused: Bool = true) {
+    static let usual = NSFont.systemFont(ofSize: 13.5)
+
+    init(placeholder: String, leading: CGFloat = DialogMetrics.rowInset, font: NSFont = DialogInputContainer.usual, ink: NSColor = .white, placeholderInk: NSColor? = nil, kind: DialogInputKind = .text, opensFocused: Bool = true) {
         self.opensFocused = opensFocused
         field = kind == .secure ? NSSecureTextField() : NSTextField()
-        super.init(frame: NSRect(x: 0, y: 0, width: width, height: DialogMetrics.fieldHeight))
+        self.leading = leading
+        super.init(frame: NSRect(x: 0, y: 0, width: DialogMetrics.width - 2 * DialogMetrics.inset, height: DialogMetrics.fieldHeight))
         if kind == .oneTimeCode { field.contentType = .oneTimeCode }
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 13)
+        field.font = font
         field.textColor = ink
         field.usesSingleLineMode = true
         field.cell?.isScrollable = true
         field.cell?.wraps = false
         field.placeholderAttributedString = NSAttributedString(
             string: placeholder,
-            attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: placeholderInk ?? ink.withAlphaComponent(0.45)]
+            attributes: [.font: font, .foregroundColor: placeholderInk ?? ink.withAlphaComponent(0.45)]
         )
         addSubview(field)
     }
@@ -458,9 +421,9 @@ final class DialogInputContainer: NSView {
     override func layout() {
         super.layout()
         let lineHeight = ceil(field.fittingSize.height)
-        let insetX: CGFloat = 12
-        field.frame = NSRect(x: insetX, y: floor((bounds.height - lineHeight) / 2),
-                             width: max(0, bounds.width - insetX * 2), height: lineHeight)
+        // A field keeps 2 pt of its own at each side.
+        let x = max(0, leading - 2)
+        field.frame = NSRect(x: x, y: floor((bounds.height - lineHeight) / 2), width: max(0, bounds.width - x - DialogMetrics.rowInset + 2), height: lineHeight)
     }
 
     override func viewDidMoveToWindow() {

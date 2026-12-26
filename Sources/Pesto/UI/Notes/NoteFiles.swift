@@ -152,8 +152,8 @@ enum NoteFiles {
     }
 
     static func confirmDelete(_ id: UUID, store: SidebarStore, over window: NSWindow?, close: @escaping (UUID) -> Void) {
-        let dialog = AppDialog(title: "Delete “\(document(id).title)”?", message: "The note is deleted from this Mac. You can’t undo this.",
-                               actions: [DialogAction("Delete Note", role: .destructive), .cancel], icon: .delete)
+        let dialog = AppDialog(title: "Delete “\(document(id).title)”?", message: "The note is deleted from this Mac for good.",
+                               actions: [DialogAction("Delete Note", role: .destructive), .cancel], picture: .glyph(.note))
         let delete = {
             document(id).deleted = true
             let url = Note(id: id).url

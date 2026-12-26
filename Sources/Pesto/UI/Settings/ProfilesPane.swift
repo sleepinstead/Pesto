@@ -206,9 +206,8 @@ struct ProfileDetailPane: View {
 
     private func rename(_ id: UUID?) {
         guard let window = AppDialog.parentWindow else { return }
-        let dialog = AppDialog(title: "Rename your Profile",
-                               message: "This won’t affect the names of any of the Spaces associated with this Profile.",
-                               actions: [DialogAction("Save"), .cancel], input: store.profileName(id), placeholder: "Profile name", requiresInput: true, icon: .tile("pencil", .main))
+        let dialog = AppDialog(title: "Rename Profile", actions: [DialogAction("Rename"), .cancel], input: store.profileName(id),
+                               inputLetter: ToastMessage.initial(store.profileName(id)), placeholder: "Profile name", requiresInput: true)
         dialog.present(over: window) { response in
             guard response == .alertFirstButtonReturn, let name = dialog.input else { return }
             store.renameProfile(id, to: name)
@@ -218,8 +217,8 @@ struct ProfileDetailPane: View {
     private func delete(_ profile: BrowserProfile) {
         guard let window = AppDialog.parentWindow else { return }
         let dialog = AppDialog(title: "Delete “\(profile.name)”?",
-                               message: "Deleting this Profile will permanently remove any cookies, history, preferences, and logins that belong to it.",
-                               actions: [DialogAction("Delete Profile", role: .destructive), .cancel], icon: .delete)
+                               message: "Its history, cookies and logins are deleted for good.",
+                               actions: [DialogAction("Delete Profile", role: .destructive), .cancel], picture: .letter(ToastMessage.initial(profile.name)))
         dialog.present(over: window) { response in
             if response == .alertFirstButtonReturn { store.deleteProfile(profile.id) }
         }

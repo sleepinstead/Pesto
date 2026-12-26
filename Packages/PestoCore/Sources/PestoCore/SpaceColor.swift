@@ -65,9 +65,17 @@ public enum SpaceColor: String, CaseIterable, Codable, Sendable {
 public struct SpaceDraft: Equatable, Sendable {
     public var name = ""
     public var color: SpaceColor
-    public var icon = SpaceIcon.symbol("square.stack.3d.up.fill")
+    public var icon = SpaceIcon.symbol(SpaceDraft.symbols[0])
+    /// Its logins and history, nil for the default profile's.
+    public var profileID: UUID?
 
-    public init(color: SpaceColor) { self.color = color }
+    /// The icons the dialog offers; the picker has the rest.
+    public static let symbols = ["leaf", "book", "house", "bag", "heart", "music.note", "star"]
+
+    public init(color: SpaceColor, profileID: UUID? = nil) {
+        self.color = color
+        self.profileID = profileID
+    }
 
     public var title: String { Space.limitedTitle(name.trimmingCharacters(in: .whitespacesAndNewlines)) }
     public var canCreate: Bool { !title.isEmpty }

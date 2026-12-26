@@ -4,7 +4,6 @@ import QuartzCore
 /// The home page's motion: springs on Core Animation (PestoCore HomeMotion), none under Reduce Motion.
 @MainActor
 enum HomeAnim {
-    static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     /// `keyPath` of `layer` becomes `to`, on `spring` from what shows now (or from `from`), `delay` seconds after `at`
     /// (CACurrentMediaTime's clock) or after now.
@@ -16,7 +15,7 @@ enum HomeAnim {
         CATransaction.setDisableActions(true)
         layer.setValue(to, forKeyPath: keyPath)
         CATransaction.commit()
-        guard !reduceMotion, layer.delegate == nil || (layer.delegate as? NSView)?.window != nil else { return }
+        guard !ReduceMotion.isOn, layer.delegate == nil || (layer.delegate as? NSView)?.window != nil else { return }
         let a = CASpringAnimation(keyPath: keyPath)
         a.mass = 1
         a.stiffness = s.stiffness
@@ -299,8 +298,7 @@ class HomeSiteControl: NSView {
     @objc private func addWebsite() { onAddWebsite?() }
     @objc private func openBehind() { onOpen?(.command) }
     @objc private func copyLink() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(CleanURL.withoutTrackers(site.url), forType: .string)
+        AppDelegate.copy(CleanURL.withoutTrackers(site.url))
     }
     @objc private func hide() { onHide?() }
     @objc private func pin() { onPin?() }

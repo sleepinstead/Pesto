@@ -357,10 +357,13 @@ final class FolderPreviewPanel: InWindowPanel {
 
     func present(beside side: SidebarSide) {
         self.side = side
+        // Back while it fades: it goes on from what shows of it.
+        let leaving = dismissal != nil && isVisible
         dismissal = nil
         ignoresMouseEvents = false
         if let layer = preview.layer {
-            animate(layer, from: (hiddenTransform(of: layer), 0), to: (CATransform3DIdentity, 1))
+            let shown = leaving ? layer.presentation() : nil
+            animate(layer, from: (shown?.transform ?? hiddenTransform(of: layer), shown?.opacity ?? 0), to: (CATransform3DIdentity, 1))
         }
         orderFront(nil)
     }
@@ -449,9 +452,6 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
     private var items: [FolderPreviewItem] = []
     private var shown: [FolderPreviewItem] = []
     private var selected = 0
-    /// Tests: where the pointer rests, in window points, in place of the real one. It stays
-    /// until a test closes the preview, so a real pointer reopening it changes nothing.
-    private var debugPointerAt: NSPoint?
 
     init() {
         super.init(frame: NSRect(x: 0, y: 0, width: FolderPreviewMetrics.width, height: 200))
@@ -649,7 +649,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         var row: Int?
         if let w = window, w.isVisible {
             let clip = scroll.contentView
-            let p = clip.convert(debugPointerAt ?? w.mouseLocationOutsideOfEventStream, from: nil)
+            let p = clip.convert(w.mouseLocationOutsideOfEventStream, from: nil)
             if p.x >= clip.bounds.minX, p.x < clip.bounds.maxX {
                 row = FolderPreviewRows.row(atY: p.y - clip.bounds.minY, offset: clip.bounds.minY,
                                             height: clip.bounds.height, count: rows.count)
@@ -666,8 +666,7 @@ final class FolderPreviewView: NSView, NSTextFieldDelegate {
         m.autoenablesItems = false
         c.extended = true
         MenuItems.add(m, action: "copyURL", title: "Copy Link") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(CleanURL.withoutTrackers(item.url), forType: .string)
+            AppDelegate.copy(CleanURL.withoutTrackers(item.url))
         }
         MenuItems.add(m, "Open in Split View") { c.openInSplitView(item.id) }
         MenuItems.add(m, action: "duplicateTab", title: "Duplicate") { c.duplicate(item.id) }

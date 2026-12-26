@@ -118,7 +118,7 @@ extension LittleWindowController {
         let others = app.littleWindows.filter { other in
             guard other !== self, let w = other.window else { return false }
             return LittleWindowReturn.canTakeKeyboard(isPeek: other.isPeek, visible: w.isVisible, miniaturized: w.isMiniaturized,
-                                                      onActiveSpace: w.isOnActiveSpace && !other.debugOnOtherDesktop)
+                                                      onActiveSpace: w.isOnActiveSpace)
         }
         guard !others.isEmpty else { return nil }
         let order = (NSWindow.windowNumbers(options: []) ?? []).map(\.intValue)
@@ -177,11 +177,16 @@ extension LittleWindowController {
         browser?.exitFullscreen()
     }
 
+    func window(_ window: NSWindow, willPositionSheet sheet: NSWindow, using rect: NSRect) -> NSRect {
+        guard sheet is DialogPanel else { return rect }
+        return DialogPlacement.line(for: sheet.frame.size, page: shell.convert(shell.page.frame, to: nil), window: window.frame.size)
+    }
+
     func windowDidResize(_ notification: Notification) {
         guard let window, (notification.object as? NSWindow) === window, !window.styleMask.contains(.fullScreen) else { return }
         if commandBar.isOpen { positionCommandPanel() }
         if popup != nil { closePopup() }
-        // A toast that stays (the slow-response notice) keeps to the top right.
+        // A toast that stays (the slow-response notice) keeps its place.
         toast.follow(page: toastPage, in: window)
     }
 

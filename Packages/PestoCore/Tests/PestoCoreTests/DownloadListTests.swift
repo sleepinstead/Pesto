@@ -57,31 +57,6 @@ struct DownloadListTests {
         #expect(rows.map(\.name) == ["a", "b", "d"])
     }
 
-    /// A download that stopped receiving doesn't keep the bin over the sidebar's buttons: two sat
-    /// at "0 bytes" with no file name, and the bin stayed for good. Chromium reporting it again,
-    /// unchanged, doesn't count as moving.
-    @Test(.bug(id: "bug-491"))
-    func stuckDownloadDoesNotHoldTheBin() {
-        var stuck = live(1, "", at: 0)
-        stuck.received = 0
-        #expect(DownloadList.holdsBin([stuck], now: t0.addingTimeInterval(29)))
-        stuck.updated = t0.addingTimeInterval(3599)
-        #expect(!DownloadList.holdsBin([stuck], now: t0.addingTimeInterval(30)))
-        #expect(!DownloadList.holdsBin([stuck], now: t0.addingTimeInterval(3600)))
-        // One still receiving holds it, next to the stuck one.
-        #expect(DownloadList.holdsBin([stuck, live(2, "big.dmg", at: 3590)], now: t0.addingTimeInterval(3600)))
-    }
-
-    /// A paused download hears nothing until it resumes, and still holds the bin (bug-272); one that
-    /// ended doesn't.
-    @Test func pausedHoldsTheBinEndedDoesNot() {
-        var paused = live(1, "big.dmg", at: 0)
-        paused.paused = true
-        #expect(DownloadList.holdsBin([paused], now: t0.addingTimeInterval(3600)))
-        #expect(!DownloadList.holdsBin([live(2, "broken.iso", at: 0, failed: true)], now: t0))
-        #expect(!DownloadList.holdsBin([], now: t0))
-    }
-
     /// Chromium went quiet about a running download (no bytes for a while: a slow server, several
     /// downloads sharing one, Safe Browsing's check at the end). With Safe Browsing on, the engine writes
     /// it to "Unconfirmed <n>.crdownload", so neither the file nor <file>.crdownload is there yet: that

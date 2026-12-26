@@ -86,13 +86,61 @@ enum PageDialogTests {
         wait("Chromium took its dialog down but the card stayed") { !NSApp.windows.contains { $0 is DialogPanel && $0.isVisible } }
         require(answers.count == 2, "a dialog Chromium took down answered the page")
 
+        let returned = checkDim(of: page, in: window) { ask("example.test says", "Hello", "OK", "Cancel") }
+        returned?.select(0)
+        wait("a dialog that came back did not answer the page") { answers.count == 3 }
+        require(answers.last == .alertFirstButtonReturn, "a dialog that came back gave the page another answer")
+        wait("the window stayed dimmed after the answer") { !isDimmed(window) }
+
         checkChromiumsAlerts(over: window)
 
         _ = ask("example.test says", "Hello", "OK", nil)
         window.close()
-        wait("closing the window did not answer the page") { answers.count == 3 }
+        wait("closing the window did not answer the page") { answers.count == 4 }
         require(answers.last == .abort, "closing the window pressed OK")
         print("Page dialogs passed")
+    }
+
+    /// macOS's grey over all of `window` while a sheet is up on it or on a window over it.
+    static func isDimmed(_ window: NSWindow) -> Bool {
+        window.contentView?.superview?.subviews.contains { $0.className.contains("Dimming") && !$0.isHidden } == true
+    }
+
+    /// The dim goes with the page's dialog when another tab is selected, and comes back with it. The dialog, still up, is returned.
+    // promise: bug-2304 bug-2318
+    static func checkDim(of page: NSView, in window: NSWindow, ask: () -> PestoPageDialogSheet) -> AppDialog? {
+        let view = ask()
+        let dialog = AppDialog.presented
+        wait("a page's dialog did not dim its window") { isDimmed(window) }
+        page.isHidden = true
+        wait("the window stayed dimmed after its page was hidden") { !isDimmed(window) }
+        // Another dialog in the meantime has a dim of its own.
+        let other = AppDialog(title: "Another dialog")
+        other.present(over: window) { _ in }
+        wait("another dialog did not dim the window") { isDimmed(window) }
+        func colored(_ layer: CALayer?) -> Bool { layer.map { ($0.backgroundColor != nil && !$0.bounds.isEmpty) || ($0.sublayers ?? []).contains(where: colored) } ?? false }
+        wait("the dim has no colour") { window.contentView?.superview?.subviews.contains { $0.className.contains("Dimming") && colored($0.layer) } == true }
+        other.close()
+        // It was gone from one frame to the next, a jump of light over the whole window. What shows of it fades (bug-2318).
+        let fades = window.contentView?.superview?.layer?.sublayers?.contains { $0.animation(forKey: "dim") != nil && $0.zPosition > 0 && $0.sublayers?.isEmpty == false } == true
+        require(fades || ReduceMotion.isOn, "the dim went without a fade")
+        wait("the window stayed dimmed after another dialog") { window.attachedSheet == nil && !isDimmed(window) }
+        page.isHidden = false
+        wait("the dim did not come back with the page's dialog") { sheet(in: window)?.isVisible == true && isDimmed(window) }
+
+        // A page dragged to another window takes its dialog along and leaves no dim behind.
+        let second = NSWindow(contentRect: window.frame, styleMask: .titled, backing: .buffered, defer: false)
+        second.isReleasedWhenClosed = false
+        second.orderBack(nil)
+        let home = page.superview
+        second.contentView!.addSubview(page)
+        wait("the dialog did not follow its page to another window") { sheet(in: second)?.isVisible == true }
+        wait("the window a page left stayed dimmed") { !isDimmed(window) }
+        home?.addSubview(page)
+        wait("the dim did not come back to the page's first window") { sheet(in: window)?.isVisible == true && isDimmed(window) }
+        second.close()
+        require(view.window === window, "the page's dialog lost its page")
+        return dialog
     }
 
     /// "Leave site?" and "Reload site?", which Chromium shows apart from the page.

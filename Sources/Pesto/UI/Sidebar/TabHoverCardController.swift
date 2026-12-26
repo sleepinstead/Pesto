@@ -30,7 +30,7 @@ final class TabHoverCardController {
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { if !SpaceListView.hasDebugPointer { self?.dismiss() } }
+                MainActor.assumeIsolated { self?.dismiss() }
             },
             center.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] note in
                 MainActor.assumeIsolated {
@@ -100,8 +100,8 @@ final class TabHoverCardController {
     }
 
     // The background test's pointer stays in the list, even when the real pointer crosses the card.
-    fileprivate func pointerEnteredCard() { if !SpaceListView.hasDebugPointer { closeWork?.cancel() } }
-    fileprivate func pointerLeftCard() { if !SpaceListView.hasDebugPointer { scheduleClose() } }
+    fileprivate func pointerEnteredCard() { closeWork?.cancel() }
+    fileprivate func pointerLeftCard() { scheduleClose() }
 
     private func cancelShow() {
         showWork?.cancel()
@@ -117,7 +117,7 @@ final class TabHoverCardController {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.closeWork = nil
-                if !SpaceListView.hasDebugPointer, let panel = self.panel, panel.cardFrame.contains(NSEvent.mouseLocation) { return }
+                if let panel = self.panel, panel.cardFrame.contains(NSEvent.mouseLocation) { return }
                 if self.anchor?.isHovered == true { return }
                 self.close(animated: true)
             }
@@ -143,6 +143,7 @@ final class TabHoverCardController {
     /// window, or the window is closing): nothing is up or on its way.
     private func show(_ row: TabRowView) {
         next = nil
+        let replaces = panel != nil
         close(animated: false)
         guard let list = row.list, let window = row.window, window.isVisible, let m = row.model,
               let tab = list.tabHoverCardTab(row) else { return dismiss() }
@@ -166,7 +167,7 @@ final class TabHoverCardController {
                                        windowMaxY: bounds.maxY, inset: FolderPreviewMetrics.windowInset)
         p.place(cardTopLeft: NSPoint(x: x, y: top))
         window.addChildWindow(p, ordered: .above)
-        p.open()
+        p.open(grows: !replaces)
         panel = p
         anchor = row
         self.slots = slots

@@ -90,7 +90,6 @@ enum StoreTests {
             { try safariImportReport() },
             { try yabImport() },
             { try yabOwnIcons() },
-            { pinPickerReadsTheImportsIconStores() },
             { iconFilesAreDecodedSmall() },
             { faviconDatabaseLookup() },
             { try chromiumAndFirefoxPlansBringIcons() },
@@ -117,6 +116,7 @@ enum StoreTests {
             { tabSleepCadence() },
             { tabRestTimes() },
             { integrity() },
+            { splittingWithAPaneLeavesNoSplitOfOne() },
             { stampsUseTheClock() },
             { visitsRememberTheirProfile() },
             { littleWindowArchiveKeepsItsProfile() },
@@ -153,7 +153,6 @@ enum StoreTests {
             { removedFavoriteComesBackOnUndo() },
             { profileTabsSpaceBySpace() },
             { newDocumentApps() },
-            { themePreview() },
             { pageThemeAndCookieCSS() },
             { try arcSpacesWithoutAThemeShareOneDefault() },
             { try arcFolderIconsImport() },
@@ -1896,14 +1895,6 @@ enum StoreTests {
                "two tabs on one host keep their different icons after the import")
     }
 
-    /// The onboarding pin picker shows each site's icon from the stores the import reads: Yab's own
-    /// icons/ folder before its Favicons databases.
-    private static func pinPickerReadsTheImportsIconStores() {
-        let found = ImportSource.allCases.first { $0.id == "yab" }?.favicons(hosts: ["mail.example.com", "design.example.com"]) ?? [:]
-        expect(found["mail.example.com"] != nil, "a site Yab has an icon file for shows it in the pin picker")
-        expect(found["design.example.com"] == nil, "a site with no icon anywhere shows none")
-    }
-
     /// Icon files come from other browsers' stores and, for unit 2, from sites: a bitmap is shrunk
     /// without being decoded at the size it claims, so a 20000 px PNG of a few KB costs nothing.
     private static func iconFilesAreDecodedSmall() {
@@ -2613,6 +2604,88 @@ enum StoreTests {
                "a hidden page sleeps after 4 hours, with no setting to turn on, Arc's timeToDiscardTab")
         expect(TabSleepPolicy.protectedRecentTabs == 10 && TabSleepPolicy.timer(AppSettings().tabSleepAfter).keepsRecentTabs,
                "the 10 tabs used last keep their pages, Arc's protectedLRUTabCount")
+    }
+
+    // promise: bug-2309
+    /// A tab split with a pane of another split leaves that one whole: down to one page, it is a tab again.
+    @MainActor
+    private static func splittingWithAPaneLeavesNoSplitOfOne() {
+        let store = AppComposition(clock: ManualScheduler()).store
+        let tabs = (0..<3).map { store.createTab(url: "https://example.com/\($0)").id }
+        let first = store.createSplit(with: [tabs[0], tabs[1]])!.id
+        let second = store.createSplit(with: [tabs[2], tabs[0]])!.id
+        expect(store.item(first) == nil && store.item(second)?.children == [tabs[2], tabs[0]] && store.splitContaining(tabs[1]) == nil,
+               "the page left behind is a tab of its own")
+        expect(store.integrityProblems().isEmpty, "and the sidebar stays sound")
+    }
+
+    // promise: bug-2308
+    /// Thousands of changes in a random order, the same ones every run: the sidebar is sound after each of them.
+    @MainActor
+    private static func aRandomWalkKeepsTheSidebarSound() {
+        for seed in UInt64(1)...12 {
+            var state = seed
+            func roll(_ n: Int) -> Int {
+                state &+= 0x9E37_79B9_7F4A_7C15
+                var z = state
+                z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+                z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+                return Int((z ^ (z >> 31)) % UInt64(n))
+            }
+            let store = AppComposition(clock: ManualScheduler()).store
+            store.createSpace(title: "Work", emoji: "")
+            let windows = [store.activeWindowID, store.addWindow(spaceID: store.spaceOrder[0], frame: nil).id]
+            func any(_ ids: [UUID]) -> UUID? { ids.isEmpty ? nil : ids.sorted { $0.uuidString < $1.uuidString }[roll(ids.count)] }
+            func rows(_ isRight: (SidebarItem) -> Bool) -> [UUID] { store.items.values.filter { isRight($0) }.map(\.id) }
+            var steps: [String] = []
+            for step in 0..<350 {
+                store.activeWindowID = windows[roll(2)]
+                let tab = any(rows(\.isTab)), other = any(rows(\.isTab)), space = store.spaceOrder[roll(store.spaceOrder.count)]
+                let inner = any(rows { $0.container == nil && !$0.isTab }), row = any(rows { $0.container == nil })
+                let home = store.space(space)!, place = [home.favoritesContainerID, home.pinnedContainerID, home.todayContainerID][roll(3)]
+                // As the sidebar drops: the window is on the space it lands in.
+                func drop(_ ids: [UUID], into parent: UUID, _ move: () -> Void) {
+                    if let there = store.spaceID(ofItem: parent) { store.focusSpace(there) }
+                    let tabs = ids.flatMap { store.item($0)?.isTab == true ? [$0] : store.tabs(under: $0).map(\.id) }
+                    move()
+                    for id in tabs { store.tookTab(id, into: store.activeWindowID) }
+                }
+                let kind = roll(30)
+                switch kind {
+                case 0...3: store.createTab(url: "https://example.com/\(step)", in: space, pinned: roll(3) == 0, select: roll(2) == 0)
+                case 4: if let tab { store.archiveTab(tab, reason: .manual) }
+                case 5: store.reopenLastArchived()
+                case 6: if let tab { store.togglePinned(tab) }
+                case 7: if let tab { store.addToFavorites(tab) }
+                case 8: if let tab { store.removeFromFavorites(tab) }
+                case 9: if let tab, let other, tab != other { store.createSplit(with: [tab, other]) }
+                case 10: if let tab, let other, tab != other { drop([tab], into: other) { store.combineIntoSplit(tab, onto: other, leading: roll(2) == 0) } }
+                case 11: if let tab { store.addEmptyPane(nextTo: tab, url: "https://example.com/pane") }
+                case 12: if let tab { store.separateFromSplit(tab) }
+                case 13: if let inner, store.item(inner)?.isSplit == true { store.separateAll(inner) }
+                case 14: if let row { drop([row], into: place) { store.moveItem(row, to: place, index: roll(5)) } }
+                case 15: if let row, let inner { drop([row], into: inner) { store.moveItem(row, to: inner, index: roll(4)) } }
+                case 16: if let row, let tab { drop([row, tab], into: place) { store.moveItems([row, tab], to: place, index: roll(3)) } }
+                case 17: store.createFolder(named: "Folder", in: home.pinnedContainerID)
+                case 18: if let tab, let there = store.spaceID(ofItem: tab) { store.focusSpace(there); store.createFolder(with: [tab]) }
+                case 19: if let inner, store.item(inner)?.isFolder == true { store.deleteFolder(inner) }
+                case 20: if let tab { store.moveTab(tab, toSpace: space) }
+                case 21: if let tab { store.duplicateTab(tab) }
+                case 22: if let inner, store.item(inner)?.isSplit == true { store.duplicateSplit(inner) }
+                case 23: if let tab { store.closePinnedTab(tab, wasOpen: roll(2) == 0) }
+                case 24: if let tab { store.removeFavorite(tab) }
+                case 25: store.undoRemoveFavorite()
+                case 26: store.reopenLastClosed()
+                case 27: if let tab { store.selectTab(tab) } else { store.focusSpace(space) }
+                case 28: store.setFavoritesShared(roll(2) == 0)
+                default:
+                    if store.spaceOrder.count > 2 { store.deleteSpace(space) } else { store.createSpace(title: "Space \(step)", emoji: "") }
+                }
+                steps.append("\(kind)")
+                let problems = store.integrityProblems()
+                expect(problems.isEmpty, "seed \(seed), step \(step), after \(steps.suffix(6).joined(separator: " ")): \(problems)")
+            }
+        }
     }
 
     /// The integrity check stays quiet through ordinary changes and names a broken link.
@@ -3548,42 +3621,6 @@ enum StoreTests {
         expect(store.cookieBannerCSS?.contains("#onetrust-banner-sdk") == true && store.cookieBannerCSS(item: tab.id) == store.cookieBannerCSS,
                "on: the banner rules, for a tab and a Little Window alike")
         store.settings.blockCookieBanners = false
-    }
-
-    // promise: bug-170
-    /// The theme editor (bug-170): a change shows at once but goes to disk only when the editor
-    /// commits; Escape or Cancel puts the stored theme back, and a save in between keeps it off disk.
-    @MainActor
-    private static func themePreview() {
-        let store = AppComposition(clock: ManualScheduler()).store
-        let id = store.focusedSpace.id, stored = store.focusedSpace.theme
-        let red = SpaceThemeVariants.theme(key: ["#F25E6B"], intensity: 0.8, noise: 0, appearance: "light")
-        func savedTheme() -> SpaceTheme? {
-            store.save()
-            store.flushSaves()
-            let d = JSONDecoder()
-            d.dateDecodingStrategy = .iso8601
-            let doc = try? d.decode(SidebarDocument.self, from: Data(contentsOf: AppPaths.file("sidebar.json")))
-            return doc?.spaces.first { $0.id == id }?.theme
-        }
-        store.previewTheme(red, forSpace: id)
-        expect(store.space(id)?.theme == red, "a previewed theme shows at once")
-        store.rename(store.createTab(url: "https://example.com/during").id, to: "During")
-        expect(savedTheme() == stored, "a save while the editor is open writes the stored theme")
-        store.endThemePreview(forSpace: id, keep: false)
-        expect(store.space(id)?.theme == stored, "Escape puts the stored theme back")
-        let blue = SpaceThemeVariants.theme(key: ["#6CBAD9"], intensity: 0.8, noise: 0, appearance: "light")
-        store.previewTheme(red, forSpace: id)
-        store.previewTheme(blue, forSpace: id)
-        store.endThemePreview(forSpace: id, keep: false)
-        expect(store.space(id)?.theme == stored, "several changes undo to the theme from before the editor opened")
-        store.previewTheme(blue, forSpace: id)
-        store.endThemePreview(forSpace: id, keep: true)
-        expect(store.space(id)?.theme == blue && savedTheme() == blue, "a commit keeps the theme and writes it")
-        store.previewTheme(red, forSpace: id)
-        if var s = store.space(id) { s.title = "Saved"; s.theme = red; store.updateSpace(s) }
-        store.endThemePreview(forSpace: id, keep: false)
-        expect(store.space(id)?.theme == red && savedTheme() == red, "Save in the sheet writes the theme and ends the preview")
     }
 
     /// Tabs on one host keep their own icons (bug-211: every AWS console or localhost tab
@@ -4663,7 +4700,7 @@ enum StoreTests {
     private static func tidyGroup(in store: SidebarStore, space title: String) -> (sid: UUID, group: UUID, inside: [UUID], loose: UUID)? {
         let sid = store.createSpace(title: title, emoji: "🧹").id
         for i in 0..<3 { store.createTab(url: "https://example.org/\(title)/\(i)", in: sid, select: false) }
-        let loose = store.looseTodayTabs(sid).map(\.id)
+        let loose = (store.space(sid).map { store.children(of: $0.todayContainerID) } ?? []).filter(\.isTab).map(\.id)
         group(Array(loose.prefix(2)), named: "Reading", in: store, sid)
         guard let group = store.tabGroups(in: sid).first, let inside = store.item(group.id)?.children, inside.count == 2 else { return nil }
         return (sid, group.id, inside, loose[2])
@@ -5209,7 +5246,7 @@ enum StoreTests {
         expect(list(pinned) == [pins[0], pins[2], pins[1]], "a pinned tab restored from the Library goes to the end of Pinned")
         store.moveItem(pins[1], to: pinned, index: 1)
 
-        // Folders live in Pinned (createFolder(combining:with:)).
+        // Folders live in Pinned.
         let folder = store.createFolder(named: "Kept", in: pinned, index: 0).id
         let inFolder = ["x", "y", "z"].map { store.createTab(url: "https://example.com/here-\($0)", in: sid, parent: folder).id }
         expect(list(folder) == inFolder, "with new tabs at the bottom, a folder fills in order")
@@ -6176,7 +6213,7 @@ enum StoreTests {
     private static var apart: [(name: String, run: @MainActor () -> Void)] {
         [("syncKeepsATabSeenOnTheOtherMac", syncKeepsATabSeenOnTheOtherMac),
          ("syncKeepsATabSeenHereThatTheOtherMacArchivedFirst", syncKeepsATabSeenHereThatTheOtherMacArchivedFirst),
-         ("syncEasels", syncEasels)]
+         ("syncEasels", syncEasels), ("aRandomWalkKeepsTheSidebarSound", { aRandomWalkKeepsTheSidebarSound() })]
     }
 
     /// A tab closed on one Mac came back (reported by a user, 13 Nov 2026). The other Mac still
@@ -8744,6 +8781,23 @@ enum StoreTests {
         expect(store.selectedTabID(window: main) == stays.id && store.selectedTabID(window: third) == stays.id,
                "a window on the same space keeps it open")
         store.removeWindow(third)
+
+        // Held over another space's icon until the window went there, then let go in its list (bug-2308): the space it left
+        // goes back to the tab shown before, not to one it no longer lists. A folder takes the open tab in it along.
+        let away = store.createSpace(title: "Tear Away", emoji: "").id
+        let before = store.createTab(url: "https://example.com/before", in: home, window: main)
+        store.hasPage = { _ in true }
+        for inFolder in [false, true] {
+            store.focusSpace(home, window: main)
+            store.selectTab(before.id, window: main)
+            let open = store.createTab(url: "https://example.com/held", in: home, pinned: inFolder, window: main)
+            let row = inFolder ? store.createFolder(with: [open.id]).id : open.id
+            store.focusSpace(away, window: main)
+            store.moveItem(row, to: store.space(away)!.pinnedContainerID, index: 0)
+            store.tookTab(row, into: main)
+            expect(store.spaceID(ofItem: open.id) == away && store.selectedTabID(in: home, window: main) == before.id,
+                   "the space it left shows the tab from before")
+        }
 
         // Arc 1.172's Move to…: the tabs go to the top of the space's Today, the window lets go of
         // the open one (AppDelegate opens it in the main window), and closing it leaves them there.

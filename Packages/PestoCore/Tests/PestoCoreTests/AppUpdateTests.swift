@@ -107,7 +107,7 @@ struct AppUpdateTests {
         func status(_ s: AppUpdateState, daysAgo: Double? = nil) -> String { s.status(running: "0.1.0", last: daysAgo.map { now.addingTimeInterval(-$0 * 86_400) }, now: now) }
         #expect(status(.idle) == "0.1.0 · Not checked yet" && status(.idle, daysAgo: 0) == "0.1.0 · Checked today")
         #expect(status(.idle, daysAgo: 1) == "0.1.0 · Checked yesterday" && status(.idle, daysAgo: 4) == "0.1.0 · Checked 4 days ago")
-        #expect(status(.available(found)) == "0.2.0 is available" && AppUpdateState.available(found).button == "Update…")
+        #expect(status(.available(found)) == "0.2.0 is available" && AppUpdateState.available(found).button == "Update")
         #expect(status(.downloading(found, 40)) == "Downloading… 40%" && AppUpdateState.downloading(found, 40).isBusy)
         #expect(status(.ready(found)) == "0.2.0 is ready" && AppUpdateState.ready(found).button == "Restart")
     }
@@ -151,7 +151,7 @@ struct UpdateNoticeTests {
 
     @Test func eachStepOfAnUpdateHasItsOwnNotice() {
         let available = UpdateNotice.current(replacedBy: nil, update: .available(release), dismissed: [])
-        #expect(available?.detail == "0.2.0" && available?.button == "Update…" && available?.toast == "Pesto 0.2.0 is available")
+        #expect(available?.detail == "0.2.0" && available?.button == "Update" && available?.toast.spoken == "Pesto 0.2.0")
         #expect(UpdateNotice.current(replacedBy: nil, update: .checking, dismissed: []) == nil)
         #expect(UpdateNotice.current(replacedBy: nil, update: .downloading(release, 35), dismissed: [])?.detail == "35%")
         // Put away as available, it still says when it is ready.

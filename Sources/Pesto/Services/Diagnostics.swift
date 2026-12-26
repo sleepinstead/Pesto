@@ -107,7 +107,7 @@ enum Diagnostics {
         }
         try? fm.removeItem(at: staging)
         guard status == 0, fm.fileExists(atPath: destination.path) else {
-            let alert = AppDialog(title: "Pesto couldn’t save the diagnostics", message: "Try another folder.")
+            let alert = AppDialog(title: "Pesto couldn’t save the diagnostics", message: "Try another folder.", picture: .problem)
             alert.runModal()
             return
         }

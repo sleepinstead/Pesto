@@ -61,6 +61,8 @@ final class SidebarJumpPill: NSView {
         edge = newEdge
         needsLayout = true
         if newEdge != nil {
+            // Back while it fades out: it goes on from what shows of it.
+            let shown = isHidden ? 0 : self.layer?.presentation()?.opacity ?? 1
             isHidden = false
             alphaValue = 1
             guard animated, appearing else { return }
@@ -68,10 +70,11 @@ final class SidebarJumpPill: NSView {
             // In from the edge it points at, sprung: Arc's disc rises 4 pt as it scales up past its size and settles.
             layoutSubtreeIfNeeded()
             let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 0
+            fade.fromValue = shown
             fade.toValue = 1
             fade.duration = 0.12
             layer.add(fade, forKey: "fade")
+            guard shown == 0, !ReduceMotion.isOn else { return }
             let grow = CASpringAnimation(perceptualDuration: 0.25, bounce: 0.3)
             grow.keyPath = "transform.scale"
             grow.fromValue = 0.75

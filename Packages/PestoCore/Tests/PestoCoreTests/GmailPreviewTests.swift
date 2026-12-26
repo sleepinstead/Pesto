@@ -69,4 +69,11 @@ struct GmailPreviewTests {
     @Test func otherSitesHaveNone() {
         #expect(GmailPreview.feedURL(for: "https://www.youtube.com/") == nil)
     }
+
+    /// A subject that itself says "&lt;b&gt;" was decoded twice and read "<b>".
+    @Test(.bug(id: "bug-2321"))
+    func escapedTextIsDecodedOnce() {
+        let xml = "<feed><fullcount>1</fullcount><entry><title>Use &amp;lt;b&amp;gt; &amp; &quot;i&quot;</title></entry></feed>"
+        #expect(GmailPreview.parse(xml)?.mails.first?.subject == "Use &lt;b&gt; & \"i\"")
+    }
 }

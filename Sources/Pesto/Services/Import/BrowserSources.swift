@@ -198,11 +198,6 @@ struct ImportSource: Identifiable, Hashable {
         }
     }
 
-    /// Each host's icon, from the same stores the import reads.
-    func favicons(hosts: [String]) -> [String: NSImage] {
-        kind.iconStores(dataDir: dataDir).icons(hosts: hosts).compactMapValues { FaviconCache.png($0).flatMap(NSImage.init(data:)) }
-    }
-
     func extensions() -> [ImportableExtension] {
         switch kind {
         case .arc, .dia, .yab, .ardia, .phi, .crest, .chromium: return ExtensionImporter.extensions(inUserData: dataDir)

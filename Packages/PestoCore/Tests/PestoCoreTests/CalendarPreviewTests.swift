@@ -64,13 +64,6 @@ struct CalendarPreviewTests {
         #expect([0, 8, 11, 12, 13, 23].map(CalendarPreview.hourLabel) == ["12 AM", "8 AM", "11 AM", "12 PM", "1 PM", "11 PM"])
     }
 
-    @Test func theCardOpensAtTheCurrentHour() {
-        let morning = CalendarPreview.initialScroll(now: Self.at(8, 32), calendar: Self.utc, hourHeight: 42)
-        let midnight = CalendarPreview.initialScroll(now: Self.at(0, 5), calendar: Self.utc, hourHeight: 42)
-        #expect(morning == 323)
-        #expect(midnight == 0)
-    }
-
     @Test func overlappingEventsShareTheRow() {
         let a = CalendarPreview.Event(title: "A", start: Self.at(9), end: Self.at(10))
         let b = CalendarPreview.Event(title: "B", start: Self.at(9, 30), end: Self.at(11))

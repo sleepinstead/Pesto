@@ -462,7 +462,7 @@ extension SettingsSyncService {
 
     /// The user turned on iCloud sync.
     func enableICloud() -> Outcome {
-        if let cloud {
+        if cloud != nil {
             guard cloudRoute.folder == .mirror else { return .failed(cloudAvailability?.reason ?? "iCloud is not available on this Mac.") }
             // The zone first: a bundle another Mac saved is fetched into the mirror before this Mac looks, so the
             // question about it comes as it does with the Documents container, and nothing is written over it unasked.

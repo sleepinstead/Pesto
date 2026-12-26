@@ -122,7 +122,7 @@ button.tab:not([aria-pressed="true"]):hover { background: rgb(255 255 255 / 0.12
   .window { grid-template-columns: 128px minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ravioli { animation: settle 0.9s cubic-bezier(0.2, 1.25, 0.35, 1) both; }
+  .ravioli { animation: settle 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   @keyframes settle { from { opacity: 0; transform: translateY(-60px) rotate(9deg) scale(0.9); } }
   .slide { animation: slide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
   @keyframes slide { from { opacity: 0; transform: translateX(var(--from, 24px)); } }

@@ -16,14 +16,15 @@ extension AppDelegate {
             guard let self, let browser, let url, !url.isEmpty else { return }
             self.watchVerificationFields(in: browser, initial: false)
             guard self.verificationBrowser === browser, browser.currentURL == url else { return }
-            let action = PestoToast.Action("AutoFill", kind: .main) { [weak self, weak browser] in
+            let action = PestoToast.Action("AutoFill", kind: .main, run: { [weak self, weak browser] in
                 guard let self, let browser, self.verificationBrowser === browser, browser.currentURL == url else { return }
                 self.autoFillVerificationCode()
-            }
+            })
+            let message = ToastMessage.verificationCode(URL(string: url)?.host ?? "this site")
             if let little = self.keyLittleWindow {
-                if !little.toast.isShown { little.showToast(.verificationCode, action: action) }
+                if !little.toast.isShown { little.showToast(message, action: action) }
             } else if let main = self.main, !main.toast.isShown {
-                main.showToast(.verificationCode, action: action)
+                main.showToast(message, action: action)
             }
         }
     }
@@ -40,10 +41,9 @@ extension AppDelegate {
                 NSSound.beep()
                 return
             }
-            let dialog = AppDialog(title: "Fill verification code for \(host)?",
-                                   message: "Choose a suggested code or enter it here. Only use a code sent for this site.",
-                                   actions: [DialogAction("Fill"), .cancel], input: "", placeholder: "Verification code",
-                                   requiresInput: true, inputKind: .oneTimeCode, icon: .tile("ellipsis.message", .main))
+            let dialog = AppDialog(title: "Fill verification code?", message: "Only use a code sent for \(host).",
+                                   actions: [DialogAction("Fill"), .cancel], input: "", requiresInput: true, inputKind: .oneTimeCode,
+                                   picture: .letter(ToastMessage.initial(host)))
             dialog.present(over: window) { [weak self, weak browser] response in
                 let code = dialog.input ?? ""
                 dialog.input = ""

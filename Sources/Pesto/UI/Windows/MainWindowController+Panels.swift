@@ -136,8 +136,7 @@ extension MainWindowController {
     private func searchMenu(_ e: SearchPanelList.Entry) -> NSMenu {
         let menu = NSMenu()
         MenuItems.add(menu, "Copy URL") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(e.url, forType: .string)
+            AppDelegate.copy(CleanURL.withoutTrackers(e.url))
         }
         switch e.target {
         case .open(let id):

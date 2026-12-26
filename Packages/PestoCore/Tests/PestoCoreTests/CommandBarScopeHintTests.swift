@@ -55,6 +55,14 @@ struct CommandBarScopeHintTests {
         #expect((conn?.maxX ?? 0) + CommandBarScopeHint.hintToKeycapGap == space?.minX)
     }
 
+    /// In a narrow window the hint left room for one letter of what was typed.
+    @Test(.bug(id: "bug-2310"))
+    func theHintGoesBeforeTheTypedTextDoes() {
+        #expect(CommandBarScopeHint.leavesRoom(from: 50, to: 170))
+        #expect(!CommandBarScopeHint.leavesRoom(from: 50, to: 169))
+        #expect(!CommandBarScopeHint.leavesRoom(from: 50, to: 20))
+    }
+
     @Test(.bug(id: "bug-2048"))
     func layoutHonorsCustomGapsForHomeSearchBar() {
         let layout = CommandBarScopeHint.layout(

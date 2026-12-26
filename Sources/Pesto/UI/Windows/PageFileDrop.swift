@@ -16,7 +16,7 @@ enum PageFileDrop {
         let centre = page.convert(NSPoint(x: page.bounds.midX, y: page.bounds.midY), to: nil)
         let info = Info(pasteboard: pb, location: centre, window: window)
         let entered = page.draggingEntered(info)
-        let updated = page.draggingUpdated(info)
+        _ = page.draggingUpdated(info)
         // The renderer answers the drag over in its own time: let it decide before the drop, as a hand would.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             let again = page.draggingUpdated(info)

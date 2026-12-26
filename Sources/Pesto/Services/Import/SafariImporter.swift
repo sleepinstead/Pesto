@@ -1,4 +1,5 @@
 import Foundation
+import PestoCore
 
 // Safari keeps its data behind Full Disk Access, so Dia imports what Safari
 // exports itself (File ▸ Export Browsing Data to File…): a .zip, or the folder
@@ -116,9 +117,7 @@ enum SafariImporter {
     }
 
     private static func unescape(_ s: String) -> String {
-        s.replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
-            .replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&#39;", with: "'")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        HTMLEntities.decoded(s).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// History.json: {"history": [{"url", "title", "visit_count"}, …]}.

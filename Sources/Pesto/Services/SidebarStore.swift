@@ -11,10 +11,6 @@ final class SidebarStore {
 
     private(set) var spaces: [UUID: Space] = [:]
 
-    /// The stored theme of a space whose theme an editor is previewing (`previewTheme`): what
-    /// goes to disk until the editor saves, and what Cancel or Escape puts back.
-    @ObservationIgnored private var storedThemes: [UUID: SpaceTheme] = [:]
-
     private(set) var spaceOrder: [UUID] = []
 
     /// Profiles besides Default, in the order they were made.
@@ -630,20 +626,33 @@ extension SidebarStore {
         createTab(url: tab.url, title: tab.savedTitle, in: sid, parent: space.todayContainerID, index: 0, window: window)
     }
 
-    /// A tab that came into a window's list from another window (a tear-off, or a drop on its
-    /// sidebar): windows that had it open in another space let it go, and it opens here if it
-    /// was open there (Arc showed a dropped tab in the window it was dropped on) or `open` says
-    /// so. Windows on the same space keep it open (#4).
+    /// A row that came into a window's list from another space: a tear-off, a drop from another window's sidebar, or one held
+    /// over a space's icon until this window went there (bug-2308). Other windows that had its tab open in the space it left
+    /// let it go, and it opens here if it was open there (Arc showed a dropped tab in the window it was dropped on) or `open`
+    /// says so; here the space it left goes back to the tab shown before. Windows on the same space keep it open (#4).
     func tookTab(_ id: UUID, into window: UUID, open: Bool = false) {
-        guard let sid = spaceID(ofItem: id), sid == focusedSpaceID(window: window) else { return }
-        var wasOpen = open
+        let sid = focusedSpaceID(window: window)
+        guard isInSpace(id, sid) else { return }
+        let tabs = items[id]?.isTab == true ? paneTabIDs(for: id) : self.tabs(under: id).map(\.id)
+        var opens = open ? id : nil
         for w in prefs.windows where w.id != window {
-            for (s, tab) in w.selectedTabPerSpace where tab == id && s != sid {
-                wasOpen = wasOpen || w.focusedSpaceID == s
+            for (s, tab) in w.selectedTabPerSpace where tabs.contains(tab) && !isInSpace(tab, s) {
+                if w.focusedSpaceID == s { opens = tab }
                 updateWindow(w.id) { $0.selectedTabPerSpace[s] = nil }
             }
         }
-        if wasOpen { selectTab(id, window: window) }
+        leaveOldSpaces(tabs)
+        if let opens { selectTab(opens, window: window) }
+    }
+
+    /// Windows that had one of `tabs` open in a space it has left go back there to the tab shown before it (bug-2308).
+    private func leaveOldSpaces(_ tabs: [UUID]) {
+        for w in prefs.windows {
+            for (s, tab) in w.selectedTabPerSpace where tabs.contains(tab) && !isInSpace(tab, s) {
+                let next = closeSuccessor(of: tab, openedFrom: items[tab]?.tab?.referrerID, in: s, window: w.id, list: [])
+                updateWindow(w.id) { $0.selectedTabPerSpace[s] = next }
+            }
+        }
     }
 
     /// A Blank Window's "Move to…" (Arc 1.172): its tabs go to the top of the space's Today in
@@ -1473,7 +1482,6 @@ extension SidebarStore {
         for sid in incognitoSpaceIDs.union(blankSpaceIDs) { if let s = spaces[sid] { collectSubtree(of: s, into: &kept) } }
         for id in items.all.keys where !kept.contains(id) { items[id] = nil }
         for (id, _) in spaces where !isStandalone(space: id) { spaces[id] = nil }
-        storedThemes = [:]
         shownTabs = [:]
         for s in doc.spaces { spaces[s.id] = s }
         profiles = doc.profiles ?? []
@@ -1518,15 +1526,9 @@ extension SidebarStore {
         if withItems {
             for sid in incognitoSpaceIDs { if let s = spaces[sid] { collectSubtree(of: s, into: &hidden) } }
         }
-        // A theme still being previewed goes to disk as it was stored.
-        let saved = storedThemes.isEmpty ? orderedSpaces : orderedSpaces.map { s in
-            var s = s
-            if let t = storedThemes[s.id] { s.theme = t }
-            return s
-        }
         let blank = blankSpaceIDs.compactMap { spaces[$0] }.sorted { $0.createdAt < $1.createdAt }
         let kept: [SidebarItem] = !withItems ? [] : hidden.isEmpty ? Array(items.values) : items.values.filter { !hidden.contains($0.id) }
-        var doc = SidebarDocument(version: 1, spaceOrder: spaceOrder, spaces: saved + blank, items: kept,
+        var doc = SidebarDocument(version: 1, spaceOrder: spaceOrder, spaces: orderedSpaces + blank, items: kept,
                                   profiles: profiles, profileFavorites: profileFavorites.isEmpty ? nil : profileFavorites,
                                   defaultProfileName: defaultProfileName)
         doc.tabContainers = TabContainerRule.stored(tabContainers, changed: tabContainersChanged)
@@ -1686,10 +1688,10 @@ extension SidebarStore {
         }
         // Only tabs live inside a split; dropping onto a split adds a pane.
         if items[newParent]?.isSplit == true {
-            if it.isTab { addToSplit(newParent, tabID: id, at: index) }
+            if it.isTab { addToSplit(newParent, tabID: id, at: index, leaves: false) }
             return
         }
-        let fromParent = it.parentID
+        let fromParent = it.parentID, wasShared = profileList(ofItem: id) != nil
         // A tab group lives at the top of Today and holds tabs and splits only (Arc's tabGroup items).
         if it.isTabGroup, items[newParent]?.container != .today(spaceID: spaceID(ofItem: id) ?? UUID()) { return }
         if let group = items[newParent], group.isFolder, !GroupNesting.holds(it, in: group) { return }
@@ -1739,6 +1741,8 @@ extension SidebarStore {
             }
         }
         if let from = fromParent, from != newParent { collapseSplitIfNeeded(from) }
+        // Favorites its other spaces showed too: they no longer have it.
+        if wasShared, profileList(ofItem: id) == nil { leaveOldSpaces(it.isTab ? [id] : tabs(under: id).map(\.id)) }
         touch()
         if !wasPinned, it.isTab, it.title == nil, !isIncognito(item: id), case .pinned? = rootContainerKind(newParent) { tabPinned(id) }
     }
@@ -1848,6 +1852,7 @@ extension SidebarStore {
         items[parentID] = p
         var paneIDs: [UUID] = []
         var anchorPane: UUID?
+        var left: Set<UUID> = []
         for t in tabs {
             let paneID: UUID
             if isPinned(t.id), !inPlace, let data = t.tab {
@@ -1857,6 +1862,7 @@ extension SidebarStore {
                 items[copy.id] = copy
                 paneID = copy.id
             } else {
+                if let from = t.parentID, items[from]?.isSplit == true { left.insert(from) }
                 detach(t.id)
                 var moved = items[t.id]!
                 moved.parentID = split.id
@@ -1872,6 +1878,9 @@ extension SidebarStore {
             sp.data = .split(sd)
             items[split.id] = sp
         }
+        // A pane taken from another split, as the command bar's Split With does, may leave one page there (bug-2309).
+        for from in left { collapseSplitIfNeeded(from) }
+        leaveOldSpaces(paneIDs)
         touch()
         return items[split.id]
     }
@@ -1950,8 +1959,8 @@ extension SidebarStore {
     /// pinned or favorite tab stays where it is; a Today copy becomes the pane.
     /// A split already holding its most panes takes nothing (bug-498): Arc's four, or eight with
     /// "More than four panes in a split" on (`splitPaneLimit`), unless the tab takes the place of
-    /// one of its panes (`replacing`, a drop on a pane), which leaves right after.
-    func addToSplit(_ splitID: UUID, tabID: UUID, at index: Int?, replacing: UUID? = nil) {
+    /// one of its panes (`replacing`, a drop on a pane), which leaves right after. `leaves`: false where `tookTab` follows.
+    func addToSplit(_ splitID: UUID, tabID: UUID, at index: Int?, replacing: UUID? = nil, leaves: Bool = true) {
         guard var split = items[splitID], split.isSplit, var tab = items[tabID], tab.isTab, tab.parentID != splitID else {
             if let i = index, let sp = items[splitID], sp.children.firstIndex(of: tabID) != nil { moveWithinSplit(splitID, tabID: tabID, to: i) }
             return
@@ -1974,6 +1983,7 @@ extension SidebarStore {
         split.children.insert(paneID, at: at)
         items[splitID] = split
         if paneID == tabID, let from, from != splitID { collapseSplitIfNeeded(from) }
+        if leaves { leaveOldSpaces([paneID]) }
         touch()
     }
 
@@ -2100,11 +2110,7 @@ extension SidebarStore {
 
     func pinTab(_ id: UUID) {
         guard let sid = spaceID(ofItem: id), let space = spaces[sid] else { return }
-        if isFavorite(id) {
-            moveItem(id, to: space.pinnedContainerID, index: nil)
-        } else {
-            moveItem(id, to: space.pinnedContainerID, index: nil)
-        }
+        moveItem(id, to: space.pinnedContainerID, index: nil)
     }
 
     func unpinTab(_ id: UUID) {
@@ -2446,27 +2452,6 @@ extension SidebarStore {
         // They came with Pesto, so none is a page that opened behind the person's back.
         for tab in tabs { items[tab.id]?.isUnread = false }
         selectTab(tabs[0].id)
-    }
-
-    /// Drop a tab onto another: both go into a new folder at the target's
-    /// place. Folders only live in pinned sections, so a Today target puts
-    /// the folder at the end of its space's pinned list. Without a name it is New Folder.
-    @discardableResult
-    func createFolder(combining targetID: UUID, with tabID: UUID, named name: String? = nil) -> SidebarItem? {
-        createFolder(combining: targetID, with: [tabID], named: name)
-    }
-
-    @discardableResult
-    func createFolder(combining targetID: UUID, with tabIDs: [UUID], named name: String? = nil) -> SidebarItem? {
-        let tabIDs = tabIDs.filter { $0 != targetID && items[$0]?.isTab == true }
-        guard !tabIDs.isEmpty, items[targetID]?.isTab == true,
-              let parent = items[targetID]?.parentID, let sid = spaceID(ofItem: targetID), let space = spaces[sid] else { return nil }
-        let inPinned = rootContainer(of: targetID) == .pinned(spaceID: sid)
-        let folder = createFolder(named: name ?? "New Folder",
-                                  in: inPinned ? parent : space.pinnedContainerID,
-                                  index: inPinned ? items[parent]?.children.firstIndex(of: targetID) : nil)
-        moveItems([targetID] + tabIDs, to: folder.id, index: nil)
-        return items[folder.id]
     }
 
     func setFolderIcon(_ style: FolderIconStyle?, for id: UUID) {
@@ -3209,12 +3194,6 @@ extension SidebarStore {
         touch()
     }
 
-    /// Today's top-level tabs, outside any group: what Tidy sorts.
-    func looseTodayTabs(_ sid: UUID) -> [SidebarItem] {
-        guard let space = spaces[sid] else { return [] }
-        return children(of: space.todayContainerID).filter(\.isTab)
-    }
-
     func tabGroups(in sid: UUID) -> [SidebarItem] {
         guard let space = spaces[sid] else { return [] }
         return children(of: space.todayContainerID).filter(\.isTabGroup)
@@ -3418,34 +3397,9 @@ extension SidebarStore {
     }
 
     func updateSpace(_ space: Space) {
-        guard let previous = spaces[space.id] else { return }
-        defer {
-            if previous.profileID != space.profileID {
-            }
-        }
-        storedThemes[space.id] = nil
+        guard spaces[space.id] != nil else { return }
         spaces[space.id] = space
         touch()
-    }
-
-    /// A theme editor's change: drawn at once wherever the space shows, not written (Arc writes
-    /// StorableSidebar.json when the editor commits). `endThemePreview` keeps or drops it.
-    func previewTheme(_ theme: SpaceTheme, forSpace id: UUID) {
-        guard var s = spaces[id] else { return }
-        if storedThemes[id] == nil { storedThemes[id] = s.theme }
-        s.theme = theme
-        spaces[id] = s
-    }
-
-    /// The editor closed: `keep` writes the previewed theme, otherwise the stored one comes back.
-    func endThemePreview(forSpace id: UUID, keep: Bool) {
-        guard let stored = storedThemes.removeValue(forKey: id), var s = spaces[id] else { return }
-        if keep {
-            if s.theme != stored { touch() }
-        } else if s.theme != stored {
-            s.theme = stored
-            spaces[id] = s
-        }
     }
 
     func deleteSpace(_ id: UUID) {
@@ -3461,7 +3415,6 @@ extension SidebarStore {
         items[space.pinnedContainerID] = nil
         items[space.todayContainerID] = nil
         spaces[id] = nil
-        storedThemes[id] = nil
         spaceOrder.removeAll { $0 == id }
         var windows = prefs.windows
         for i in windows.indices {

@@ -38,11 +38,16 @@ public struct DialogActions: Equatable, Sendable {
         return others + (defaultIndex.map { [$0] } ?? [])
     }
 
-    /// The buttons as rows, each as wide as the card and its buttons as wide as each other: one row, the main button last,
-    /// or with three the main button over the others.
+    /// The buttons as rows, each as wide as the card: an answer beside the usual two (Force Quit, Never on This Site) in a
+    /// row of its own on top, then Cancel and the main button as wide as each other.
     public var rows: [[Int]] {
-        guard buttons.count > 2, let main = defaultIndex else { return [displayOrder] }
-        return [[main], displayOrder.filter { $0 != main }]
+        guard buttons.count > 2, defaultIndex != nil else { return [displayOrder] }
+        return buttons.indices.filter(isExtra).map { [$0] } + [displayOrder.filter { !isExtra($0) }]
+    }
+
+    /// Neither the main button nor Cancel, where a dialog has more than two.
+    public func isExtra(_ index: Int) -> Bool {
+        buttons.count > 2 && defaultIndex != nil && index != defaultIndex && index != cancelIndex
     }
 
     /// Titles too long to stand side by side: the main button on top and Cancel last.
@@ -55,7 +60,7 @@ public struct DialogActions: Equatable, Sendable {
     public func kind(at index: Int) -> ButtonKind {
         switch buttons[index].role {
         case .primary: return .main
-        case .destructive: return index == defaultIndex ? .red : .greyRed
+        case .destructive: return index == defaultIndex ? .red : .grey
         case .secondary, .cancel: return .grey
         }
     }

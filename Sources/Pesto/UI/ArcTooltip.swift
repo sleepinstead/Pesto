@@ -162,9 +162,6 @@ final class ArcTooltipController {
 
     private var shownTones: TooltipTones?
 
-    /// Testing: the pointer a tip shown by `debugShow(for:)` hangs from.
-    private var debugPointer: NSPoint?
-
     private func show(for view: any ArcTooltipTarget) {
         cancelPending()
         guard let window = view.hostWindow, !view.text.isEmpty else { return }
@@ -186,7 +183,7 @@ final class ArcTooltipController {
         // Space icons: centred, its bottom 19.75 pt above the icon's centre. The Library button:
         // 19.5 pt right of its centre, centred on it (Arc 1.171, 2x, 3 Nov 2026).
         let r = view.screenFrame
-        let mouse = debugPointer ?? NSEvent.mouseLocation
+        let mouse = NSEvent.mouseLocation
         var origin: NSPoint
         switch view.placement {
         case .above: origin = NSPoint(x: r.midX - size.width / 2, y: r.midY + 19.75)
@@ -318,8 +315,6 @@ enum ArcTooltipPlacement {
 
 /// Tracks the pointer over an AppKit control without taking its clicks.
 final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
-    /// For tests (bug-1172): how many anchors have left their window, each one ending its tip's wait.
-    static var debugDetaches = 0
     var text = ""
     var allowsPresentation: () -> Bool = { true }
 
@@ -371,7 +366,6 @@ final class ArcTooltipAnchorView: NSView, ArcTooltipTarget {
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         // Row buttons vanish when the row loses hover; their tip goes with them.
         if newWindow == nil, window != nil {
-            Self.debugDetaches += 1
             MainActor.assumeIsolated { ArcTooltipController.shared.mouseExited(self) }
         }
         super.viewWillMove(toWindow: newWindow)

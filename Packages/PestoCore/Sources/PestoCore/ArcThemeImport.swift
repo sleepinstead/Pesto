@@ -4,16 +4,12 @@ import Foundation
 public enum ArcThemeImport {
     /// Arc's blendedGradient → SpaceTheme. An Auto theme (appearanceBased) keeps both halves and
     /// follows macOS; Light and Dark ones (single) keep their one look.
-    public static func theme(from space: [String: Any]) -> SpaceTheme? { theme(from: space, bakesOverlay: false) }
-
-    /// `bakesOverlay`: the overlay baked into two stops, as Pesto imported a three-colour space until bug-1581, so an import
-    /// saved then still finds its Arc space (`pad(for:inSidebar:)`).
-    static func theme(from space: [String: Any], bakesOverlay: Bool) -> SpaceTheme? {
+    public static func theme(from space: [String: Any]) -> SpaceTheme? {
         guard let info = space["customInfo"] as? [String: Any], let wt = info["windowTheme"] as? [String: Any],
               let bg = wt["background"] as? [String: Any] else { return nil }
         if let ab = bg["appearanceBased"] as? [String: Any] {
-            let light = (ab["light"] as? [String: Any]).flatMap { theme(variant: $0, appearance: "light", windowTheme: wt, bakesOverlay: bakesOverlay) }
-            let dark = (ab["dark"] as? [String: Any]).flatMap { theme(variant: $0, appearance: "dark", windowTheme: wt, bakesOverlay: bakesOverlay) }
+            let light = (ab["light"] as? [String: Any]).flatMap { theme(variant: $0, appearance: "light", windowTheme: wt) }
+            let dark = (ab["dark"] as? [String: Any]).flatMap { theme(variant: $0, appearance: "dark", windowTheme: wt) }
             if let light, let dark {
                 var t = SpaceTheme(light: light, dark: dark)
                 // One texture for both halves, as Pesto keeps it: the light half's, else the dark one's (bug-1293).
@@ -23,56 +19,15 @@ public enum ArcThemeImport {
             return dark ?? light
         }
         guard let single = (bg["single"] as? [String: Any])?["_0"] as? [String: Any],
-              var t = theme(variant: single, appearance: "auto", windowTheme: wt, bakesOverlay: bakesOverlay) else { return nil }
+              var t = theme(variant: single, appearance: "auto", windowTheme: wt) else { return nil }
         // A `single` theme never follows macOS in Arc. Without `contentOverBackgroundAppearance` it
         // takes the side its colours suit (bug-171).
         if t.followsSystem { t.appearance = t.isDark ? "dark" : "light" }
         return t
     }
 
-    /// The dots Arc's editor shows for a space (bug-1330): the gradient's base colours, and a third that is the overlay's
-    /// visible colour, on the wheel Arc saved beside them (an Auto theme's light half, else its one half). nil for a
-    /// one-colour theme, whose dot is its colour. Pesto draws the space from stops baked out of these, which sit close
-    /// together, so the editor put those on the pad and a press on one turned the set off Arc's wheel.
-    public static func pad(from space: [String: Any]) -> ThemePad? {
-        guard let bg = ((space["customInfo"] as? [String: Any])?["windowTheme"] as? [String: Any])?["background"] as? [String: Any],
-              let half = ((bg["appearanceBased"] as? [String: Any]).flatMap { $0["light"] ?? $0["dark"] }
-                          ?? (bg["single"] as? [String: Any])?["_0"]) as? [String: Any],
-              let c0 = ((half["style"] as? [String: Any])?["color"] as? [String: Any])?["_0"] as? [String: Any],
-              let g = (c0["blendedGradient"] as? [String: Any])?["_0"] as? [String: Any],
-              let base = g["baseColors"] as? [[String: Any]], !base.isEmpty else { return nil }
-        func comp(_ c: [String: Any], _ k: String) -> Double { max(0, min(1, c[k] as? Double ?? 0)) }
-        let overlays = (g["overlayColors"] as? [[String: Any]] ?? []).filter { comp($0, "alpha") > 0 }
-        let key = (base + overlays).prefix(3).map {
-            String(format: "#%02X%02X%02X", Int((comp($0, "red") * 255).rounded()),
-                   Int((comp($0, "green") * 255).rounded()), Int((comp($0, "blue") * 255).rounded()))
-        }
-        let wheel = (g["wheel"] as? [String: Any])?.keys.compactMap(SpaceThemeWheel.init(rawValue:)).first
-        return ThemePad(key: key, wheel: wheel ?? SpaceColorPresets.wheel(of: key))
-    }
-
-    /// The editor's pad for `theme`, an import that has none of its own, from the StorableSidebar.json it came from:
-    /// the dots of the Arc space whose theme imports with the same colours, whatever the sliders and texture were
-    /// moved to since. nil for a theme with its pad, a one-colour theme, or when no space matches.
-    public static func pad(for theme: SpaceTheme, inSidebar data: Data) -> ThemePad? {
-        guard theme.key == nil, !theme.solid,
-              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let containers = (root["sidebar"] as? [String: Any])?["containers"] as? [[String: Any]] else { return nil }
-        // A container's `spaces` is Arc's id, value pairs: the values are the dictionaries.
-        for space in containers.flatMap({ ($0["spaces"] as? [Any] ?? []).compactMap { $0 as? [String: Any] } }) {
-            // A three-colour space imported before bug-1581 has its overlay baked into two stops.
-            let matches = [Self.theme(from: space), Self.theme(from: space, bakesOverlay: true)].contains { t in
-                t.map { $0.colors == theme.colors && $0.accent == theme.accent && $0.dark?.colors == theme.dark?.colors } ?? false
-            }
-            guard matches, let pad = pad(from: space) else { continue }
-            return pad
-        }
-        return nil
-    }
-
     /// One half of `background`: its own `contentOverBackgroundAppearance` wins over `appearance`.
-    private static func theme(variant v: [String: Any], appearance: String, windowTheme wt: [String: Any],
-                              bakesOverlay: Bool) -> SpaceTheme? {
+    private static func theme(variant v: [String: Any], appearance: String, windowTheme wt: [String: Any]) -> SpaceTheme? {
         var appearance = appearance
         if let a = v["contentOverBackgroundAppearance"] as? String { appearance = a }
         let vibrant = v["isVibrant"] as? Bool ?? false
@@ -106,7 +61,7 @@ public enum ArcThemeImport {
         // Arc's third colour is the overlay's visible end ([clear, third]), a gradient of its own over the base from the
         // top down (SpaceGradient.overlayOpacity, bug-1581): it comes over as the theme's third colour, and the base's two
         // stops are what a two-colour theme of the same base makes. Until bug-1581 it was baked into those two stops.
-        let third = bakesOverlay ? nil : saved.last(where: { comp($0, "alpha") > 0 })
+        let third = saved.last(where: { comp($0, "alpha") > 0 })
         let overlays = third == nil ? saved : []
         // Arc blends an overlay gradient onto the base gradient and the wheel
         // mixes the two base colours; bake both into our two stops (fitted to

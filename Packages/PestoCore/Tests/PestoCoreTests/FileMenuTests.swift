@@ -26,6 +26,12 @@ struct FileMenuTests {
         #expect(FileMenu.closeTab(commandBarOpen: false, tabSelected: false) == .window)
     }
 
+    /// With the last window closed, each ⌘W went on archiving a tab nobody could see.
+    @Test(.bug(id: "bug-2323")) func closeTabWithNoWindowOnScreenClosesNothing() {
+        #expect(FileMenu.closeTab(commandBarOpen: false, tabSelected: true, windowShown: false) == .nothing)
+        #expect(FileMenu.closeTab(commandBarOpen: false, tabSelected: false, windowShown: false) == .nothing)
+    }
+
     /// 5 Dec 2026: on a new tab's home page ⌘W took two presses, the first closing only the page's search. The
     /// bar there is the page's own search field, not a bar over the tab, so ⌘W closes the tab at once.
     @Test func closeTabOnTheHomePagesSearchClosesTheTabAtOnce() {

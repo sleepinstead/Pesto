@@ -40,22 +40,39 @@ struct FirstLaunchTests {
 
 struct ImportFlowTests {
     private func pages(_ mode: ImportMode, pins: Bool = true) -> [ImportPage] {
-        Array(sequence(first: ImportPage.first(mode)) { $0 == .pick ? .running : $0.next(mode, offersPins: pins) })
+        Array(sequence(first: ImportPage.first(mode)) { $0.next(mode, offersPins: pins) })
     }
 
-    @Test func theFirstLaunchGoesFromWelcomeToLook() {
-        #expect(pages(.firstLaunch) == [.welcome, .setup, .pick, .running, .pins, .look])
+    @Test func theFirstLaunchGoesFromWelcomeToReady() {
+        #expect(pages(.firstLaunch) == ImportPage.allCases)
         #expect(pages(.welcomeAgain) == pages(.firstLaunch))
-        #expect(pages(.firstLaunch, pins: false) == [.welcome, .setup, .pick, .running, .look], "enough favorites came over")
-        #expect(pages(.importing) == [.pick, .running])
+        #expect(pages(.firstLaunch, pins: false) == ImportPage.allCases.filter { $0 != .pins }, "enough favorites came over")
+        #expect(pages(.importing) == [.pick], "the import from the menu has its own way on")
+        #expect(ImportPage.running.next(.importing, offersPins: true) == nil)
     }
 
-    @Test func skippingTheImportGoesOnWithTheWelcome() {
-        #expect(ImportPage.pick.next(.firstLaunch, offersPins: true) == .pins)
-        #expect(ImportPage.pick.next(.importing, offersPins: true) == nil)
+    /// Every page but the first has a way back, and it ends at the first.
+    @Test(arguments: [true, false])
+    func backGoesTheSameWayButPastTheImportThatIsOver(pins: Bool) {
+        let way = Array(sequence(first: ImportPage.ready) { $0.back(offersPins: pins) })
+        #expect(way == [.ready, .address, .color] + (pins ? [.pins] : []) + [.setup, .pick, .alone, .privacy, .spaces, .welcome])
+        #expect(ImportPage.bring.back(offersPins: pins) == .pick && ImportPage.running.back(offersPins: pins) == .bring)
+    }
+
+    @Test func skippingGoesPastTheIntroAndPastTheImport() {
+        #expect(ImportPage.allCases.filter(\.isIntro) == [.spaces, .privacy, .alone])
+        #expect(ImportPage.afterIntro == .pick && ImportPage.afterImport == .setup)
         #expect(ImportMode.firstLaunch.endTitle(needsRestart: true) == "Start Browsing" && ImportMode.welcomeAgain.endTitle(needsRestart: false) == "Start Browsing")
         #expect(ImportMode.welcomeAgain.endTitle(needsRestart: true) == "Restart Pesto", "the pages that are open start again")
-        #expect(ImportMode.firstLaunch.leaveTitle == "Skip" && ImportMode.importing.leaveTitle == "Cancel")
+    }
+
+    @Test func aDotForEachStep() {
+        for pins in [true, false] {
+            let dots = pages(.firstLaunch, pins: pins).compactMap { $0.dot(offersPins: pins) }
+            #expect(dots == dots.sorted() && Set(dots) == Set(0..<ImportPage.dots(offersPins: pins)), "none is left out")
+        }
+        #expect(ImportPage.pick.dot(offersPins: true) == ImportPage.running.dot(offersPins: true), "the import is one step")
+        #expect(ImportPage.welcome.dot(offersPins: true) == nil && ImportPage.ready.dot(offersPins: true) == nil)
     }
 
     @Test func onlyTheFirstLaunchCannotBeClosedAndNoImportUnderWay() {
@@ -72,10 +89,63 @@ struct ImportFlowTests {
         #expect(!ImportMode.welcomeAgain.replacesEmptySpaces && !ImportMode.importing.replacesEmptySpaces)
     }
 
-    @Test func theCardIsInTheMiddleAndFitsASmallWindow() {
-        #expect(ImportPlacement(window: CGSize(width: 1440, height: 900)).card == CGRect(x: 360, y: 230, width: 720, height: 440))
-        #expect(ImportPlacement(window: CGSize(width: 640, height: 420)).card == CGRect(x: 24, y: 24, width: 592, height: 372))
-        #expect(ImportPlacement(window: .zero).card.size == .zero)
+    @Test func theOfferIsOnThreeCards() {
+        var o = arc
+        #expect(o.cards(tabs: 9).map(\.detail) == ["4 spaces, 9 tabs", "macOS asks first", "5 of 6"] && o.cards(tabs: 9).allSatisfy(\.isOn))
+        #expect(o.cards(tabs: 1)[0].detail == "4 spaces, 1 tab")
+        o.off = [.favorites, .archive, .settings]
+        #expect(o.cards(tabs: 9)[0].isOn, "its spaces still come")
+        o.spaces.picked = 0
+        o.extensions.picked = 0
+        #expect(o.cards(tabs: 0).map(\.isOn) == [false, true, false])
+        var dia = ImportOffer(browser: "Dia")
+        dia.lockedSidebar = true
+        #expect(dia.cards(tabs: 0) == [ImportCard(kind: .spaces, detail: "macOS asks first", isOn: true)])
+        var firefox = ImportOffer(browser: "Firefox")
+        firefox.passwords = .file(count: nil, name: "")
+        #expect(firefox.cards(tabs: 0) == [ImportCard(kind: .passwords, detail: "Choose the exported file", isOn: false)])
+        firefox.passwords = .file(count: 3, name: "logins.csv")
+        #expect(firefox.cards(tabs: 0) == [ImportCard(kind: .passwords, detail: "logins.csv", isOn: true)])
+        #expect(ImportOffer(browser: "Chrome").cards(tabs: 0).isEmpty)
+    }
+
+    /// "All 4" opens what a card brings. One with nothing to choose from has no list.
+    @Test func aCardSaysHowMuchOfItsListIsPicked() {
+        var o = arc
+        #expect([ImportCard.Kind.spaces, .passwords, .extensions].map(o.listWords) == ["All 4", nil, "5 of 6"])
+        #expect(o.alongside.map(\.part) == [.favorites, .archive, .settings])
+        o.passwords = .keychain(.init(picked: 1, all: 2))
+        #expect(o.listWords(.passwords) == "1 of 2")
+        o.spaces.picked = 0
+        #expect(o.listWords(.spaces) == "No spaces", "its favorites still come")
+        o.off = [.archive, .settings]
+        #expect(o.listWords(.spaces) == "Only Favorites")
+        o.off.insert(.favorites)
+        #expect(o.listWords(.spaces) == "None")
+        var dia = ImportOffer(browser: "Dia")
+        dia.lockedSidebar = true
+        #expect(dia.listWords(.spaces) == nil)
+        var one = ImportOffer(browser: "Chrome")
+        one.spaces = .init(picked: 1, all: 1)
+        #expect(one.listWords(.spaces) == nil)
+    }
+
+    /// There are no rows: the one line says what comes, why it didn't, and what stayed.
+    @Test func theLineSaysWhatHappens() {
+        var r = ImportRun(browser: "Dia", mode: .firstLaunch, parts: [.spaces, .passwords])
+        #expect(r.detail == "Spaces and tabs")
+        r[.spaces]?.state = .unlocking
+        #expect(r.detail == "macOS asks for your password")
+        r[.spaces]?.state = .failed(ImportRun.locked)
+        r[.passwords]?.state = .done
+        #expect(r.detail == "Passwords and sign-ins", "the last one until it is over")
+        var all = ImportRun(browser: "Arc", mode: .importing, parts: [.spaces, .extensions, .settings])
+        for part in [ImportPart.spaces, .extensions, .settings] { all[part]?.state = .done }
+        #expect(all.detail == "Extensions", "Settings came first, with the spaces")
+        r.finish()
+        #expect(r.title == "Spaces didn’t come over" && r.detail == "Dia wasn’t unlocked. Everything else is in Pesto.")
+        r[.spaces] = ImportStep(.spaces, state: .done, count: 2, report: ImportReport(.tabs, copied: 1, skipped: [ImportSkip(title: "A", url: "arc://a", reason: .notAWebPage)]))
+        #expect(r.detail == "One thing stayed behind." && r.leftOut.count == 1)
     }
 
     // MARK: What comes over
@@ -178,8 +248,12 @@ struct ImportFlowTests {
         var r = all(run())
         r.needsRestart = true
         r.finish()
-        #expect(r.title == "Arc is now in Pesto" && r.detail == "Restart once to finish.")
-        #expect(r.leave?.title == "Later" && r.main?.title == "Restart Pesto")
+        #expect(r.title == "Arc is now in Pesto" && r.detail == "Restart once to turn on your passwords and extensions.")
+        #expect(r.leave?.title == "Later" && r.main?.title == "Restart")
+        r[.passwords]?.count = 0
+        #expect(r.detail == "Restart once to turn on your extensions.")
+        r[.extensions]?.count = 0
+        #expect(r.detail == "Restart once to finish.")
         // The welcome has more pages: it restarts at its end.
         var w = all(run(.firstLaunch))
         w.needsRestart = true
@@ -199,9 +273,9 @@ struct ImportFlowTests {
 
     @Test func passwordsThatStayLockedCanBeTriedAgainOrSkipped() {
         var r = all(run())
-        r[.passwords]?.state = .failed("Not unlocked")
+        r[.passwords]?.state = .failed(ImportRun.locked)
         r.finish()
-        #expect(r.title == "Passwords didn’t come over" && r.detail == "Everything else is in Pesto.")
+        #expect(r.title == "Passwords didn’t come over" && r.detail == "Arc wasn’t unlocked. Everything else is in Pesto.")
         #expect(r.leave?.action == .skip && r.main?.action == .retry)
         var again = r
         again.retry()
@@ -212,10 +286,10 @@ struct ImportFlowTests {
 
     @Test func aLockedDiaBringsNothingUntilItIsUnlocked() {
         var r = ImportRun(browser: "Dia", mode: .importing, parts: [.spaces, .passwords])
-        r[.spaces]?.state = .failed("Not unlocked")
-        r[.passwords]?.state = .failed("Not unlocked")
+        r[.spaces]?.state = .failed(ImportRun.locked)
+        r[.passwords]?.state = .failed(ImportRun.locked)
         r.finish()
-        #expect(r.title == "Spaces didn’t come over" && r.detail == "Nothing has come over yet." && r.main?.action == .retry)
+        #expect(r.title == "Spaces didn’t come over" && r.detail == "Dia wasn’t unlocked. Nothing has come over yet." && r.main?.action == .retry)
         r.retry()
         r.add([.favorites, .archive, .passwords])
         #expect(r.steps.map(\.part) == [.spaces, .favorites, .archive, .passwords] && r.steps.allSatisfy { $0.state == .waiting })
@@ -242,16 +316,17 @@ struct ImportFlowTests {
         #expect(kept && r.isOver && r[.passwords]?.state == .waiting && r.title == "Import stopped" && r.detail == "What came over stays in Pesto." && r.main?.action == .done)
     }
 
-    @Test func aRowSaysHowMuchCameAndWhatStayed() {
-        #expect(ImportStep(.spaces, state: .done, count: 4).value == "4")
-        #expect(ImportStep(.passwords, state: .unlocking).value == "Waiting for password")
-        #expect(ImportStep(.passwords, state: .failed("Not unlocked")).value == "Not unlocked")
-        #expect(ImportStep(.settings, state: .done).value == "" && ImportStep(.archive, count: 9).value == "")
+    @Test func aFileThatCannotBeReadSaysWhy() {
+        var r = run()
+        r[.spaces]?.state = .done
+        r[.passwords]?.state = .failed("Couldn’t be read")
+        r.finish()
+        #expect(r.detail == "They couldn’t be read. Everything else is in Pesto.")
+    }
+
+    @Test func whatStayedBehindIsListed() {
         let skip = ImportSkip(title: "A", url: "blob:x", reason: .onlyInItsBrowser)
-        let spaces = ImportStep(.spaces, state: .done, count: 4, report: ImportReport(.tabs, copied: 40, skipped: [skip, skip]))
-        #expect(spaces.hasLeftOut && spaces.value == "4, 2 left out")
-        let favorites = ImportStep(.favorites, state: .done, count: 11, report: ImportReport(.favorites, copied: 11, skipped: [skip]))
-        #expect(favorites.value == "11 of 12")
+        #expect(ImportStep(.spaces, state: .done, count: 4, report: ImportReport(.tabs, copied: 40, skipped: [skip, skip])).hasLeftOut)
         #expect(!ImportStep(.favorites, state: .done, count: 11, report: ImportReport(.favorites, copied: 11)).hasLeftOut)
     }
 }

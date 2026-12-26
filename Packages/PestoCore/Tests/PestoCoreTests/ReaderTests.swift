@@ -235,6 +235,25 @@ struct ReaderTests {
         #expect(!article.text.contains("ignored"))
     }
 
+    /// Wikipedia keeps its language menu closed inside the article, and Reader showed its 62 languages first. A closed
+    /// menu stays out; text the page keeps folded up (a closed section, "read more") is the article's and stays in.
+    @MainActor
+    @Test(.bug(id: "bug-2322"))
+    func aClosedMenuInTheArticleIsLeftOut() async throws {
+        let words = String(repeating: "Pesto is a green sauce from Genoa. ", count: 20)
+        let page = try await FixturePage.load(html: """
+        <title>Pesto</title><main>
+        <div style="visibility:hidden;height:0"><ul><li><a href="https://de.example/">Deutsch</a></li></ul></div>
+        <div style="display:none"><ol><li>Tools</li></ol></div>
+        <p>\(words)</p><h2>History<span class="mw-editsection">[<a href="https://e.example/">edit</a>]</span></h2>
+        <ul><li>Basil</li></ul><div style="display:none"><p>Folded up.</p><ul><li>Pine nuts</li></ul></div>
+        </main>
+        """, base: URL(string: "https://en.example/wiki/Pesto"))
+        let article = try #require(try await page.article())
+        for kept in ["green sauce", "Basil", "Folded up.", "Pine nuts", "<h2>History</h2>"] { #expect(article.html.contains(kept), "\(kept) stays") }
+        for gone in ["Deutsch", "Tools", "edit"] { #expect(!article.html.contains(gone) && !article.text.contains(gone), "\(gone) is left out") }
+    }
+
     /// The reader's page runs no script even in a web view that allows them: a script the article kept
     /// (it can't, but if it did) is refused by the page's own policy.
     @MainActor

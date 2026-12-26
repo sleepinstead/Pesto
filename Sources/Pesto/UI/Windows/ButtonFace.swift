@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// Words, symbols and buttons drawn by an AppKit view: DialogButton's twin, from the same PestoCore colours and measures.
 @MainActor
@@ -39,48 +40,88 @@ enum Draw {
         path.stroke()
     }
 
-    /// A 28 pt (or smaller) tile with a symbol on it.
+    /// A small tile with a symbol on it.
     static func tile(_ symbol: String, _ fill: NSColor, _ ink: NSColor, in rect: NSRect) {
         box(rect, corner: rect.width * 0.285, fill)
         self.symbol(symbol, rect.width * 0.46, .medium, ink, in: rect)
     }
 
-    /// Pesto's icon with its art filling `rect` (macOS's grid keeps the art in the middle 824 of its 1024 px).
-    static func appIcon(in rect: NSRect) {
-        let grow = rect.width * (1024.0 / 824 - 1) / 2
-        NSApp.applicationIconImage?.draw(in: rect.insetBy(dx: -grow, dy: -grow), from: .zero, operation: .sourceOver, fraction: 1,
-                                         respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+    /// A line glyph filling `rect`, `line` wide at that size.
+    static func glyph(_ glyph: LineGlyph, _ ink: NSColor, in rect: NSRect, line: CGFloat) {
+        guard let context = NSGraphicsContext.current else { return }
+        let to = context.cgContext, unit = rect.width / LineGlyph.side
+        to.saveGState()
+        defer { to.restoreGState() }
+        to.translateBy(x: rect.minX, y: context.isFlipped ? rect.minY : rect.maxY)
+        to.scaleBy(x: unit, y: context.isFlipped ? unit : -unit)
+        to.setLineCap(.round)
+        to.setLineJoin(.round)
+        to.setStrokeColor(ink.cgColor)
+        if glyph.isCrossed { to.beginTransparencyLayer(auxiliaryInfo: nil) }
+        for piece in glyph.pieces {
+            to.saveGState()
+            to.setAlpha(piece.alpha)
+            to.setLineWidth(piece.width ?? line)
+            to.addPath(piece.outline)
+            to.strokePath()
+            to.restoreGState()
+        }
+        guard glyph.isCrossed else { return }
+        let cross = LineGlyph.cross.outline
+        to.setBlendMode(.clear)
+        to.setLineWidth(LineGlyph.crossGap)
+        to.addPath(cross)
+        to.strokePath()
+        to.setBlendMode(.normal)
+        to.setLineWidth(line)
+        to.addPath(cross)
+        to.strokePath()
+        to.endTransparencyLayer()
     }
 }
 
-/// One button: a title with its key or a symbol beside it, or a symbol alone in a square.
+/// One button: a title in its middle, or at its left with the key at its right, or a symbol beside it or alone in a square.
 @MainActor
 struct ButtonFace {
     var title = ""
     /// Return as its arrow, any other key as its letters.
     var key = ""
     var symbol: String?
+    var glyph: LineGlyph?
     var kind = ButtonKind.grey
     var size = ButtonSize.medium
+    /// Its title at the left without a key too, as the buttons of a card stand.
+    var leads = false
 
-    private static let keyFont = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
+    private static let keyFont = NSFont.systemFont(ofSize: 12, weight: .medium)
+    private static let arrow: CGFloat = 15
     private var font: NSFont { .systemFont(ofSize: size.font, weight: .semibold) }
     private var symbolWidth: CGFloat { symbol == nil ? 0 : size.icon + size.gap }
-    private var capWidth: CGFloat { max(size.cap, key == "↩" ? 0 : Draw.width(key, Self.keyFont) + 8) }
-    private var keyWidth: CGFloat { key.isEmpty ? 0 : size.gap + capWidth }
+    private var keyWidth: CGFloat { key.isEmpty ? 0 : key == "↩" ? Self.arrow : Draw.width(key, Self.keyFont) }
 
-    var width: CGFloat { title.isEmpty ? size.height : Draw.width(title, font) + symbolWidth + keyWidth + 2 * size.padding }
+    var width: CGFloat {
+        title.isEmpty ? size.height : Draw.width(title, font) + symbolWidth + (key.isEmpty ? 0 : size.gap + keyWidth) + 2 * size.padding
+    }
 
-    func draw(in rect: NSRect, palette: DialogPalette, hovered: Bool = false, pressed: Bool = false, enabled: Bool = true) {
-        let colors = enabled ? palette.button(kind) : palette.offButton
-        Draw.box(rect, corner: size.corner, NSColor(colors.fill(hovered: hovered, pressed: pressed)))
+    /// As it stands at `now` on its way (`answer`) between rest, under the pointer and pressed.
+    func draw(in rect: NSRect, palette: DialogPalette, answer: ButtonAnswer = ButtonAnswer(), at now: Double = 0, enabled: Bool = true,
+              pressedScale: Double = ButtonMotion.pressedScale) {
+        guard let to = NSGraphicsContext.current?.cgContext else { return }
+        let colors = enabled ? palette.button(kind) : palette.offButton(size), scale = answer.scale(pressedScale, at: now)
+        to.saveGState()
+        defer { to.restoreGState() }
+        to.translateBy(x: rect.midX, y: rect.midY)
+        to.scaleBy(x: scale, y: scale)
+        to.translateBy(x: -rect.midX, y: -rect.midY)
+        Draw.box(rect, corner: ButtonMotion.corner(of: size, hover: answer.roundness(at: now)), NSColor(answer.fill(colors, at: now)))
         let ink = NSColor(colors.label)
         guard !title.isEmpty else {
-            if let symbol { Draw.symbol(symbol, size.icon - 1, .semibold, ink, in: rect) }
+            if let glyph { Draw.glyph(glyph, ink, in: rect.middle(size.icon), line: 2.2) }
+            else if let symbol { Draw.symbol(symbol, size.icon - 1, .semibold, ink, in: rect) }
             return
         }
         // Wider than it needs, its title stays in the middle; narrower, the title is cut.
-        let spare = max(0, rect.width - width) / 2
+        let spare = key.isEmpty && !leads ? max(0, rect.width - width) / 2 : 0
         var words = rect.insetBy(dx: size.padding + spare, dy: 0)
         if let symbol {
             Draw.symbol(symbol, size.icon - 2, .semibold, ink, in: NSRect(x: words.minX, y: rect.minY, width: size.icon, height: rect.height))
@@ -88,12 +129,17 @@ struct ButtonFace {
             words.size.width -= symbolWidth
         }
         if !key.isEmpty {
-            let cap = NSRect(x: words.maxX - capWidth, y: rect.midY - size.cap / 2, width: capWidth, height: size.cap)
-            Draw.box(cap, corner: 5, NSColor(colors.keyCap))
-            if key == "↩" { Draw.symbol("return", 9, .bold, NSColor(colors.keyLabel), in: cap) }
-            else { Draw.text(key, Self.keyFont, NSColor(colors.keyLabel), in: cap, alignment: .center) }
-            words.size.width -= keyWidth
+            let at = NSRect(x: words.maxX - keyWidth, y: rect.minY, width: keyWidth, height: rect.height), quiet = NSColor(colors.keyLabel)
+            if key == "↩" { Draw.glyph(.returnKey, quiet, in: at.middle(Self.arrow), line: 2) }
+            // Its letters have no capitals: half a point up, they stand in the middle.
+            else { Draw.text(key, Self.keyFont, quiet, in: NSRect(x: at.minX - 1, y: at.minY - (key == "esc" ? 0.5 : 0), width: at.width + 2, height: at.height), alignment: .center) }
+            words.size.width -= keyWidth + size.gap
         }
-        Draw.text(title, font, ink, in: words.insetBy(dx: -1, dy: 0), alignment: symbol == nil && key.isEmpty ? .center : .left)
+        Draw.text(title, font, ink, in: words.insetBy(dx: -1, dy: 0), alignment: symbol == nil && key.isEmpty && !leads ? .center : .left)
     }
+}
+
+extension NSRect {
+    /// A square `side` wide in its middle.
+    func middle(_ side: CGFloat) -> NSRect { NSRect(x: midX - side / 2, y: midY - side / 2, width: side, height: side) }
 }

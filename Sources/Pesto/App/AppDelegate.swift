@@ -331,7 +331,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PageHostWindows.install()
         // A click on a page while another app is in front only brings Pesto forward, as in Arc (bug-947).
         PageFirstClickPatch.install()
-        PageDialogs.install()
+        PageDialogs.install { [weak self] in
+            (self?.keyLittleWindow.map { $0.hasPage ? $0.currentURL : nil } ?? self?.store.selectedTab?.tab?.url).flatMap { URL(string: $0)?.host }
+        }
         PageCrashes.install { [weak self] browser, message in
             guard let self else { return }
             let page = CrashedPageView(message: message) { [weak browser] in browser?.reload() }
@@ -728,7 +730,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         PestoLog.note("auto archive toast: \(text)")
         // A click opens the Archive, where the tabs are.
         let window = main
-        window?.showToast(.init(text, .archive)) { [weak window] in window?.showSearchPanel(.closed) }
+        window?.showToast(.init(text, .glyph(.archive))) { [weak window] in window?.showSearchPanel(.closed) }
     }
 
     private func watchForReturnToAutoArchiveNotice() {
@@ -916,7 +918,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             toldIn = w
             updateToasts += 1
             w.showUpdateToast(notice)
-            PestoLog.note("update toast \(updateToasts): \(notice.toast) [\(notice.button)]")
+            PestoLog.note("update toast \(updateToasts): \(notice.toast.spoken) [\(notice.button)]")
         }
         observeChanges(of: { AppUpdater.shared.notice }) { [weak self] notice in
             guard let self, let told = toldUpdate, notice != told else { return }
@@ -935,16 +937,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         pipActivationBehind?.keepBehind()
         comingForward = false
         installURLEventHandler()
-        // keyOnComingForward's window=<n>: made key on the next turn, once AppKit has settled the keys on the window it
-        // picked, so that window becomes the one in use just before the link is handled, as in the report.
-        if let w = debugKeyOnComingForwardWindow {
-            debugKeyOnComingForwardWindow = nil
-            DispatchQueue.main.async { [self] in
-                w.makeKeyAndOrderFront(nil)
-                let inUse = mainWindows.first { $0.windowID == store.activeWindowID }?.focusedSpace.title ?? "-"
-                PestoLog.note("key on coming forward: in use \(inUse)")
-            }
-        }
         // Someone brought Pesto forward: they're here to read what was archived while they were away.
         showAutoArchiveNotice(becameActive: true)
         // Sync's poller looks every 5 minutes behind other apps, and once now (bug-2224).
@@ -994,19 +986,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Pesto is coming forward (from applicationWillBecomeActive to applicationDidBecomeActive): AppKit picks its key
     /// window then, the browser window at times before a Little Window, which isn't the browser in use (bug-659).
     private var comingForward = false
-    /// For tests: the next time Pesto comes forward, the browser window is made key on the
-    /// way, as AppKit does by itself at times (bug-659).
-    var debugKeyOnComingForward = false
-    /// keyOnComingForward's window=<n>: the nth browser window (oldest first), made key as Pesto has come forward
-    /// (applicationDidBecomeActive). Made key on the way instead, AppKit gave the keys back to the window in use.
-    weak var debugKeyOnComingForwardWindow: NSWindow?
     func applicationWillBecomeActive(_ notification: Notification) {
         beforeComingForward = BeforeComingForward(at: store.clock.now, stack: StackedWindow.onScreen(), window: store.lastNormalWindowID)
         comingForward = true
-        if debugKeyOnComingForward {
-            debugKeyOnComingForward = false
-            if debugKeyOnComingForwardWindow == nil { main?.window?.makeKey() }
-        }
     }
 
     /// Arc's frontmostApplicationHistory: which app was in front before Pesto (bug-430).
@@ -1146,10 +1128,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         // Each page's back and forward list, scroll positions included, as it is now (PageHistory,
         // bug-273). A page that doesn't answer in time keeps what was saved after its last load.
         let group = DispatchGroup()
-        group.enter()
-        DispatchQueue.global(qos: .utility).async {
-            group.leave()
-        }
         for w in mainWindows {
             group.enter()
             w.browsers.saveAllHistory { group.leave() }
@@ -1185,7 +1163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let alert = AppDialog(title: "Downloads in progress",
                               message: "Closing Pesto will cancel them.",
                               actions: [DialogAction("Close Pesto", role: .destructive), DialogAction("Keep Browsing", role: .cancel)],
-                              icon: .tile("arrow.down.to.line", .red))
+                              picture: .downloading)
         return alert.runModal() == .alertFirstButtonReturn
     }
 
@@ -1920,6 +1898,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
+    /// Where scripted keys and clicks go (testing): the browser window, or Settings or the import over it, and what is asked on it.
+    private var scriptedWindows: (over: NSWindow, asked: NSWindow)? {
+        guard let over = (settingsWindow?.isUp == true ? settingsWindow : main.importWindow?.window) ?? main.window else { return nil }
+        let beside = over.childWindows ?? []
+        // A page's dialog hangs on the engine's window over that page, a list is a window of its own.
+        let asked = over.attachedSheet ?? beside.lazy.compactMap(\.attachedSheet).first ?? beside.last { $0 is ListPopover && $0.isVisible }
+        return (over, asked ?? over)
+    }
+
     /// pesto://commandbar?query=…&mode=edit, pesto://action/<id>,
     /// pesto://open?url=…[&space=<space id>][&background=1|&little=1], pesto://dismiss.
     func handleInternalURL(_ u: URL) {
@@ -1975,9 +1962,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // arrow key, as AppKit hands it over (function key, numeric pad), e.g. ⌥⌘→ for Next Space (bug-1082).
             let arrows: [String: (chars: String, code: UInt16)] = ["left": (Shortcut.left, 123), "right": (Shortcut.right, 124),
                                                                    "down": ("\u{F701}", 125), "up": ("\u{F700}", 126)]
-            // To Settings or the import, or what is asked on it, while it is up.
-            let settings = settingsWindow?.isUp == true ? settingsWindow : main.importWindow?.window
-            guard let typed = q("chars"), let window = settings?.attachedSheet ?? settings ?? main.window else { break }
+            guard let typed = q("chars"), let window = scriptedWindows?.asked else { break }
             let arrow = arrows[typed]
             let chars = arrow?.chars ?? typed
             var flags: NSEvent.ModifierFlags = arrow == nil ? [] : [.function, .numericPad]
@@ -2000,13 +1985,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 }
             }
         case "click":
-            // Scripted click the same way: `x` and `y` in points from the window's top left corner, `right=1` for the right button.
-            let settings = settingsWindow?.isUp == true ? settingsWindow : main.importWindow?.window
-            guard let x = q("x").flatMap(Double.init), let y = q("y").flatMap(Double.init), let window = settings ?? main.window else { break }
+            // Scripted click the same way: `x` and `y` in points from the window's top left corner, `right=1` for the right button, `cmd=1` with ⌘ held.
+            guard let x = q("x").flatMap(Double.init), let y = q("y").flatMap(Double.init), let (over, asked) = scriptedWindows else { break }
+            var window = asked
+            var at = NSPoint(x: x, y: over.frame.height - y)
+            // It lands in the window on top there: a dialog, a list, a permission card.
+            let screen = over.convertPoint(toScreen: at)
+            func takes(_ w: NSWindow) -> Bool { w.isVisible && !w.ignoresMouseEvents && w.frame.height > 1 && w.frame.contains(screen) }
+            if asked === over || !takes(asked) { window = over.childWindows?.last(where: takes) ?? over }
+            at = window.convertPoint(fromScreen: screen)
             let right = q("right") == "1", now = ProcessInfo.processInfo.systemUptime
             let types: [NSEvent.EventType] = right ? [.rightMouseDown, .rightMouseUp] : [.leftMouseDown, .leftMouseUp]
             for (i, type) in types.enumerated() {
-                NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: window.frame.height - y), modifierFlags: [], timestamp: now + Double(i) * 0.05,
+                NSEvent.mouseEvent(with: type, location: at, modifierFlags: q("cmd") == "1" ? .command : [], timestamp: now + Double(i) * 0.05,
                                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1).map { NSApp.postEvent($0, atStart: false) }
             }
         case "import":
@@ -2566,11 +2557,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         DispatchQueue.main.asyncAfter(deadline: .now() + UseBothPresses.offerAfter) { [weak self, weak window] in
             guard let self else { return }
             let now = ProcessInfo.processInfo.systemUptime
-            guard useBoth.pageKept(action.id, pressedAt: pressedAt, now: now, offerTime: PestoToast.visibleFor) else { return }
+            guard useBoth.pageKept(action.id, pressedAt: pressedAt, now: now, offerTime: ToastMessage.pressTime) else { return }
             PestoLog.note("shortcut \(action.id): the page kept it, Use Both offers the next press")
             let keys = bindings.action(action.id)?.primary?.display ?? ""
-            let edit = PestoToast.Action(ExitShortcut.editTitle) { [weak self] in self?.showShortcutSettings(action.id) }
-            let offer = ToastMessage.again(keys, UseBothPresses.againText(action.name), .key)
+            let edit = PestoToast.Action(ExitShortcut.editTitle, run: { [weak self] in self?.showShortcutSettings(action.id) })
+            let offer = UseBothPresses.again(action.name, keys: keys)
             // The page is a child window of the browser window or Little Window it shows in.
             var w = window
             while let x = w {
@@ -2586,9 +2577,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// offered it goes, wherever it shows (bug-2135).
     private func dropUseBothToast(_ id: String) {
         guard let name = bindings.action(id)?.name else { return }
-        let text = UseBothPresses.againText(name)
+        let text = UseBothPresses.again(name, keys: "").text
         let toasts = mainWindows.map(\.toast) + littleWindows.map(\.toast)
-        for toast in toasts where toast.message?.after == text { toast.dismiss() }
+        for toast in toasts where toast.message?.text == text { toast.dismiss() }
         PestoLog.note("shortcut \(id): the page handed it back late, its toast goes")
     }
 
@@ -2768,12 +2759,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             // as Escape does, and the tab stays (bug-497); a window with no tab closes, bar and all (bug-644).
             // On the home page the bar is the page's own search, so the tab goes at once.
             let target = FileMenu.closeTab(commandBarOpen: main.commandBar.isOpen, tabSelected: current != nil,
-                                           barInPage: main.commandBarOnHome)
+                                           barInPage: main.commandBarOnHome, windowShown: main.window?.isVisible == true)
             PestoLog.note("close tab: \(target.rawValue)")
             switch target {
             case .commandBar: main.commandBar.close()
             case .tab: main.closeCurrentTab()
             case .window: main.window?.performClose(nil)
+            case .nothing: NSSound.beep()
             }
         case "closeWindow": main.window?.performClose(nil)
         case "reopenClosedTab": reopenClosedTab()
@@ -2783,27 +2775,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             let row = bar.isOpen && bar.result.items.indices.contains(bar.selectedIndex) ? bar.result.items[bar.selectedIndex] : nil
             if case .commandBarRow(let url) = CopyURL.source(commandBarOpen: bar.isOpen, rowURL: row?.url, rowIsPage: row?.isPage == true) {
                 let clean = CleanURL.withoutTrackers(url)
-                copy(clean)
+                Self.copy(clean)
                 PestoLog.note("copy url: the command bar's row, \(PestoLog.host(clean))")
                 bar.close()
                 main.showToast(.copiedURL, action: .share(clean))
                 break
             }
             // Arc: "Copy the current tab's URL without trackers"; with tabs picked in the sidebar,
-            // every picked tab's, one per line ("Copied item links", bug-322).
+            // every picked tab's, one per line (bug-322).
             let ids = CleanURL.tabsToCopy(picked: main.sidebarUI.multiSelection,
                                           listed: store.listedTabIDs(in: main.focusedSpaceID, window: main.windowID), open: current)
-            let urls = ids.compactMap { store.item($0)?.tab?.url }
+            let urls = CleanURL.pages(ids.compactMap { store.item($0)?.tab?.url })
             if urls.count > 1 {
-                copy(CleanURL.links(urls))
-                main.showToast(.copiedLinks)  // Arc's wording, lower case as in Arc
+                Self.copy(CleanURL.links(urls))
+                main.showToast(.copiedLinks(urls.count))
             } else if let url = urls.first.map(CleanURL.withoutTrackers) {
-                copy(url)
+                Self.copy(url)
                 main.showToast(.copiedURL, action: .share(url))
             }
         case "copyURLMarkdown":
-            if let c = current, let it = store.item(c), let url = it.tab?.url {
-                copy(CleanURL.markdown(title: it.displayTitle, url: url))
+            if let c = current, let it = store.item(c), !it.isEmptyTab, let url = it.tab?.url {
+                Self.copy(CleanURL.markdown(title: it.displayTitle, url: url))
                 main.showToast(.copiedMarkdown)
             }
         case "copyURLQuote": main.copyURLAsQuote()
@@ -2849,8 +2841,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         case "releaseNotes": openReleases()
         case "checkForUpdates": AppUpdater.shared.press()
         case "copyAppInfo":
-            copy(appInfo())
-            main.showToast(.init("Copied Pesto Info!", .copied))  // Arc's `basicInfoCopied` toast, "Copied Arc Info!"
+            Self.copy(appInfo())
+            main.showToast(.copiedDetails)
         case "print": main.currentBrowser?.print()
         case "capturePage": main.capturePage()
         case "find": main.showFindBarForCommand()
@@ -2912,7 +2904,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 // Arc's toast says where it went (bug-1503).
                 if store.isPinned(c) != was {
                     let title = store.spaceID(ofItem: c).flatMap { store.space($0)?.title } ?? ""
-                    main.showToast(.init(PinTabToast.text(pinned: !was, spaceTitle: title), was ? .unpin : .pin))
+                    main.showToast(PinTabToast.message(pinned: !was, spaceTitle: title))
                 }
             }
         case "favoriteTab":
@@ -3019,23 +3011,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Arc's `didCopyVersionToClipboard` toast, "Arc version copied to clipboard".
     private func copyVersion() {
         let info = Bundle.main.infoDictionary
-        copy(PestoVersion.line(short: info?["CFBundleShortVersionString"] as? String ?? "dev",
+        Self.copy(PestoVersion.line(short: info?["CFBundleShortVersionString"] as? String ?? "dev",
                              build: info?["CFBundleVersion"] as? String ?? "",
                              engine: EngineVersion.label(chromium: PestoEngineRuntime.chromiumVersion())))
-        main.showToast(.init("Pesto Version Copied", .copied))
+        main.showToast(.copiedVersion)
     }
 
     /// The clipboard, or a test copy's own (PESTO_TEST_PASTEBOARD), so a test's Copy URL never replaces what the
     /// user copied.
-    private func copy(_ s: String) {
-        Self.pasteboard.clearContents()
-        Self.pasteboard.setString(s, forType: .string)
+    static func copy(_ s: String) {
+        pasteboard.clearContents()
+        pasteboard.setString(s, forType: .string)
     }
 
     func confirmDeleteSpace(_ space: Space, in window: NSWindow? = nil) {
         let window = window ?? main?.window ?? AppDialog.parentWindow
         guard store.spaceOrder.count > 1 else {
-            let a = AppDialog(title: "This is your only space", message: "Make another space before you delete this one.")
+            let a = AppDialog(title: "This is your only space", message: "Make another one before you delete it.", picture: .space(space.icon))
             a.runModal(over: window)
             return
         }
@@ -3048,7 +3040,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
         let a = AppDialog(title: "Delete your “\(space.title)” Space?",
                           message: "This closes all the tabs and folders inside it.",
-                          actions: [DialogAction("Delete Space", role: .destructive), .cancel], icon: .delete)
+                          actions: [DialogAction("Delete Space", role: .destructive), .cancel], picture: .space(space.icon))
         if a.runModal(over: window) == .alertFirstButtonReturn { store.deleteSpace(space.id) }
     }
 

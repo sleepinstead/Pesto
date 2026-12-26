@@ -97,7 +97,7 @@ final class AppUpdater {
             } catch {
                 if before == .checking { state = .idle }
                 PestoLog.note("updates: the check failed: \(error.localizedDescription)")
-                if asked { tell("Pesto couldn’t check for updates", "GitHub didn’t answer. Check your connection and try again.") }
+                if asked { tell("Pesto couldn’t check for updates", "Check your connection and try again.") }
             }
         }
     }
@@ -120,22 +120,32 @@ final class AppUpdater {
         if notice.kind == .replaced { restart() } else { press() }
     }
 
+    /// The dialog stays up while the update comes and then offers the restart. Put away before that, the download goes on and
+    /// the sidebar says when it is ready.
     private func show(_ release: AppRelease) {
         let d = AppDialog(title: "Pesto \(release.version) is available",
                           actions: [DialogAction("Update"), DialogAction("Later", role: .cancel)],
-                          icon: .app(NSApp.applicationIconImage), link: .init(title: "Release notes") { [weak self] in
+                          picture: .pesto, link: .init(title: "Release notes") { [weak self] in
                               self?.dialog?.close()
                               self?.app?.openReleases(release.page.absoluteString)
                           })
-        present(d) { [weak self] response in
-            guard let self, response == .alertFirstButtonReturn, state == .available(release) else { return }
+        d.staysOpen = { [weak self] index in
+            guard let self, index == 0, state == .available(release) else { return false }
             fetch(release)
+            return true
+        }
+        present(d) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn, state == .ready(release) else { return }
+            restart()
         }
     }
 
     private func tell(_ title: String, _ message: String, openPage: Bool = false) {
         let actions = openPage ? [DialogAction("Open Download Page"), .cancel] : [DialogAction("OK")]
-        present(AppDialog(title: title, message: message, actions: actions, icon: .app(NSApp.applicationIconImage))) { [weak self] response in
+        // It takes the place of the update's own dialog.
+        dialog?.close()
+        dialog = nil
+        present(AppDialog(title: title, message: message, actions: actions, picture: .pesto)) { [weak self] response in
             if openPage, response == .alertFirstButtonReturn { self?.app?.openReleases() }
         }
     }
@@ -147,7 +157,7 @@ final class AppUpdater {
         // Once the click that got here is over: the dialog's buttons take no click before that.
         DispatchQueue.main.async { [weak self] in
             let finish: (NSApplication.ModalResponse) -> Void = { response in
-                self?.dialog = nil
+                if self?.dialog === d { self?.dialog = nil }
                 done(response)
             }
             if let window = AppDialog.parentWindow(fitting: d.width) { d.present(over: window, completion: finish) } else { finish(d.runModal()) }
@@ -162,28 +172,32 @@ final class AppUpdater {
         let bundle = Bundle.main.bundleURL
         // A copy opened from the disk image, or in a folder this person can't change, has no place to put the new one.
         guard !bundle.path.contains("/AppTranslocation/"), FileManager.default.isWritableFile(atPath: bundle.deletingLastPathComponent().path) else {
-            return tell("Pesto can’t update itself here", "Move Pesto to your Applications folder and open it from there, or download \(release.version) yourself.", openPage: true)
+            return tell("Pesto can’t update itself here", "Move Pesto to your Applications folder and open it from there.", openPage: true)
         }
         state = .downloading(release, 0)
+        dialog?.progress = .init(title: "Downloading", percent: 0)
         download = Task {
             do {
                 let zip = try await Self.fetchFile(release.download) { [weak self] percent in
                     guard let self, case .downloading(release, let shown) = state, percent > shown else { return }
                     state = .downloading(release, percent)
+                    dialog?.progress = .init(title: "Downloading", percent: percent)
                 }
                 let id = Bundle.main.bundleIdentifier ?? ""
                 staged = try await Task.detached(priority: .utility) { try Self.unpack(zip, release: release, replacing: bundle, identifier: id) }.value
                 state = .ready(release)
+                dialog?.progress = nil
+                dialog?.actions = DialogActions([DialogAction("Restart Pesto"), DialogAction("Later", role: .cancel)])
                 PestoLog.note("updates: \(release.version) is ready")
             } catch {
                 PestoLog.note("updates: \(release.version) failed: \(error)")
                 switch error {
                 case Failure.checksum, Failure.unpack, Failure.notPesto, Failure.signature:
                     state = .failed(release, wrongFile: true)
-                    tell("Pesto didn’t install \(release.version)", "The download isn’t the file GitHub lists, or is damaged. Nothing was changed.", openPage: true)
+                    tell("Pesto didn’t install \(release.version)", "The download was damaged. Nothing was changed.", openPage: true)
                 default:
                     state = .failed(release, wrongFile: false)
-                    tell("The download stopped", "Check your connection and try again. Nothing was changed.")
+                    tell("The download stopped", "Check your connection and try again.")
                 }
             }
         }

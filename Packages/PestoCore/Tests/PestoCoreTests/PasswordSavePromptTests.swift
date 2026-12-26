@@ -10,7 +10,7 @@ struct PasswordSavePromptTests {
         #expect(prompt.host == "the-internet.herokuapp.com")
         #expect(prompt.username == "tomsmith")
         #expect(prompt.title == "Save password for the-internet.herokuapp.com?")
-        #expect(PasswordSavePrompt.message == "That way, it\u{2019}ll be auto-filled next time.")
+        #expect(PasswordSavePrompt.message == "Pesto fills it in next time.")
         #expect(PasswordSavePrompt.buttons == ["Save", "Not Now", "Never on This Site"])
     }
 
@@ -44,11 +44,11 @@ struct PasswordSavePromptTests {
 
     /// Save the default (Return) over Never on This Site and Not Now, the cancel (Esc).
     @Test(.bug(id: "bug-1513"))
-    func theButtonsSitAsArcs() {
+    func neverStandsAboveTheOthers() {
         let actions = DialogActions(PasswordSavePrompt.actions)
         #expect(actions.buttons.map(\.title) == PasswordSavePrompt.buttons)
         #expect(actions.key(at: 0) == "↩")
         #expect(actions.key(at: 1) == "esc")
-        #expect(actions.rows == [[0], [2, 1]])
+        #expect(actions.rows == [[2], [1, 0]])
     }
 }

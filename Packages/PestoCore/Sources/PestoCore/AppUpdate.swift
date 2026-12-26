@@ -177,7 +177,7 @@ public enum AppUpdateState: Equatable, Sendable {
 
     public var button: String {
         switch self {
-        case .available: return "Update…"
+        case .available: return "Update"
         case .ready: return "Restart"
         case .idle, .checking, .downloading: return "Check Now"
         }

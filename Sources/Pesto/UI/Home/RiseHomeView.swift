@@ -2,8 +2,8 @@ import AppKit
 import QuartzCore
 
 /// The home page (Rise): a tall search surface a little above the middle, its field and an arrow in one row,
-/// the suggestions growing it downward, and the sites visited most as small cards in a row under it. The Pesto mark's
-/// four segments rise from behind the bar one after another, the cards follow one by one, and a light runs round the
+/// the suggestions growing it downward, and the sites visited most as small cards in a row under it. The ravioli
+/// rises from behind the bar, the cards follow one by one, and a light runs round the
 /// bar once while a faint column of the space's colour climbs the page, the first time the page shows in a tab.
 final class RiseHomeView: HomeDesignView {
     private let powerUp = HomePowerUp()
@@ -190,7 +190,9 @@ final class RiseHomeView: HomeDesignView {
                 scopeSpaceKey.frame = spaceFrame
             }
             scopeHint.frame = frames.hint
-            right = frames.fieldMaxX
+            let fits = CommandBarScopeHint.leavesRoom(from: textX, to: frames.fieldMaxX)
+            for v in [scopeHint, scopeKey, scopeOr, scopeSpaceKey] as [NSView] { v.alphaValue = fits ? 1 : 0 }
+            if fits { right = frames.fieldMaxX }
         }
         if !scopePill.isHidden {
             let lw = ceil(scopePillLabel.attributedStringValue.size().width) + 4, lh = ceil(scopePillLabel.intrinsicContentSize.height)
@@ -416,7 +418,7 @@ final class RiseHomeView: HomeDesignView {
 
     override func appear(first: Bool) {
         gatherExtras()
-        guard first, !HomeAnim.reduceMotion else {
+        guard first, !ReduceMotion.isOn else {
             mark.rest()
             return
         }
@@ -530,12 +532,14 @@ final class RiseHomeView: HomeDesignView {
 
     /// A card dragged along the row: it follows the pointer, lifted; the others slide apart to open the slot it would
     /// land in (PestoCore HomeSites.dropIndex), and on release it settles there and the row's new order is kept.
+    private var dragSpeed = PointerSpeed()
     private func dragTile(_ t: RiseSiteTile, _ phase: HomeSiteControl.DragPhase, _ p: NSPoint) {
         switch phase {
         case .began:
             let shown = tiles.filter { !$0.isHidden }
             drag = DragState(tile: t, grab: CGSize(width: p.x - t.frame.minX, height: p.y - t.frame.minY),
                              slots: shown.map(\.frame), row: shown, landing: shown.firstIndex { $0 === t } ?? 0)
+            dragSpeed = PointerSpeed()
             t.layer?.zPosition = 10
             t.lift(true)
         case .moved:
@@ -544,6 +548,7 @@ final class RiseHomeView: HomeDesignView {
             CATransaction.setDisableActions(true)
             t.setFrameOrigin(NSPoint(x: p.x - d.grab.width, y: p.y - d.grab.height))
             CATransaction.commit()
+            dragSpeed.add(p, at: FrameClock.now)
             let to = HomeSites.dropIndex(x: t.frame.midX, slots: d.slots)
             guard to != d.landing else { return }
             d.landing = to
@@ -553,14 +558,10 @@ final class RiseHomeView: HomeDesignView {
             guard let d = drag else { return }
             let from = d.row.firstIndex { $0 === t } ?? 0
             let row = HomeSites.moving(d.row, from: from, to: d.landing)
-            NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.32
-                ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
-                ctx.allowsImplicitAnimation = true
-                t.animator().setFrameOrigin(d.slots[d.landing].origin)
-            }, completionHandler: { [weak t] in
-                MainActor.assumeIsolated { t?.layer?.zPosition = 0 }
-            })
+            let speed = dragSpeed.speed(at: FrameClock.now)
+            Glide.move(t, to: NSRect(origin: d.slots[d.landing].origin, size: t.frame.size), .spring(.drop(speed: speed)), speed: speed) { [weak self, weak t] in
+                if self?.drag?.tile !== t { t?.layer?.zPosition = 0 }
+            }
             t.lift(false)
             tiles = row + tiles.filter { $0.isHidden }
             drag = nil
@@ -572,13 +573,8 @@ final class RiseHomeView: HomeDesignView {
     private func slideRow(around d: DragState) {
         let from = d.row.firstIndex { $0 === d.tile } ?? 0
         let row = HomeSites.moving(d.row, from: from, to: d.landing)
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.28
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1)
-            ctx.allowsImplicitAnimation = true
-            for (i, other) in row.enumerated() where other !== d.tile {
-                other.animator().setFrameOrigin(d.slots[i].origin)
-            }
+        for (i, other) in row.enumerated() where other !== d.tile {
+            Glide.move(other, to: NSRect(origin: d.slots[i].origin, size: other.frame.size), .spring(.card))
         }
     }
 
@@ -822,7 +818,7 @@ final class HomePestoMark: NSView {
     /// The intro, its delays counted from `start` (CACurrentMediaTime's clock: the light's first frame) or from now.
     func rise(at start: CFTimeInterval? = nil) {
         layoutSubtreeIfNeeded()
-        guard !HomeAnim.reduceMotion else { return rest() }
+        guard !ReduceMotion.isOn else { return rest() }
         for s in plan() {
             switch s.curve {
             case .spring(let spring):
@@ -963,7 +959,6 @@ extension RiseHomeView {
     /// The window's content for the extras now, each shown when switched on and it has something.
     fileprivate func gatherExtras() {
         extras = host?.designExtras() ?? HomeExtrasData()
-        let on = extras.choices
         clockLabel.stringValue = extras.clock
         greetingLabel.stringValue = extras.greeting
         spaceLabel.stringValue = extras.spaceTitle

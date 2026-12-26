@@ -12,22 +12,10 @@ struct PageStandInCard<Buttons: View>: View {
     private let palette = DialogPalette.app
 
     var body: some View {
-        VStack(spacing: DialogMetrics.gap) {
-            VStack(spacing: 14) {
-                DialogTile(symbol: symbol)
-                VStack(spacing: 5) {
-                    Text(title).textLine(16, 21, weight: .title).foregroundStyle(Color(palette.title))
-                    Text(message).textLine(13, 19).foregroundStyle(Color(palette.body))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            HStack(spacing: 10) { buttons }
+        DialogCard(palette: palette) {
+            DialogHeading(title: title, message: message, picture: .symbol(symbol))
+            HStack(spacing: DialogMetrics.rowGap) { buttons }
         }
-        .padding(DialogMetrics.inset)
-        .frame(width: 360)
-        .modifier(DialogSurface())
-        .environment(\.dialogPalette, palette)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.opacity(0.35))
     }
@@ -41,8 +29,8 @@ struct ElsewhereStandIn: View {
 
     var body: some View {
         PageStandInCard(symbol: "macwindow.on.rectangle", title: "Open in another window",
-                        message: "A page shows in one window at a time. Click here to see it in this window.") {
-            DialogButton(title: "Show Here", kind: .main, fills: true, action: showHere)
+                        message: "A page shows in one window at a time.") {
+            DialogButton(title: "Show Here", kind: .main, size: .dialog, fills: true, leads: true, action: showHere)
         }
     }
 }

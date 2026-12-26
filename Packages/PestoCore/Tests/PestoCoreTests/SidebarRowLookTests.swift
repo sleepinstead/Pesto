@@ -21,13 +21,6 @@ struct SidebarRowLookTests {
     }
 
     @Test(.bug(id: "bug-2206"))
-    func theToggleSitsWhereArcsDoes() {
-        // A 32 pt box with an 18 pt glyph: the glyph at 84–102, Arc's, centre 93.
-        #expect(SidebarHeaderLayout.toggleAfterLights + (32 - 18) / 2 == 84)
-        #expect(SidebarHeaderLayout.toggleX(width: 328, afterLights: SidebarHeaderLayout.toggleAfterLights) == 77)
-    }
-
-    @Test(.bug(id: "bug-2206"))
     func namesSitWhereArcsDoOnA1xScreen() {
         // A 17 pt name in a 40 pt row starts 11.5 pt down; on a 1x screen it goes a pixel up, as Arc's does.
         #expect(SidebarRowLook.titleTop(11.5, scale: 1) == 10.5)

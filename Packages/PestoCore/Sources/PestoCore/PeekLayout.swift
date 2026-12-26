@@ -202,7 +202,13 @@ public enum PeekLayout {
         public init(frame: CGRect, sourceOpacity: Double, buttonsOpacity: Double, column: CGRect? = nil) {
             (self.frame, self.sourceOpacity, self.buttonsOpacity, self.column) = (frame, sourceOpacity, buttonsOpacity, column)
         }
+        /// As much of it as `alpha`, where it stands: how a Peek comes and goes with Reduce Motion.
+        public func faded(_ alpha: Double) -> Moment {
+            let a = min(max(alpha, 0), 1)
+            return Moment(frame: frame, sourceOpacity: 1 - cardOpacity * a, buttonsOpacity: buttonsOpacity * a, column: column)
+        }
     }
+    public static let stillFade = 0.15
 
     /// The open, `t` seconds in, growing from `source` (the link) to `card`.
     public static func opening(from source: CGRect, to card: CGRect, at t: Double) -> Moment {

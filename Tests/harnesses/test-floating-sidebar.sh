@@ -7,7 +7,7 @@ trap 'rm -rf "$TEST_DIR"' EXIT
 source scripts/harness-pestocore.sh
 xcrun swiftc -swift-version 5 -parse-as-library ${PESTO_TEST_SWIFTC_FLAGS:-} \
   "${PESTOCORE[@]}" \
-  Sources/Pesto/UI/Windows/FloatingSidebar.swift Sources/Pesto/UI/Windows/InWindowPanel.swift Sources/Pesto/App/FeatureFlags.swift Sources/Pesto/UI/Windows/FloatingSidebarGround.swift Sources/Pesto/UI/WindowColourProbe.swift Sources/Pesto/UI/Windows/FullScreenTitleBarBacking.swift Sources/Pesto/UI/Windows/WindowLights.swift Sources/Pesto/UI/Windows/ChromiumWindowCorners.swift Sources/Pesto/UI/ReduceTransparency.swift Sources/Pesto/UI/PointerHover.swift Sources/Pesto/UI/ResizeHandleView.swift \
+  Sources/Pesto/UI/Windows/FloatingSidebar.swift Sources/Pesto/UI/Windows/InWindowPanel.swift Sources/Pesto/App/FeatureFlags.swift Sources/Pesto/UI/Windows/FloatingSidebarGround.swift Sources/Pesto/UI/WindowColourProbe.swift Sources/Pesto/UI/Windows/FullScreenTitleBarBacking.swift Sources/Pesto/UI/Windows/WindowLights.swift Sources/Pesto/UI/Windows/ChromiumWindowCorners.swift Sources/Pesto/UI/ReduceTransparency.swift Sources/Pesto/UI/ReduceMotion.swift Sources/Pesto/UI/PointerHover.swift Sources/Pesto/UI/ResizeHandleView.swift \
   Tests/FloatingSidebarTests.swift \
   -o "$TEST_DIR/sidebar-tests"
 "$TEST_DIR/sidebar-tests"

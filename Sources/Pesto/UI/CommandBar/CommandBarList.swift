@@ -97,15 +97,10 @@ final class CommandBarList: NSView {
         }
         let to = rowFrame(i)
         guard to != highlighted else { return }
-        let animated = slides && highlighted != nil && !highlight.isHidden && window != nil
-            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let animated = slides && highlighted != nil && !highlight.isHidden
         highlighted = to
         highlight.isHidden = false
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = animated ? 0.16 : 0
-            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
-            highlight.animator().frame = to
-        }
+        if animated { Glide.move(highlight, to: to, .spring(.highlight)) } else { highlight.frame = to }
     }
 
     private func rowFrame(_ i: Int) -> NSRect {
@@ -166,7 +161,8 @@ final class CommandBarList: NSView {
         guard !favicons.hasOwnImage(forKey: s.faviconKey), let url = s.url else { return }
         let store = controller.store
         let incognito = store.window().isIncognito || s.tabID.map(store.isIncognito(item:)) == true
-        SiteIconLoader.shared.want(.init(url: url, iconKey: s.faviconKey, preset: s.isPresetSite, incognito: incognito), into: favicons)
+        SiteIconLoader.shared.want(.init(url: url, iconKey: s.faviconKey, preset: s.isPresetSite, incognito: incognito,
+                                         open: s.tabID.map(store.hasPage) == true), into: favicons)
     }
 
     /// Two fingers move the list point by point and a wheel's notch a row (bug-1333). Only the list moves: the picked row

@@ -12,7 +12,8 @@ import PestoCore
 final class PermissionPopover: NSObject {
     let title: String
     let actions: DialogActions
-    private let symbol: String
+    /// The site's first letter, and the symbol of what it asks for.
+    private let letter: String, symbol: String
     /// Runs once the prompt is down, whichever way (bug-943: the sidebar field lets go of its buttons).
     var onEnd: (() -> Void)?
     private var completion: ((NSApplication.ModalResponse) -> Void)?
@@ -30,8 +31,9 @@ final class PermissionPopover: NSObject {
     /// The cards up, for tests and for ordering the window's child panels.
     private static let showing = NSHashTable<PermissionPopover>.weakObjects()
 
-    init(title: String, actions: [DialogAction], symbol: String) {
+    init(title: String, actions: [DialogAction], letter: String, symbol: String) {
         self.title = title
+        self.letter = letter
         self.actions = DialogActions(actions)
         self.symbol = symbol
     }
@@ -43,7 +45,7 @@ final class PermissionPopover: NSObject {
         self.completion = completion
         self.anchor = anchor
         page = view
-        let card = PermissionCardView(title: title, symbol: symbol, actions: actions.buttons) { [weak self] index in self?.finish(index) }
+        let card = PermissionCardView(title: title, letter: letter, symbol: symbol, actions: actions.buttons) { [weak self] index in self?.finish(index) }
         self.card = card
         let p = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false
@@ -64,8 +66,10 @@ final class PermissionPopover: NSObject {
         p.contentView = content
         panel = p
         place()
+        p.alphaValue = 0
         window.addChildWindow(p, ordered: .above)
         p.orderFront(nil)
+        DialogPanel.arrive(p)
         Self.showing.add(self)
         // The page moves with the sidebar, a split's divider and the window's own size.
         view.postsFrameChangedNotifications = true
@@ -99,7 +103,9 @@ final class PermissionPopover: NSObject {
         onEnd = nil
         ended?()
         if let panel {
-            panel.parent?.removeChildWindow(panel)
+            let parent = panel.parent
+            DialogPanel.leave(panel, over: parent)
+            parent?.removeChildWindow(panel)
             panel.orderOut(nil)
         }
         panel = nil
@@ -127,25 +133,30 @@ final class PermissionPopover: NSObject {
     }
 }
 
-/// The card: what is asked for on a tile, the question beside it and the two answers under them.
+/// The card: the question, at its right the site's letter with what it asks for on its corner, and the two answers under them.
 final class PermissionCardView: NSView {
-    static let width: CGFloat = 360
-    private let symbol: String
+    private let letter: String, symbol: String
     private let question = NSTextField(wrappingLabelWithString: "")
     private(set) var buttons: [FlatButton] = []
+    /// The heading's own room inside the card.
+    private static let head = NSEdgeInsets(top: 10, left: 14, bottom: 10, right: 10)
+    private static let line: CGFloat = 20
 
-    init(title: String, symbol: String, actions: [DialogAction], press: @escaping (Int) -> Void) {
+    init(title: String, letter: String, symbol: String, actions: [DialogAction], press: @escaping (Int) -> Void) {
+        self.letter = letter
         self.symbol = symbol
         super.init(frame: .zero)
-        question.stringValue = title
-        question.font = .systemFont(ofSize: 15, weight: .title)
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = Self.line
+        style.maximumLineHeight = Self.line
+        question.attributedStringValue = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 15.5, weight: .title), .kern: -0.217, .paragraphStyle: style])
         question.isSelectable = false
         question.maximumNumberOfLines = 0
         addSubview(question)
         // The button that leaves things as they are first.
         let order = actions.indices.sorted { (actions[$0].role == .cancel ? 0 : 1) < (actions[$1].role == .cancel ? 0 : 1) }
         buttons = order.map { i in
-            FlatButton(actions[i].title, kind: actions[i].role == .cancel ? .grey : .main, size: .large) { press(i) }
+            FlatButton(actions[i].title, kind: actions[i].role == .cancel ? .grey : .main, size: .dialog, leads: true) { press(i) }
         }
         buttons.forEach(addSubview)
         setAccessibilityElement(true)
@@ -160,14 +171,16 @@ final class PermissionCardView: NSView {
     /// The card takes clicks without making Pesto's window lose key.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    private var textX: CGFloat { DialogMetrics.inset + DialogMetrics.tile + 14 }
+    private var textX: CGFloat { DialogMetrics.inset + Self.head.left }
+    private var tileX: CGFloat { DialogMetrics.width - DialogMetrics.inset - Self.head.right - DialogMetrics.tile }
+    private var textWidth: CGFloat { tileX - 18 - textX }
     private var textHeight: CGFloat {
-        ceil(question.sizeThatFits(NSSize(width: Self.width - textX - DialogMetrics.inset + 4, height: .greatestFiniteMagnitude)).height)
+        ceil(question.sizeThatFits(NSSize(width: textWidth + 4, height: .greatestFiniteMagnitude)).height)
     }
-    private var headHeight: CGFloat { max(DialogMetrics.tile, textHeight) }
+    private var headHeight: CGFloat { Self.head.top + max(DialogMetrics.tile, textHeight) + Self.head.bottom }
 
     override var fittingSize: NSSize {
-        NSSize(width: Self.width, height: 2 * DialogMetrics.inset + headHeight + DialogMetrics.gap + ButtonSize.large.height)
+        NSSize(width: DialogMetrics.width, height: 2 * DialogMetrics.inset + headHeight + DialogMetrics.gap + ButtonSize.dialog.height)
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -181,19 +194,26 @@ final class PermissionCardView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let palette = DialogPalette.of(effectiveAppearance)
-        Draw.tile(symbol, NSColor(palette.main), NSColor(palette.mainInk),
-                  in: NSRect(x: DialogMetrics.inset, y: DialogMetrics.inset, width: DialogMetrics.tile, height: DialogMetrics.tile))
+        let palette = DialogPalette.of(effectiveAppearance), side = DialogMetrics.tile
+        let tile = NSRect(x: tileX, y: DialogMetrics.inset + ((headHeight - side) / 2).rounded(), width: side, height: side)
+        Draw.box(tile, corner: 13, NSColor(palette.tile.fill))
+        Draw.text(letter, .systemFont(ofSize: 22, weight: .bold), NSColor(palette.tile.glyph), in: tile, alignment: .center)
+        // As DialogBadge, whose ring is the tile's own colour on the card.
+        let badge = NSRect(x: tile.maxX - 15, y: tile.maxY - 15, width: 22, height: 22)
+        Draw.box(badge.insetBy(dx: -3, dy: -3), corner: 11, NSColor(palette.tile.fill.over(palette.card)))
+        Draw.box(badge, corner: 8, NSColor(palette.main))
+        if symbol == "camera.fill" { Draw.glyph(.camera, NSColor(palette.mainInk), in: badge.middle(14), line: 2.1) }
+        else { Draw.symbol(symbol, 10.5, .semibold, NSColor(palette.mainInk), in: badge) }
     }
 
     override func layout() {
         super.layout()
         let inset = DialogMetrics.inset, h = textHeight
         // A label keeps 2 pt of its own at each side.
-        question.frame = NSRect(x: textX - 2, y: inset + ((headHeight - h) / 2).rounded(), width: Self.width - textX - inset + 4, height: h)
-        let gap: CGFloat = 10, w = (Self.width - 2 * inset - gap * CGFloat(max(0, buttons.count - 1))) / CGFloat(max(1, buttons.count))
+        question.frame = NSRect(x: textX - 2, y: inset + ((headHeight - h) / 2).rounded(), width: textWidth + 4, height: h)
+        let gap = DialogMetrics.rowGap, w = (DialogMetrics.width - 2 * inset - gap * CGFloat(max(0, buttons.count - 1))) / CGFloat(max(1, buttons.count))
         for (i, b) in buttons.enumerated() {
-            b.frame = NSRect(x: inset + CGFloat(i) * (w + gap), y: inset + headHeight + DialogMetrics.gap, width: w, height: ButtonSize.large.height)
+            b.frame = NSRect(x: inset + CGFloat(i) * (w + gap), y: inset + headHeight + DialogMetrics.gap, width: w, height: ButtonSize.dialog.height)
         }
     }
 }

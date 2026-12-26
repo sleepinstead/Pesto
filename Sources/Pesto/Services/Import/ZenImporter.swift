@@ -121,8 +121,8 @@ enum ZenImporter {
                 var s: [String: Any] = ["uuid": r["uuid"] as? String ?? "", "name": r["name"] as? String ?? "",
                                         "icon": r["icon"] as? String ?? "", "position": Double(r["position"] as? Int64 ?? 0)]
                 if let colors = (r["theme_colors"] as? String).flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) {
-                    s["theme"] = ["gradientColors": colors, "opacity": r["theme_opacity"] as? Double ?? 0.5,
-                                  "texture": r["theme_texture"] as? Double ?? 0]
+                    let opacity: Double = (r["theme_opacity"] as? Double) ?? 0.5, texture: Double = (r["theme_texture"] as? Double) ?? 0
+                    s["theme"] = ["gradientColors": colors, "opacity": opacity, "texture": texture]
                 }
                 return s
             }

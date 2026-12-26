@@ -24,7 +24,7 @@ public struct LittleChromeTones: Equatable, Sendable {
     public let buttonText: RGB
     /// Between the button and its ⌄.
     public let buttonLine: Fill
-    public let key: Fill
+    /// The button's ⌘O.
     public let keyText: RGB
     /// The open padlock of a page that isn't served over https (bug-330).
     public let padlock = RGB(hex: 0xE93700)
@@ -44,7 +44,6 @@ public struct LittleChromeTones: Equatable, Sendable {
         buttonHover = grey.hover
         buttonText = grey.label
         buttonLine = .init(palette.ink, palette.lineOpacity)
-        key = grey.keyCap
         keyText = grey.keyLabel
     }
 }

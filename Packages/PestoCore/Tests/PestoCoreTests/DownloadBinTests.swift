@@ -8,8 +8,6 @@ struct DownloadBinTests {
     /// there, under a grey ring.
     @Test(.bug(id: "bug-1172"))
     func theBadgeStandsInForTheFileWhileItRuns() {
-        #expect(!DownloadBin.showsFile(running: true))
-        #expect(DownloadBin.showsFile(running: false))
         #expect(DownloadBin.badgeSize == 20)
         #expect(DownloadBin.rowBadgeSize == 24)
         // Arc's blue, not the sidebar's ink.
@@ -41,17 +39,6 @@ struct DownloadBinTests {
         #expect(area.contains(bin) && area.contains(button))
         #expect(DownloadBin.hoverArea(button: button, bin: bin, binHasFile: false) == button)
         #expect(DownloadBin.hoverArea(button: button, bin: nil, binHasFile: true) == button)
-    }
-
-    /// Hovering a running download shows its speed, in the sizes the rows use.
-    @Test(.bug(id: "bug-1172"))
-    func aRunningDownloadShowsItsSpeed() {
-        #expect(DownloadRow.speedText(9_700_000) == "9.7 MB/s")
-        #expect(DownloadRow.speedText(3_000_000) == "3 MB/s")
-        #expect(DownloadRow.speedText(512) == "512 bytes/s")
-        #expect(DownloadRow.speedText(nil) == nil)
-        #expect(DownloadRow.speedText(0) == nil)
-        #expect(DownloadRow.speedText(.infinity) == nil)
     }
 }
 
@@ -147,13 +134,5 @@ struct DownloadBinTests {
         let full = ListPanelLayout.Small.height(downloads: DownloadBin.listed, links: 2)
         #expect(full == 308)
         #expect(ListPanelLayout.Small.width < ListPanelLayout.width)
-    }
-}
-
-@Suite struct DownloadBinNoCheckTests {
-    @Test(.bug(id: "bug-1747"))
-    func theBadgeGoesWithNoCheck() {
-        #expect(!DownloadBin.marksFinish(finished: true))
-        #expect(!DownloadBin.marksFinish(finished: false))
     }
 }

@@ -43,6 +43,16 @@ struct AutoPictureInPictureMomentTests {
                                                            alsoOnSpaceSwitch: on.autoPictureInPictureOnSpaceSwitch), "another space, with the switch on")
     }
 
+    /// Watching in full screen, every swipe to another desktop put the video in Picture in Picture over that one, and every
+    /// swipe back took it home (bug-2305): what is full screen stays there.
+    @Test(.bug(id: "bug-2305"))
+    func aFullScreenWindowOutOfSightOpensNothing() {
+        #expect(!AutoPictureInPictureMoment.opensOutOfSight(windowFullScreen: true, pageFullScreen: false), "the window, by its green button")
+        #expect(!AutoPictureInPictureMoment.opensOutOfSight(windowFullScreen: true, pageFullScreen: true), "the video")
+        #expect(!AutoPictureInPictureMoment.opensOutOfSight(windowFullScreen: false, pageFullScreen: true), "the video, on its way there")
+        #expect(AutoPictureInPictureMoment.opensOutOfSight(windowFullScreen: false, pageFullScreen: false), "a window under another app's")
+    }
+
     /// bug-1044 (0.1.64): Meet in Work, a switch to Personal opened no window when a video of Personal was in Picture in
     /// Picture: Chrome opens a call's window only when none is up, and Pesto asked before the video had gone home. The
     /// call waits for that window to close; a video tab left, or a call with nothing coming home, goes at once.

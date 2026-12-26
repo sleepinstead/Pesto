@@ -207,9 +207,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
     var pageCheck: DispatchWorkItem?
     var pageTries = LittlePageHealth.Tries()
     var pageCheckedOnKey = Date.distantPast
-    /// For tests: the next Little Window to come up leaves its page hidden or laid
-    /// out at its grow-in's start, as a white Little Window from another app was found (bug-848).
-    static var debugBreakNextShow: String?
     /// The pictures moving while the Peek opens or closes.
     var transition: PeekTransition?
     /// The link the Peek grew out of, which it closes back into (nil: the whole area).
@@ -715,10 +712,6 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         return TestScreen.littleScreen ?? TestScreen.screen ?? NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main ?? NSScreen.screens[0]
     }
 
-    /// Tests: this window counts as on another desktop, which a test copy
-    /// can't make (bug-738).
-    var debugOnOtherDesktop = false
-
     /// Out or away, from the pointer's samples (ToolbarAutoHide, as the browser window's bar).
     var barTracker = ToolbarAutoHideTracker()
 
@@ -1031,11 +1024,10 @@ final class LittleWindowController: NSWindowController, NSWindowDelegate, @preco
         }
     }
 
-    /// The page's part a toast may cover, under the bar and the find bar (window coordinates).
+    /// The page under its bar, whose edge a toast rests on (window coordinates).
     var toastPage: NSRect {
         guard let window, let page = findPage else { return window?.contentView.map { $0.convert($0.bounds, to: nil) } ?? .zero }
-        return ToastPlacement.clear(page: window.convertFromScreen(page.rect), toolbar: page.cover,
-                                    findBar: finder.overlay.findVisible ? PestoMetrics.findBarSize.height + PestoMetrics.findBarInset : 0)
+        return ToastPlacement.clear(page: window.convertFromScreen(page.rect), toolbar: page.cover)
     }
 
     private var findPage: (rect: NSRect, cover: CGFloat)? {

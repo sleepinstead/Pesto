@@ -196,10 +196,6 @@ public enum HomePage {
         opens == .homePage && emptyTab && !customIcon
     }
 
-    /// That mark in one colour, the row's icon colour: each segment (HomeMark.segments order, foot first) at this share
-    /// of it, the top lightest, so it reads as one shape lit from above whatever the space's colour.
-    public static let rowMarkShades: [CGFloat] = [0.5, 0.64, 0.8, 1]
-
     /// What ⌘T (File ▸ New Tab, the sidebar's + New Tab row, a new window) does.
     public enum NewTab: Equatable, Sendable {
         /// Arc's: the command bar in the middle of the window.
@@ -315,69 +311,5 @@ public enum HomePage {
     public static func closesLeftTab(homeTab: UUID?, selected: UUID?, stillEmpty: Bool) -> Bool {
         guard let homeTab, stillEmpty else { return false }
         return selected != homeTab
-    }
-}
-
-/// Where the home page's parts go in a card of a given size, top-left origin (the view is flipped).
-public enum HomePageLayout {
-    /// The ⌘T bar's field: the bar opens on the box with its field exactly over it (CommandBarView.fieldHeight).
-    public static let boxHeight: CGFloat = 64
-    /// Narrower than the 766 pt bar: on a page with nothing else on it, a full-width bar reads as a banner.
-    public static let maxBoxWidth: CGFloat = 640
-    public static let sideMargin: CGFloat = 32
-    public static let logoSize: CGFloat = 56
-    public static let logoGap: CGFloat = 28
-    public static let sitesGap: CGFloat = 36
-    public static let tileWidth: CGFloat = 84
-    public static let tileHeight: CGFloat = 84
-    public static let tileGap: CGFloat = 8
-    /// A card shorter than this drops the mark; shorter than `minHeightForSites`, the row of sites too.
-    public static let minHeightForLogo: CGFloat = 380
-    public static let minHeightForSites: CGFloat = 260
-    /// The box sits a little above the middle, where the eye lands on an empty card (0.5 would be the middle).
-    public static let blockCentre: CGFloat = 0.45
-    public static let topMargin: CGFloat = 24
-
-    public struct Frames: Equatable, Sendable {
-        public var logo: CGRect?
-        public var box: CGRect
-        /// The row of site tiles, nil when there are none or the card is too short.
-        public var sites: CGRect?
-        /// How many tiles the row has room for and shows.
-        public var columns: Int
-        /// Each tile's frame, left to right, in the card's coordinates.
-        public var tiles: [CGRect]
-    }
-
-    public static func boxWidth(cardWidth: CGFloat) -> CGFloat {
-        let roomy = cardWidth - 2 * sideMargin
-        if roomy >= 280 { return min(maxBoxWidth, roomy) }
-        return max(0, cardWidth - 16)
-    }
-
-    /// How many tiles fit under a box this wide, at most `FrequentSites.limit`.
-    public static func columns(boxWidth: CGFloat, sites: Int) -> Int {
-        let fit = Int(((boxWidth + tileGap) / (tileWidth + tileGap)).rounded(.down))
-        return max(0, min(sites, fit, FrequentSites.limit))
-    }
-
-    public static func frames(width: CGFloat, height: CGFloat, sites: Int) -> Frames {
-        let bw = boxWidth(cardWidth: width)
-        let showsLogo = height >= minHeightForLogo
-        let columns = height >= minHeightForSites ? columns(boxWidth: bw, sites: sites) : 0
-        let above = showsLogo ? logoSize + logoGap : 0
-        let below = columns > 0 ? sitesGap + tileHeight : 0
-        let block = above + boxHeight + below
-        let top = max(topMargin, (height * blockCentre - block / 2).rounded(.down))
-        let boxY = top + above
-        let box = CGRect(x: ((width - bw) / 2).rounded(.down), y: boxY, width: bw, height: boxHeight)
-        let logo = showsLogo ? CGRect(x: ((width - logoSize) / 2).rounded(.down), y: top, width: logoSize, height: logoSize) : nil
-        guard columns > 0 else { return Frames(logo: logo, box: box, sites: nil, columns: 0, tiles: []) }
-        let rowWidth = CGFloat(columns) * tileWidth + CGFloat(columns - 1) * tileGap
-        let row = CGRect(x: ((width - rowWidth) / 2).rounded(.down), y: box.maxY + sitesGap, width: rowWidth, height: tileHeight)
-        let tiles = (0..<columns).map { i in
-            CGRect(x: row.minX + CGFloat(i) * (tileWidth + tileGap), y: row.minY, width: tileWidth, height: tileHeight)
-        }
-        return Frames(logo: logo, box: box, sites: row, columns: columns, tiles: tiles)
     }
 }

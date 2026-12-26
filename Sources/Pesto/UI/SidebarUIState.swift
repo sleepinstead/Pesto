@@ -372,6 +372,7 @@ final class SidebarActions {
     var swapPanes: (UUID, UUID) -> Void = { _, _ in }
     /// Split view: a pane dragged by its bar is at this screen point; it trades places with the pane there (bug-1417).
     var movePane: (UUID, NSPoint) -> Void = { _, _ in }
+    var dropPane: () -> Void = {}
     /// Split view: pane-level navigation (goBack/goForward/reload by tab).
     var paneNavigate: (UUID, String) -> Void = { _, _ in }
     /// Split view: open the command bar for one pane (edit its URL / fill an empty pane).

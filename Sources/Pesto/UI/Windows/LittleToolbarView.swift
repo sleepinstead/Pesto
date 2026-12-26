@@ -146,7 +146,6 @@ final class LittleToolbarView: NSView {
         CATransaction.setDisableActions(true)
         layer?.backgroundColor = NSColor(tones.strip).cgColor
         line.backgroundColor = NSColor(tones.line).cgColor
-        badge.layer?.backgroundColor = NSColor(tones.key).cgColor
         divider.layer?.backgroundColor = NSColor(tones.buttonLine).cgColor
         CATransaction.commit()
         urlLabel.textColor = NSColor(tones.text)

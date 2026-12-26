@@ -16,6 +16,7 @@ struct SettingsSwitchesTests {
         picturesAreARadioGroup()
         onlyTheButtonUnderThePointerLights()
         aBlockGrowsWithWhatItHolds()
+        aControlSlidingOutOfItsBoxIsWhole()
         theSitePanelsTilesAreFlat()
     }
 
@@ -47,6 +48,33 @@ struct SettingsSwitchesTests {
         precondition(own.accessibilityValue() as? Int == 1 && own.accessibilityLabel() == "Own" && own.accessibilitySubrole() == .switch
                      && own.intrinsicContentSize == NSSize(width: 34, height: 20), "the AppKit rows' switch")
         print("Settings switches: one size, holding their settings, passed")
+    }
+
+    /// AppKit crops a view's picture to what shows of it, and a row that slides out of a box that got smaller showed half its
+    /// pictures and half its button on the way.
+    // promise: bug-2317
+    @MainActor static func aControlSlidingOutOfItsBoxIsWhole() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let box = SettingsLayerView()
+        box.layer?.masksToBounds = true
+        box.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+        window.contentView?.wantsLayer = true
+        window.contentView?.addSubview(box)
+        let popup = SettingsPopup(label: "Size")
+        popup.items = [.init(title: "Regular")]
+        popup.frame = NSRect(origin: NSPoint(x: 10, y: 100), size: popup.intrinsicContentSize)
+        box.addSubview(popup)
+        window.orderFrontRegardless()
+        window.displayIfNeeded()
+        box.setFrameSize(NSSize(width: 300, height: 110))
+        popup.needsDisplay = true
+        window.displayIfNeeded()
+        CATransaction.flush()
+        let drawn = (popup.layer?.sublayers ?? []).map(\.frame.maxY).max() ?? 0
+        precondition(drawn >= popup.bounds.height - 1, "drawn down to \(drawn) of \(popup.bounds.height)")
+        window.orderOut(nil)
+        print("Settings controls sliding past an edge: drawn whole, passed")
     }
 
     /// A name SF Symbols doesn't have would leave a bare square.

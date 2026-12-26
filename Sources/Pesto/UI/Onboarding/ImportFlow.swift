@@ -2,8 +2,8 @@ import AppKit
 import Observation
 import UniformTypeIdentifiers
 
-// The import window and the first launch, which are one window: what it reads, brings over and changes. What it says and
-// which page follows which is PestoCore's (ImportFlow.swift); ImportRootView draws it.
+// The import window and the welcome: what they read, bring over and change. What they say and which page follows which is
+// PestoCore's (ImportFlow.swift). ImportStageView draws the import, SetupStageView the welcome.
 
 /// What the app does once the window is done.
 struct ImportOutcome {
@@ -13,25 +13,13 @@ struct ImportOutcome {
     var restart = false
 }
 
-/// A site offered on "Pin your favorites".
-struct PinCandidate: Identifiable, Hashable {
-    var id: String { host }
-    let host: String
-    let name: String
-    let url: String
-}
-
 @MainActor
 @Observable
 final class ImportFlowModel {
-    /// A row's list, opened with Choose.
-    enum List { case spaces, profiles, extensions }
-
     let mode: ImportMode
     /// Browsers with something to bring over, and the two that need a file.
     let sources: [ImportSource]
     private(set) var page: ImportPage
-    private(set) var list: List?
 
     // The picked browser.
     private(set) var source: ImportSource?
@@ -68,11 +56,13 @@ final class ImportFlowModel {
     private(set) var setupError: String?
 
     // Pins.
-    private(set) var pinCandidates: [PinCandidate] = []
-    private(set) var pinIcons: [String: NSImage] = [:]
+    private(set) var pinCandidates: [StarterFavorite] = []
+    /// By logo.
     private(set) var pickedPins: Set<String> = []
+    /// Pin was pressed, not Skip. They are pinned at the end, so Back can still change them.
+    private var pinsThem = false
 
-    // Look.
+    // Color.
     private(set) var color: SpaceColor?
 
     @ObservationIgnored private let planLoader = ImportPlanLoader()
@@ -89,7 +79,14 @@ final class ImportFlowModel {
     @ObservationIgnored private var applied: SidebarStore.ImportResult?
     @ObservationIgnored private var importedExtensions = 0
     @ObservationIgnored private var staged = false
-    @ObservationIgnored private var pinsLoaded = false
+    /// The import's window has its sidebar.
+    @ObservationIgnored private var isPesto = false
+    /// The browser something came over from last, and the one the pins on offer are from.
+    @ObservationIgnored private var broughtFrom: ImportSource?
+    @ObservationIgnored private var pinsFrom: ImportSource??
+    @ObservationIgnored private var askedDefault = false
+    /// Pesto opens; a second Return as the welcome fades does nothing.
+    private var isFinished = false
 
     init(store: SidebarStore, favicons: FaviconCache, mode: ImportMode, onClose: @escaping () -> Void, onFinish: @escaping (ImportOutcome) -> Void) {
         self.store = store
@@ -103,31 +100,33 @@ final class ImportFlowModel {
         system.refresh()
         offersDefaultBrowser = !system.isDefaultBrowser
         launchAtLogin = system.launchesAtLogin
-        if page == .pick { selectFirst() }
     }
 }
 
 extension ImportFlowModel {
     // MARK: From page to page
 
-    func next() {
-        guard let to = page.next(mode, offersPins: offersPins) else { return finish(restart: needsRestart) }
-        if page == .running, let firstSpace { store.focusSpace(firstSpace) }
-        show(to)
-    }
+    func next() { if let to = page.next(mode, offersPins: offersPins) { show(to) } else { finish(restart: needsRestart) } }
+    func back() { if !isRunning, let to = page.back(offersPins: offersPins) { show(to) } }
+    var hasBack: Bool { !isRunning && !isFinished && page.back(offersPins: offersPins) != nil }
 
     private func show(_ to: ImportPage) {
+        if page == .running, let firstSpace { store.focusSpace(firstSpace) }
         page = to
-        list = nil
         switch to {
-        case .pick: if source == nil { selectFirst() }
+        case .bring: run = nil
         case .pins: loadPins()
-        case .look: color = store.focusedSpace.theme == .firstSpace ? .graphite : SpaceColor(theme: store.focusedSpace.theme)
+        case .color: color = store.focusedSpace.theme == .firstSpace ? .graphite : SpaceColor(theme: store.focusedSpace.theme)
         default: break
         }
     }
 
-    private func finish(restart: Bool) { onFinish(ImportOutcome(focusSpaceID: firstSpace, restart: restart)) }
+    private func finish(restart: Bool) {
+        guard !isFinished else { return }
+        isFinished = true
+        if mode.isWelcome { pinThem() }
+        onFinish(ImportOutcome(focusSpaceID: firstSpace, restart: restart))
+    }
 
     var isRunning: Bool { page == .running && run?.isRunning == true }
     var closesNow: Bool { page.closes(mode, running: isRunning) }
@@ -135,10 +134,14 @@ extension ImportFlowModel {
     /// The page's left button, and Esc.
     func leave() {
         switch page {
-        case .pick where list != nil: list = nil
-        case .pick where mode.isWelcome, .pins: next()
-        case .running: if let action = run?.leave?.action { perform(action) } else { close() }
-        default: close()
+        case .spaces, .privacy, .alone: show(ImportPage.afterIntro)
+        case .pick where mode.isWelcome: show(ImportPage.afterImport)
+        case .bring: back()
+        case .running: if let action = run?.leave?.action { perform(action) } else if !mode.isWelcome { close() }
+        case .pins:
+            pinsThem = false
+            next()
+        default: if !mode.isWelcome || page == .welcome { close() }
         }
     }
 
@@ -147,13 +150,15 @@ extension ImportFlowModel {
     /// The page's main button, and Return.
     func proceed() {
         switch page {
-        case .welcome: next()
         case .setup: applySetup()
-        case .pick:
-            if list != nil { list = nil } else if needsFullDiskAccess { openFullDiskAccessSettings() } else { start() }
+        case .pick: break
+        case .bring: needsFullDiskAccess ? openFullDiskAccessSettings() : start()
         case .running: if let action = run?.main?.action { perform(action) }
-        case .pins: if !pickedPins.isEmpty { pin() }
-        case .look: next()
+        case .pins:
+            guard !pickedPins.isEmpty else { return }
+            pinsThem = true
+            next()
+        case .welcome, .spaces, .privacy, .alone, .color, .address, .ready: next()
         }
     }
 
@@ -187,10 +192,17 @@ extension ImportFlowModel {
     /// moves on then instead of asking again. Pesto never changes the Dock (bug-1962).
     private func applySetup() {
         guard !applyingSetup else { return }
-        guard setupError == nil else { return next() }
+        guard setupError == nil else {
+            setupError = nil
+            return next()
+        }
         applyingSetup = true
         Task { @MainActor in
-            if makeDefault, offersDefaultBrowser, !system.isDefaultBrowser { await system.makeDefaultBrowser() }
+            // Asked once: who said no to macOS and comes back here isn't asked again.
+            if makeDefault, offersDefaultBrowser, !askedDefault, !system.isDefaultBrowser {
+                askedDefault = true
+                await system.makeDefaultBrowser()
+            }
             if launchAtLogin != system.launchesAtLogin { setupError = system.setLaunchAtLogin(launchAtLogin) }
             applyingSetup = false
             if setupError == nil, page == .setup { next() }
@@ -198,14 +210,6 @@ extension ImportFlowModel {
     }
 
     // MARK: The browser
-
-    /// One that is read from its own folder where there is one: Safari and a bookmarks file need steps first.
-    private func selectFirst() { if let first = sources.first(where: { !$0.needsExportedFile }) ?? sources.first { load(first) } }
-
-    func select(_ s: ImportSource) {
-        list = nil
-        if s != source { load(s) }
-    }
 
     private func load(_ s: ImportSource) {
         source = s
@@ -238,11 +242,16 @@ extension ImportFlowModel {
         pickedSpaces = Set(p.spaces.indices)
     }
 
-    var isLoading: Bool { source?.needsExportedFile == false && !needsFullDiskAccess && plan == nil && loadError == nil }
+    /// Picked, it goes on to what of it comes over.
+    func bring(from s: ImportSource) {
+        guard page == .pick else { return }
+        if s != source { load(s) }
+        show(.bring)
+    }
 
     /// Back from System Settings: the browser is read again once Full Disk Access is on.
     func recheckFullDiskAccess() {
-        guard page == .pick, needsFullDiskAccess, let source, !source.needsFullDiskAccess else { return }
+        guard page == .bring, needsFullDiskAccess, let source, !source.needsFullDiskAccess else { return }
         load(source)
     }
 
@@ -282,7 +291,21 @@ extension ImportFlowModel {
     private var fileBookmarks: Int { plan?.spaces.reduce(0) { $0 + $1.itemCount } ?? 0 }
     var fileWords: String { ImportOffer.fileWords(bookmarks: fileBookmarks, passwords: fileLogins.count) }
 
-    func open(_ part: ImportPart) { list = part == .spaces ? .spaces : part == .extensions ? .extensions : .profiles }
+    var cards: [ImportCard] {
+        guard let offer else { return [] }
+        return offer.cards(tabs: plan?.spaces.enumerated().reduce(0) { $0 + (pickedSpaces.contains($1.offset) || pickedSpaces.isEmpty ? $1.element.itemCount : 0) } ?? 0)
+    }
+    func flip(_ card: ImportCard) {
+        let on = !card.isOn
+        switch card.kind {
+        case .spaces:
+            for part in ImportCard.sidebar { turn(part, on: on) }
+            pickedSpaces = on ? Set((plan?.spaces ?? []).indices) : []
+        case .passwords:
+            if [.firefox, .zen].contains(source?.kind) { fileName == nil ? ImportFile.choose(for: self) : clearFile() } else { turn(.passwords, on: on) }
+        case .extensions: pickedExtensions = on ? Set(extensions.filter(\.isEnabled).map(\.id)).nonEmpty ?? Set(extensions.map(\.id)) : []
+        }
+    }
 
     func turn(_ part: ImportPart, on: Bool) {
         if part == .passwords { pickedProfiles = on ? Set(profiles.map(\.id)) : [] } else if on { off.remove(part) } else { off.insert(part) }
@@ -291,23 +314,6 @@ extension ImportFlowModel {
     func toggle(space i: Int) { pickedSpaces.formSymmetricDifference([i]) }
     func toggle(profile id: String) { pickedProfiles.formSymmetricDifference([id]) }
     func toggle(extension id: String) { pickedExtensions.formSymmetricDifference([id]) }
-
-    var allOfListPicked: Bool {
-        switch list {
-        case .spaces: return pickedSpaces.count == plan?.spaces.count
-        case .profiles: return pickedProfiles.count == profiles.count
-        case .extensions: return pickedExtensions.count == extensions.count
-        case nil: return false
-        }
-    }
-    func pickList(all: Bool) {
-        switch list {
-        case .spaces: pickedSpaces = all ? Set((plan?.spaces ?? []).indices) : []
-        case .profiles: pickedProfiles = all ? Set(profiles.map(\.id)) : []
-        case .extensions: pickedExtensions = all ? Set(extensions.map(\.id)) : []
-        case nil: break
-        }
-    }
 
     /// The profiles an extension will load in, by name, while the picked spaces bring Arc profiles along; nil when it loads
     /// in every profile (bug-131).
@@ -323,6 +329,15 @@ extension ImportFlowModel {
         guard let targets = map.extensionProfiles(sources: e.sourceProfiles, allFolders: Set(["Default"] + map.folders.values + others)) else { return nil }
         return targets.sorted { $0 == "Default" || ($1 != "Default" && (names[$0] ?? $0) < (names[$1] ?? $1)) }.map { names[$0] ?? $0 }
     }
+
+    /// What its small window shows of it.
+    var look: ImportLook {
+        let chosen = parts
+        return ImportLook(sidebarLocked ? nil : plan, picked: chosen.contains(.spaces) || chosen.contains(.bookmarks) ? pickedSpaces : [], favorites: chosen.contains(.favorites) || chosen.contains(.bookmarks),
+                          extensions: extensions.filter { pickedExtensions.contains($0.id) }.map(\.icon))
+    }
+    /// The icon Pesto has for a page already.
+    func icon(_ url: String) -> NSImage? { favicons.image(for: url) }
 
     // MARK: A file
 
@@ -381,9 +396,11 @@ extension ImportFlowModel {
     private static let sidebar: [ImportPart] = [.spaces, .bookmarks, .favorites, .archive, .settings]
 
     func start() {
-        guard page == .pick, let source, !parts.isEmpty else { return }
+        guard page == .bring, let source, !parts.isEmpty else { return }
         run = ImportRun(browser: source.name, mode: mode, parts: parts)
         applied = nil
+        isPesto = false
+        broughtFrom = source
         page = .running
         // From now on Pesto may read this browser's folder for what follows from the import: its native messaging manifests
         // (1Password, Bitwarden…) link at once, and at every launch (bug-757).
@@ -395,7 +412,13 @@ extension ImportFlowModel {
         turn += 1
         let mine = turn
         Task { @MainActor in
+            let began = ContinuousClock.now
+            // Its window comes up first.
+            if !mode.isWelcome { await pause(isPesto ? 0.3 : ImportStage.rising) }
+            guard mine == turn else { return }
             await bringWaiting(mine)
+            // One that is done before it could be seen would only flash by.
+            await pause(mode.isWelcome ? SetupStage.carrying + 0.4 : 0.5, since: mode.isWelcome ? began : .now)
             guard mine == turn else { return }
             seedPinnedExtensions()
             run?.needsRestart = needsRestart
@@ -403,7 +426,20 @@ extension ImportFlowModel {
         }
     }
 
-    /// Nothing is in yet: back to the list, as if it had not begun. Else what is in stays.
+    private func pause(_ seconds: Double, since began: ContinuousClock.Instant = .now) async {
+        try? await Task.sleep(until: began + .seconds(seconds), clock: .continuous)
+    }
+    /// The import's window shows `act`, and what it shows happens after it: a Cancel meanwhile leaves nothing behind. False
+    /// once it was cancelled.
+    private func play(_ act: ImportAct, _ mine: Int, since began: ContinuousClock.Instant = .now) async -> Bool {
+        guard !mode.isWelcome else { return true }
+        let time = ImportStage.seconds(act, look.scene, isPesto: isPesto)
+        isPesto = true
+        await pause(time, since: began)
+        return mine == turn
+    }
+
+    /// Nothing is in yet: back to what of it comes over, as if it had not begun. Else what is in stays.
     private func cancel() {
         turn += 1
         if applied != nil { for part in Self.sidebar { sidebarDone(part) } }
@@ -411,7 +447,8 @@ extension ImportFlowModel {
         run?.needsRestart = needsRestart
         if run?.stop() != true {
             run = nil
-            page = .pick
+            broughtFrom = nil
+            page = .bring
         }
     }
 
@@ -446,10 +483,15 @@ extension ImportFlowModel {
             }
         }
 
-        // The sidebar is filled at once; its rows land one after the other, so each is seen.
         let sidebar = Self.sidebar.filter(waits)
+        if !mode.isWelcome, let first = sidebar.first {
+            set(first, .working)
+            guard await play(.sidebar, mine) else { return }
+        }
+        // The sidebar is filled at once; in the welcome its parts land one after the other, so each is seen.
         if !sidebar.isEmpty { apply(sidebar) }
-        for part in sidebar {
+        for part in sidebar where !mode.isWelcome { sidebarDone(part) }
+        for part in sidebar where mode.isWelcome {
             set(part, .working)
             try? await Task.sleep(nanoseconds: 420_000_000)
             guard mine == turn else { return }
@@ -466,7 +508,11 @@ extension ImportFlowModel {
                 case .failure(let error): set(.passwords, .failed(Self.words(for: error)))
                 }
             }
-            if let credentials { await stage(credentials, mine) }
+            if let credentials {
+                set(.passwords, .working)
+                guard await play(.passwords, mine) else { return }
+                await stage(credentials, mine)
+            }
             guard mine == turn else { return }
         }
         if waits(.extensions) { await bringExtensions(mine) }
@@ -502,7 +548,7 @@ extension ImportFlowModel {
     // MARK: Passwords
 
     private static func words(for error: Error) -> String {
-        if case CredentialImportError.keychainDenied = error { return "Not unlocked" }
+        if case CredentialImportError.keychainDenied = error { return ImportRun.locked }
         return "Couldn’t be read"
     }
 
@@ -527,7 +573,6 @@ extension ImportFlowModel {
 
     /// Kept for the next launch, when they go into Chromium's own files before it starts.
     private func stage(_ credentials: ImportedCredentials, _ mine: Int) async {
-        set(.passwords, .working)
         let map = applied?.profiles ?? ImportProfileMap()
         if !credentials.isEmpty {
             let ok = await Task.detached(priority: .userInitiated) { CredentialImport.stage(credentials, profiles: map) }.value
@@ -546,6 +591,7 @@ extension ImportFlowModel {
     private func bringExtensions(_ mine: Int) async {
         let chosen = extensions.filter { pickedExtensions.contains($0.id) }
         set(.extensions, .working)
+        let began = ContinuousClock.now
         var failed: [String] = []
         for ext in chosen {
             let targets = applied?.profiles.extensionProfiles(sources: ext.sourceProfiles, allFolders: Set(["Default"] + store.profiles.map(\.directoryName)))
@@ -561,6 +607,10 @@ extension ImportFlowModel {
                 run?.needsRestart = needsRestart
                 return
             }
+        }
+        guard await play(.extensions, mine, since: began) else {
+            run?.needsRestart = needsRestart
+            return
         }
         run?.missingExtensions = failed
         set(.extensions, failed.isEmpty ? .done : .failed("\(chosen.count - failed.count) of \(chosen.count)"), count: chosen.count - failed.count)
@@ -579,67 +629,51 @@ extension ImportFlowModel {
     // MARK: Pins
 
     /// Unless the favorites have a full row already.
-    private var offersPins: Bool { store.tabs(under: store.focusedSpace.favoritesContainerID).count < 4 }
+    var offersPins: Bool { store.tabs(under: store.focusedSpace.favoritesContainerID).count < 4 }
 
-    private static let pinCount = 8
-    private static let presetPins: [PinCandidate] = [
-        PinCandidate(host: "mail.google.com", name: "Gmail", url: "https://mail.google.com/"),
-        PinCandidate(host: "calendar.google.com", name: "Calendar", url: "https://calendar.google.com/"),
-        PinCandidate(host: "youtube.com", name: "YouTube", url: "https://www.youtube.com/"),
-        PinCandidate(host: "github.com", name: "GitHub", url: "https://github.com/"),
-        PinCandidate(host: "notion.so", name: "Notion", url: "https://www.notion.so/"),
-        PinCandidate(host: "open.spotify.com", name: "Spotify", url: "https://open.spotify.com/"),
-        PinCandidate(host: "figma.com", name: "Figma", url: "https://www.figma.com/"),
-        PinCandidate(host: "app.slack.com", name: "Slack", url: "https://app.slack.com/"),
-    ]
-
-    /// The most visited sites of the browser something came over from, then well-known ones. Without an import only those:
-    /// no other browser's history is read unasked (bug-757).
+    /// The same sites for everyone. Those visited in the browser something came over from are ticked: no other browser's
+    /// history is read unasked (bug-757).
     private func loadPins() {
-        guard !pinsLoaded else { return }
-        pinsLoaded = true
-        let source = run == nil || self.source?.needsExportedFile == true ? nil : self.source, exported = run == nil ? [] : fileTopSites
-        let existing = Set(store.tabs(under: store.focusedSpace.favoritesContainerID).compactMap { $0.tab.flatMap { FaviconKey.key(for: $0.url) } })
-        pinCandidates = Self.presetPins
+        // Back here, they are still the ones that were picked, unless another browser came over meanwhile.
+        guard pinsFrom != .some(broughtFrom) else { return }
+        pinsFrom = .some(broughtFrom)
+        pickedPins = []
+        // One that came over as a favorite isn't pinned twice.
+        let there = store.tabs(under: store.focusedSpace.favoritesContainerID).compactMap { $0.tab.flatMap { URL(string: $0.url)?.host } }
+        pinCandidates = StarterFavorite.all.filter { site in !there.contains(where: site.holds) }
+        let source = broughtFrom?.needsExportedFile == true ? nil : broughtFrom, exported = broughtFrom == nil ? [] : fileTopSites
         guard source != nil || !exported.isEmpty else { return }
         Task { @MainActor in
-            let (sites, icons) = await Task.detached(priority: .userInitiated) { () -> ([TopSite], [String: NSImage]) in
-                let sites = exported.isEmpty ? (source?.topSites(limit: 16) ?? []) : exported
-                return (sites, source?.favicons(hosts: sites.map(\.host) + Self.presetPins.map(\.host)) ?? [:])
-            }.value
+            let sites = await Task.detached(priority: .userInitiated) { exported.isEmpty ? (source?.topSites(limit: 200) ?? []) : exported }.value
             guard page == .pins, pickedPins.isEmpty else { return }
-            var seen = Set<String>(), out: [PinCandidate] = []
-            for s in sites where out.count < 6 && seen.insert(s.host).inserted && !existing.contains(s.host) {
-                out.append(Self.presetPins.first { $0.host == s.host } ?? PinCandidate(host: s.host, name: Self.displayName(s), url: s.url))
-            }
-            let visited = out.prefix(4).map(\.host)
-            for p in Self.presetPins where out.count < Self.pinCount && seen.insert(p.host).inserted { out.append(p) }
-            pinIcons = icons
-            pinCandidates = out
-            pickedPins = Set(visited)
+            pickedPins = StarterFavorite.ticked(visited: sites.map(\.host)).intersection(pinCandidates.map(\.logo))
         }
     }
 
-    private static func displayName(_ s: TopSite) -> String {
-        let title = s.title.split(whereSeparator: { "|–—-·:".contains($0) }).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-        if !title.isEmpty && title.count <= 14 { return title }
-        let base = s.host.split(separator: ".").dropLast().last.map(String.init) ?? s.host
-        return base.prefix(1).uppercased() + base.dropFirst()
+    func toggle(pin logo: String) { pickedPins.formSymmetricDifference([logo]) }
+
+    /// What Pesto's small window has on top of its sidebar: a few sites until there are favorites to show, then those.
+    var pictured: [SetupPicture.Favorite] {
+        guard page.rawValue > ImportPage.pins.rawValue || (page == .pins && !pickedPins.isEmpty) else {
+            return ["gmail", "calendar", "youtube", "spotify"].map { .init(host: $0, icon: SetupArt.site($0)) }
+        }
+        let there = store.tabs(under: store.focusedSpace.favoritesContainerID).compactMap(\.tab).map { SetupPicture.Favorite(host: $0.url, icon: favicons.image(for: $0.url)) }
+        let new = pinsThem || page == .pins ? pinCandidates.filter { pickedPins.contains($0.logo) }.map { SetupPicture.Favorite(host: $0.logo, icon: SetupArt.site($0.logo)) } : []
+        return Array((there + new).prefix(8))
     }
 
-    func pinIcon(_ p: PinCandidate) -> NSImage? { pinIcons[p.host] ?? favicons.image(for: p.url) }
-    func toggle(pin host: String) { pickedPins.formSymmetricDifference([host]) }
-
-    private func pin() {
+    private func pinThem() {
+        guard pinsThem, offersPins, !pickedPins.isEmpty else { return }
+        pinsThem = false
         var plan = ImportPlan(source: "Onboarding")
-        let picked = pinCandidates.filter { pickedPins.contains($0.host) }
+        let picked = pinCandidates.filter { pickedPins.contains($0.logo) }
         plan.favorites = picked.map { ImportedItem(customTitle: $0.name, pageTitle: $0.name, url: $0.url) }
         store.apply(plan, includeArchive: false, includeSettings: false)
-        for p in picked { if let icon = pinIcons[p.host], let key = FaviconKey.key(for: p.url) { favicons.store(icon, forKey: key) } }
-        next()
+        // Until the site's own icon is there.
+        for p in picked { if let icon = SetupArt.site(p.logo), let key = FaviconKey.key(for: p.url) { favicons.store(icon, forKey: key) } }
     }
 
-    // MARK: Look
+    // MARK: Color and address bar
 
     func choose(_ new: SpaceColor) {
         color = new
@@ -653,4 +687,8 @@ extension ImportFlowModel {
         set { store.settings.addressBarPlacement = newValue }
     }
     var endTitle: String { mode.endTitle(needsRestart: needsRestart) }
+}
+
+private extension Set {
+    var nonEmpty: Set? { isEmpty ? nil : self }
 }

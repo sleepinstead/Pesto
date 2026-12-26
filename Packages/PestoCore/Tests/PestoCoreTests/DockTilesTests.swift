@@ -61,11 +61,5 @@ struct DockTilesTests {
         #expect(!DockTiles.contains(bundleID: "local.armaan.pesto.beta", in: apps))
         #expect(!DockTiles.contains(bundleID: "", in: [["tile-data": [String: Any]()]]), "a tile without an id is nobody's")
         #expect(DockTiles.bundleID(of: ["tile-data": "not a dictionary"]) == nil)
-        #expect(DockTiles.keepInDockHint.contains("Options ▸ Keep in Dock"), "the Dock's own way, not Pesto's")
-    }
-
-    /// About's Dock row shows the hint under its name, one line in Settings.
-    @Test func keepInDockHintIsOneShortLine() {
-        #expect(DockTiles.keepInDockHint.count <= 75, "\(DockTiles.keepInDockHint)")
     }
 }

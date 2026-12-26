@@ -131,13 +131,13 @@ public enum MediaPause {
 
         /// Pesto's toast after the command bar's Pause All Media. When a page kept playing, the
         /// toast's Show button goes to it.
-        public var toast: String {
-            func tabs(_ n: Int) -> String { n == 1 ? "1 Tab" : "\(n) Tabs" }
+        public var toast: ToastMessage {
+            func tabs(_ n: Int) -> String { n == 1 ? "1 tab" : "\(n) tabs" }
             switch (paused.count, keptPlaying.count) {
-            case (0, 0): return "Nothing Is Playing"
-            case (let p, 0): return "Paused \(tabs(p))"
-            case (0, let k): return "\(tabs(k)) Kept Playing"
-            case (let p, let k): return "Paused \(tabs(p)), \(k) Kept Playing"
+            case (0, 0): return ToastMessage("Nothing is playing", .glyph(.silent))
+            case (let p, 0): return ToastMessage("\(tabs(p)) paused", .glyph(.pause))
+            case (0, let k): return ToastMessage("\(tabs(k)) still playing", .glyph(.playing))
+            case (let p, let k): return ToastMessage("\(p) paused, \(k) still playing", .glyph(.playing))
             }
         }
     }

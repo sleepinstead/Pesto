@@ -135,7 +135,7 @@ final class SettingsRootView: SettingsLayerView, BrowserCard {
             current = next
             was?.removeFromSuperview()
             // A page a row opened slides in from the right, and back out to it, a few points as it fades in.
-            if let before, !searching, window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            if let before, !searching, window?.isVisible == true, !ReduceMotion.isOn {
                 let deeper = stop.page.parent != nil && before.page == stop.page.parent
                 let back = before.page.parent != nil && before.page.parent == stop.page
                 if deeper || back { slide(next, from: deeper ? 24 : -24) }

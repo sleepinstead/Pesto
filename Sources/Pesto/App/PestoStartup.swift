@@ -26,7 +26,9 @@ enum PestoStartup {
         // Google Search's AI Mode, which also asks Google at each launch whether it may be offered, and Gemini's Skills.
         "AiMode", "AimEnabled", "AimServerEligibilityEnabled", "AimServerRequestOnStartupEnabled",
         "AimServerRequestOnIdentityChangeEnabled", "GoogleSearchAiModeWorkspace", "EnableSearchAIModeSigninPromo",
-        "ContextualTasks", "Actor", "Skills", "SkillsEnabled", "SkillsServiceApi", "SkillsDialog"
+        "ContextualTasks", "Actor", "Skills", "SkillsEnabled", "SkillsServiceApi", "SkillsDialog",
+        // A connection to the search engine with each page opened, before anything is searched (bug-2313).
+        "PreconnectToSearch", "SearchEnginePreconnect2"
     ]
 
     /// Chromium's own add-on parts, which hold Widevine and much Pesto leaves out. Off, unless Widevine is there to load
@@ -34,6 +36,10 @@ enum PestoStartup {
     /// Mac where nothing answers. Pesto gets Widevine itself.
     static let componentsOff = "--disable-component-update"
     static let componentsFromDisk = "--component-updater=url-source=http://127.0.0.1:9/"
+
+    /// At each launch Chromium asked Google which accounts are signed in there, for a browser sign-in Pesto doesn't have
+    /// (bug-2312). It asks this Mac instead, where nothing answers. Google's own sign-in page is a website and still opens.
+    static let accountsNowhere = "--gaia-url=http://127.0.0.1:9"
 
     static func launchArguments(_ args: [String], protectedMedia: Bool = false) -> [String] {
         let flag = "--disable-features=" + disabled.joined(separator: ",")
@@ -45,9 +51,9 @@ enum PestoStartup {
                        "--disable-optimization-guide-model-downloads-for-benchmarking",
                        protectedMedia ? componentsFromDisk : componentsOff,
                        "--disable-breakpad", "--disable-software-updater", "--disable-sync",
-                       "--disable-domain-reliability", "--no-pings", "--disable-translate"]
+                       "--disable-domain-reliability", "--no-pings", "--disable-translate", accountsNowhere]
         let overrides = ["--enable-features=", "--enable-blink-features=", "--disable-features=",
-                         "--optimization-guide-performance-class=", "--component-updater="]
+                         "--optimization-guide-performance-class=", "--component-updater=", "--gaia-url="]
         return args.filter { arg in
             !options.contains(arg) && arg != componentsOff && !overrides.contains(where: { arg.hasPrefix($0) })
         } + options

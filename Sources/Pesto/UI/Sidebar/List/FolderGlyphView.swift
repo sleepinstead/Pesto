@@ -96,13 +96,6 @@ final class FolderGlyphView: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// For tests: "folder" with nothing on its front, "inside" with an emblem printed on the front, read from
-    /// the layers as drawn.
-    var debugEmblem: String {
-        func drawn(_ l: CALayer) -> Bool { !l.isHidden && (l.contents != nil || l.mask?.contents != nil) }
-        return !front.isHidden && drawn(mark) ? "inside" : "folder"
-    }
-
     func show(expanded: Bool, peeked: Bool = false, emblem: FolderEmblem? = nil, tint: NSColor,
               fillColor: NSColor, backColor: NSColor? = nil, motion: SidebarRowMotion? = nil) {
         CATransaction.begin()

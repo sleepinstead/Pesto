@@ -15,8 +15,8 @@ public enum ExitShortcut {
     public static let summary = "Exit the current context. Such as closing a Peek window or exiting fullscreen."
     public static let triggers = ["exit", "exit modal", "exit full screen"]
     public static let defaultChord = KeyChord(key: KeyChord.escape, modifiers: 0)
-    /// Arc's toast accessory: "Toast accessory indicating that the user can edit the shortcut consumed by the web content."
-    public static let editTitle = "Edit Shortcut"
+    /// The toast's button: opens Settings ▸ Shortcuts on the shortcut it is about.
+    public static let editTitle = "Edit"
 
     /// Whether a lookup of commands by their keys considers `id`: every one but Exit.
     public static func isLookedUpByKey(_ id: String) -> Bool { id != Self.id }

@@ -18,6 +18,7 @@ final class SpacePagerView: SpaceClipView {
     private var tintedFavorites: Set<UUID> = []
     /// The page the strip was placed at, and the width it was placed with.
     private var placedIndex = 0
+    private var placedSpace: UUID?
     private var placedWidth: CGFloat = 0
     private var placedSwipe: CGFloat = 0
     /// Release speed for the next settle, relative to the distance left (Dia's spring).
@@ -251,8 +252,9 @@ final class SpacePagerView: SpaceClipView {
         strip.setFrameSize(NSSize(width: CGFloat(max(1, ids.count)) * width, height: height))
         // Prepare the destination, its swipe neighbors, and both edges of the page currently
         // on screen. A second jump can reverse the spring before the first one lands.
-        let index = ids.firstIndex(of: store.focusedSpaceID(window: ui.windowID)) ?? 0
-        let shown = presentedPage
+        let open = store.focusedSpaceID(window: ui.windowID)
+        let index = ids.firstIndex(of: open) ?? 0
+        let shown = SpacePagerWindow.carried(presentedPage, sameSpace: open == placedSpace, from: placedIndex, to: index)
         let origin = shown ?? CGFloat(index)
         let moving = ui.spaceSwipe != 0 || settling != nil || (shown.map { abs($0 - CGFloat(index)) > 0.002 } ?? false)
         let visiblePages = SpacePagerWindow.visiblePages(count: ids.count, index: index, origin: origin, moving: moving)
@@ -269,6 +271,7 @@ final class SpacePagerView: SpaceClipView {
         let swipe = ui.spaceSwipe
         let moved = index != placedIndex || placedSwipe != 0
         placedIndex = index
+        placedSpace = store.focusedSpaceID(window: ui.windowID)
         placedWidth = width
         placedSwipe = swipe
         if swipe != 0 {
@@ -294,6 +297,10 @@ final class SpacePagerView: SpaceClipView {
         place(index: index, offset: 0)
         ownSettle = ui.beginSpaceSettle()
         guard window != nil, let layer = strip.layer else { finishSettle(); return }
+        if ReduceMotion.isOn {
+            Glide.fadeIn(strip, 0.15)
+            return finishSettle()
+        }
         settleGeneration &+= 1
         let generation = settleGeneration
         let held = holdFavoritesStill(index: index, from: x, spring: spring)

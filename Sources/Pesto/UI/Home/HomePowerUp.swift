@@ -11,8 +11,6 @@ import QuartzCore
 final class HomePowerUp {
     /// How long the light lasts.
     nonisolated static let seconds: Double = 3.75
-    /// For tests: the light plays that many times slower, so a capture on a busy Mac can see it.
-    static var debugSlowdown: Double = 1
     /// The page's wash is drawn this much smaller and blurred this far (points).
     nonisolated static let pageScale: CGFloat = 0.25
     nonisolated static let pageBlur: Float = 24
@@ -82,7 +80,7 @@ final class HomePowerUp {
             onStart = nil
             first?(origin)
         }
-        let t = (link.targetTimestamp - origin) / Self.debugSlowdown
+        let t = link.targetTimestamp - origin
         guard t < Self.seconds else { stop(); return }
         drawer.draw(at: Float(t))
     }

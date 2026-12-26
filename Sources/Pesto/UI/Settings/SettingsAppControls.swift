@@ -38,7 +38,7 @@ enum SettingsAppControls {
         follow(v) { [weak v] in
             state.isHidden = !system.isDefaultBrowser
             button.isHidden = system.isDefaultBrowser
-            button.title = system.isPromptingDefault ? "Confirm in the Dialog…" : "Make Default"
+            button.title = system.isPromptingDefault ? "Confirm in the Dialog" : "Make Default"
             v?.changed()
         }
         return (v, { _ in })
@@ -50,7 +50,7 @@ enum SettingsAppControls {
         v.changed = { [weak v] on in
             guard let problem = system.setLaunchAtLogin(on) else { return }
             v?.isOn = system.launchesAtLogin
-            if let window = v?.window { AppDialog(title: "Pesto couldn’t change this", message: problem).present(over: window) { _ in } }
+            if let window = v?.window { AppDialog(title: "Pesto couldn’t change this", message: problem, picture: .problem).present(over: window) { _ in } }
         }
         follow(v) { [weak v] in v?.isOn = system.launchesAtLogin }
         return (v, { _ in })
@@ -96,11 +96,11 @@ enum SettingsAppControls {
         let dns = SecureDNSSetting.shared
         let now = dns.prefs?.choice == .custom ? dns.prefs?.templates ?? "" : ""
         let dialog = AppDialog(title: "Use your own DNS provider", message: "Enter its DNS over HTTPS address.",
-                               actions: [DialogAction("Use Provider"), .cancel], input: now, placeholder: "https://dns.example/dns-query{?dns}", requiresInput: true, icon: .tile("network", .main))
+                               actions: [DialogAction("Use Provider"), .cancel], input: now, inputLabel: "Address", placeholder: "https://dns.example/dns-query", requiresInput: true, picture: .glyph(.network))
         dialog.present(over: window) { [weak window] response in
             guard response == .alertFirstButtonReturn, let typed = dialog.input else { return }
             guard let prefs = SecureDNSPrefs(.custom, custom: typed) else {
-                return fail("That isn’t a DNS over HTTPS address", "It starts with https://, like https://dns.example/dns-query{?dns}.", over: window)
+                return fail("That isn’t a DNS over HTTPS address", "It starts with https://, like https://dns.example/dns-query.", over: window)
             }
             if !dns.apply(prefs) { fail(over: window) }
         }
@@ -109,7 +109,7 @@ enum SettingsAppControls {
     private static func fail(_ title: String = "Pesto couldn’t change secure DNS", _ message: String = "Try again after you restart Pesto.", over window: NSWindow?) {
         guard let window else { return }
         // After the dialog that asked has gone.
-        DispatchQueue.main.async { AppDialog(title: title, message: message).present(over: window) { _ in } }
+        DispatchQueue.main.async { AppDialog(title: title, message: message, picture: .problem).present(over: window) { _ in } }
     }
 
     private static func softwareUpdate() -> (NSView, (AppSettings) -> Void) {

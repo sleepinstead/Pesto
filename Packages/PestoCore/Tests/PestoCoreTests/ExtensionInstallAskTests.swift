@@ -87,25 +87,24 @@ struct ExtensionInstallAskTests {
         #expect(ExtensionInstallAsk(bridge: bridge) == nil)
     }
 
-    /// Arc 1.176.0's dialog, word for word, named for Pesto: its line when the extension asks for nothing.
     @Test(.bug(id: "bug-998"))
-    func withNoPermissionsItSaysArcsLine() {
+    func withNoPermissionsItSaysSo() {
         let text = ExtensionInstallDialogText(ExtensionInstallAsk(name: "Snake"))
         #expect(text.title == "Add “Snake” to Pesto?")
-        #expect(text.message == "This extension requires no special permissions.")
+        #expect(text.message == "It needs no special permissions.")
         #expect(text.heading == nil && text.lines.isEmpty)
-        #expect(ExtensionInstallDialogText.accept == "Add Extension")
+        #expect(ExtensionInstallDialogText.accept == "Add")
     }
 
-    /// Dia's "It can:" over the permissions, in Chromium's order, in place of Arc's line.
+    /// What it will be able to do, in Chromium's order.
     @Test(.bug(id: "bug-998"))
-    func withPermissionsItListsThemUnderItCan() {
+    func withPermissionsItListsThem() {
         let lines: [ExtensionInstallAsk.Permission] = [.init("Read and change all your data on all websites"),
                                                        .init("Read your browsing history", details: ["On all your signed-in devices"])]
         let text = ExtensionInstallDialogText(ExtensionInstallAsk(name: "Claude", permissions: lines))
         #expect(text.title == "Add “Claude” to Pesto?")
         #expect(text.message == nil)
-        #expect(text.heading == "It can:")
+        #expect(text.heading == "It will be able to:")
         #expect(text.lines == lines)
     }
 

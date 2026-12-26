@@ -561,7 +561,7 @@ extension MainWindowController {
             }
             overlayPanel?.animator().setFrame(overlayPanelFrame(page: window.convertToScreen(linkPreviewPage(frames: frames, focusPage: focusPage))),
                                               display: true)
-            findPanel?.slide(to: findPanelFrame(page: window.convertToScreen(focusPage)))
+            findPanel?.slide(to: findPanelFrame(page: window.convertToScreen(focusPage)), .curve(duration, timing))
         }
     }
 
@@ -730,7 +730,7 @@ extension MainWindowController {
     }
 
     func browserManagerDevToolsChanged() {
-        guard let window else { return }
+        guard window != nil else { return }
         let visible = browsers.visibleDevToolsWindow
         let shown = browsers.visibleDevToolsWindows
         for (_, view) in browsers.devToolsViews {
@@ -933,14 +933,14 @@ extension MainWindowController {
             }
             // Under the page's keyboard lock (Arc): a press is the page's and offers the next; that one leaves.
             if event.isARepeat { return false }
-            switch keyboardLockEscape.press(at: event.timestamp, offerTime: PestoToast.visibleFor) {
+            switch keyboardLockEscape.press(at: event.timestamp, offerTime: ToastMessage.pressTime) {
             case .exitFullscreen:
                 PestoLog.note("page notice: Esc again leaves full screen")
                 browser.exitFullscreen()
                 return true
             case .offerAgain:
                 PestoLog.note("page notice: \(KeyboardLockEscape.againKeys) \(KeyboardLockEscape.againText)")
-                showToast(.again(KeyboardLockEscape.againKeys, KeyboardLockEscape.againText, .fullScreen))
+                showToast(.again(KeyboardLockEscape.againKeys, KeyboardLockEscape.againText, .glyph(.leaveFullScreen)))
                 return false
             }
         }

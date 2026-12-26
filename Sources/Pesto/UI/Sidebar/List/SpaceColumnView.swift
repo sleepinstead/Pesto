@@ -66,12 +66,7 @@ final class SpaceColumnView: NSView {
 
     private func relayout(animated: Bool) {
         guard animated, window != nil else { needsLayout = true; return }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.15
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            ctx.allowsImplicitAnimation = true
-            place(animated: true)
-        }
+        place(animated: true)
     }
 
     override func layout() {
@@ -126,7 +121,7 @@ final class SpaceColumnView: NSView {
     private func place(animated: Bool) {
         let w = bounds.width
         let fh = favorites.height(forWidth: w - 16)
-        let set = { (v: NSView, f: NSRect) in if v.frame != f { animated ? (v.animator().frame = f) : (v.frame = f) } }
+        let set = { (v: NSView, f: NSRect) in if v.frame != f { animated ? Glide.move(v, to: f) : (v.frame = f) } }
         set(favorites, NSRect(x: PestoMetrics.rowInset + favoritesShift, y: 0, width: w - 2 * PestoMetrics.rowInset, height: fh))
         let tiles = favorites.tilesBottom(forWidth: w - 16)
         // Keep empty columns clipped at their own top; only favorite notes use the pager's overhang.
@@ -327,7 +322,7 @@ final class SpaceHeaderView: NSView, NSTextFieldDelegate {
     /// and turns it a quarter over about 0.12 s (a 60 fps capture, 1 Nov), about the chevron's own
     /// centre (bug-944; ChevronTurnView).
     private func turnChevron() {
-        chevron.turn(to: collapsed ? .pi / 2 : 0, duration: window != nil ? 0.12 : nil)
+        chevron.turn(to: collapsed ? .pi / 2 : 0, duration: window != nil && !ReduceMotion.isOn ? 0.12 : nil)
     }
 
     private static let all = NSHashTable<SpaceHeaderView>.weakObjects()
@@ -892,18 +887,7 @@ final class FavoritesGridView: NSView {
         if extensionsStale { syncExtensions() }
     }
 
-    /// Tests: count only this grid's syncs between setting the badge and reading its button.
-    private var debugPinUpdate: (image: NSImage, syncs: Int)?
-
-    /// Every grid's syncs since launch, and those that ran while the grid's window wasn't on screen, for
-    /// For tests (bug-1077).
-    nonisolated(unsafe) static var syncCount = 0
-    nonisolated(unsafe) static var hiddenSyncCount = 0
-
     private func sync() {
-        Self.syncCount += 1
-        debugPinUpdate?.syncs += 1
-        if window != nil, window?.isVisible != true { Self.hiddenSyncCount += 1 }
         var models: [(UUID, FavoriteTileModel)] = []
         var palette: SpacePalette?
         var standalone = true
@@ -940,9 +924,10 @@ final class FavoritesGridView: NSView {
                     if !favicons.hasOwnImage(forKey: key), let tab = p.tab {
                         // A favorite that never loaded here: its site's icon, after those of the space on screen
                         // when this space is paged out of view.
+                        let shown = store.showsSpace(spaceID, in: self, window: ui.windowID)
                         SiteIconLoader.shared.want(.init(
-                            url: tab.url, iconKey: key, visible: store.showsSpace(spaceID, in: self, window: ui.windowID),
-                            incognito: store.isIncognito(space: spaceID)), into: favicons)
+                            url: tab.url, iconKey: key, visible: shown, incognito: store.isIncognito(space: spaceID),
+                            open: shown && p.id == open || store.hasPage(p.id)), into: favicons)
                     }
                     return FavoriteTileModel.Cell(id: p.id, title: p.displayTitle, icon: icon,
                                                   glyphDark: icon == nil ? nil : favicons.glyphIsDark(forKey: key),
@@ -1195,12 +1180,12 @@ final class FavoritesGridView: NSView {
             guard let t = tiles[id] else { continue }
             let f = grid.frame(at: FavoritesLayout.slot(ofTile: i, opening: open)).offsetBy(dx: 0, dy: top)
             // A tile that just came in, or was hidden, has no place to move from.
-            if animated && t.frame != .zero && t.alphaValue > 0 { t.animator().frame = f } else { t.frame = f }
+            if animated && t.frame != .zero && t.alphaValue > 0 { Glide.move(t, to: f, sized: true) } else { t.frame = f }
             if let v = notes[id], let p = playing[id] {
                 // The notes rise from the playing pane's icon and slide along with their tile.
                 let cells = FavoriteTileMetrics.cellFrames(in: NSRect(origin: .zero, size: f.size), count: p.count, vertical: p.vertical)
                 let field = MusicNotes.field(over: cells[min(p.cell, cells.count - 1)].offsetBy(dx: f.minX, dy: f.minY))
-                if animated && v.frame != .zero && !v.isHidden { v.animator().frame = field } else { v.frame = field }
+                if animated && v.frame != .zero && !v.isHidden { Glide.move(v, to: field) } else { v.frame = field }
             }
         }
         for (id, t) in tiles {
@@ -1215,12 +1200,7 @@ final class FavoritesGridView: NSView {
         let w = bounds.width
         guard window != nil, w > 0 else { needsLayout = true; return }
         let grid = grid(forWidth: w)
-        // Arc 1.171 (60 fps capture, 4 Nov): the tiles slide over ~0.15 s, fast at first.
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.15
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            placeTiles(grid, top: extensionGrid(forWidth: w).favoritesOffset, animated: true)
-        }
+        placeTiles(grid, top: extensionGrid(forWidth: w).favoritesOffset, animated: true)
         // A tab from the list can open a row, and leaving gives it back.
         if grid.rows != FavoritesLayout(count: slotCount(old), width: w, size: SidebarDensitySetting.current).rows { onHeightChange(true) }
     }
@@ -1274,6 +1254,7 @@ final class FavoritesGridView: NSView {
             store.moveItem(d.id, to: container, index: index)
         } else {
             store.addToFavorites(d.id, in: spaceID, at: index)
+            store.tookTab(d.id, into: ui.windowID)
         }
         if store.settings.hapticFeedbackOnReorder {
             NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .drawCompleted)
@@ -1718,8 +1699,6 @@ final class FavoritePeekBadge: NSView {
     static func frame(inTile tile: CGRect) -> CGRect {
         CGRect(x: tile.width - 16, y: -4, width: side, height: side)
     }
-    /// Tests: the badge moves n times slower, so a readout can catch it on its way.
-    static var debugSlow: Float = 1
 
     private let icon = SidebarFaviconView(size: FavoriteTileMetrics.favicon)
     private let placeholder = CALayer()
@@ -1805,7 +1784,6 @@ final class FavoritePeekBadge: NSView {
 
     private func move(in entering: Bool) {
         guard let layer else { return }
-        layer.speed = 1 / max(Self.debugSlow, 1)
         let (from, to) = entering ? (small, CATransform3DIdentity) : (layer.presentation()?.transform ?? CATransform3DIdentity, small)
         let fromOpacity = entering ? 0 : layer.presentation()?.opacity ?? 1
         let toOpacity: Float = entering ? 1 : 0
@@ -2522,8 +2500,7 @@ final class FavoriteTileView: NSView, ArcTooltipTarget, NSDraggingSource {
         case .moveToProfile: Self.moveToProfile(m, id, store)
         case .copyLink:
             MenuItems.add(m, action: "copyURL", title: "Copy Link") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(CleanURL.withoutTrackers(t.url), forType: .string)
+                AppDelegate.copy(CleanURL.withoutTrackers(t.url))
             }
         case .share: if let web { SharePicker.addMenu(to: m, url: web) }
         case .editPinnedURL: SidebarMenus.pinnedURLItems(m, id, navigatedAway: t.url != t.savedURL, store: store, actions: actions)

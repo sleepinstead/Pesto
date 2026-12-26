@@ -47,8 +47,13 @@ public enum CleanURL {
         urls.map(withoutTrackers).joined(separator: "\n")
     }
 
+    /// The addresses there is something of to copy: an empty tab's would leave the clipboard empty (bug-2307).
+    public static func pages(_ urls: [String]) -> [String] { urls.filter { !$0.isEmpty && $0 != "about:blank" } }
+
+    /// A bracket in the title doesn't end the link (bug-2307).
     public static func markdown(title: String, url: String) -> String {
-        "[\(title)](\(withoutTrackers(url)))"
+        let title = title.replacingOccurrences(of: #"[\[\]\\]"#, with: #"\\$0"#, options: .regularExpression)
+        return "[\(title)](\(withoutTrackers(url)))"
     }
 
     /// Copy URL as Quote: the selection in curly quotes, then a link that scrolls to it and marks it

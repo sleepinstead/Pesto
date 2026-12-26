@@ -54,6 +54,14 @@ enum WindowColourProbe {
         return out
     }
 
+    /// `view` as the screen shows it now, with the page in it.
+    static func picture(of view: NSView) -> CGImage? {
+        guard let window = view.window, let capture, !view.bounds.isEmpty,
+              let image = capture(.null, 1 << 3, UInt32(window.windowNumber), 1 << 0 | 1 << 3)?.takeRetainedValue() else { return nil }
+        let scale = CGFloat(image.width) / window.frame.width, r = view.convert(view.bounds, to: nil)
+        return image.cropping(to: CGRect(x: r.minX * scale, y: (window.frame.height - r.maxY) * scale, width: r.width * scale, height: r.height * scale).integral)
+    }
+
     /// Five probe points spanning `view.bounds` (center plus 4 corners inset by `inset`) to detect partial-pane shrinks.
     static func fivePoints(in view: NSView, inset: CGFloat = 24) -> [NSPoint] {
         let b = view.bounds

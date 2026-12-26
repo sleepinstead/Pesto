@@ -3,14 +3,6 @@ import Foundation
 /// The light and dark halves of an Auto theme (Arc: SpaceStyleEditorState+WindowTheme, which builds
 /// `background.appearanceBased` from the editor's key colour).
 public enum SpaceThemeVariants {
-    /// Draw the Space preview before applying its new browser-wide appearance.
-    /// The editor refreshes native sidebar chrome from the preview on the same update.
-    public static func applyEditorPreview(_ theme: SpaceTheme, previousAppearance: String, appearance: String,
-                                          preview: (SpaceTheme) -> Void, applyAppearance: (String) -> Void) {
-        preview(theme)
-        if previousAppearance != appearance { applyAppearance(appearance) }
-    }
-
     /// What the theme editor makes of its pad: both halves for Auto, one for Light or Dark.
     /// Auto always gets both halves, one colour too (bug-155): Arc saves a swatch picked on Auto as one
     /// `single` theme that never changes with macOS, and copying that (0.1.30–0.1.32) left a space set
@@ -32,22 +24,6 @@ public enum SpaceThemeVariants {
         t.key = key
         t.wheel = key.count > 1 ? wheel : nil
         return t
-    }
-
-    /// Rebuild `previous` after an editor pad change, keeping imported wide-gamut channels and light translucency
-    /// whenever the pad's colours, appearance, and wheel did not change.
-    public static func edited(from previous: SpaceTheme, previousKey: [String], previousAppearance: String,
-                              previousWheel: SpaceThemeWheel, key: [String], intensity: Double, noise: Double,
-                              appearance: String, wheel: SpaceThemeWheel, texture: ThemeOverlay) -> SpaceTheme {
-        var next = theme(key: key, intensity: intensity, noise: noise, appearance: appearance, wheel: wheel)
-        next.texture = texture
-        if key == previousKey, appearance == previousAppearance, wheel == previousWheel {
-            next.extendedColors = previous.extendedColors
-            next.lightTranslucency = previous.lightTranslucency
-            next.dark?.extendedColors = previous.dark?.extendedColors
-            next.dark?.lightTranslucency = previous.dark?.lightTranslucency
-        }
-        return next
     }
 
     /// Arc's colourless theme, what its editor saves with no colour on the pad ("Tap to pick a color

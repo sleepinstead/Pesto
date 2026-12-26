@@ -158,15 +158,6 @@ extension Easel {
         return ["youtube.com", "youtu.be", "m.youtube.com", "vimeo.com", "player.vimeo.com", "twitch.tv", "dailymotion.com"].contains(h)
     }
 
-    /// Where the live page goes so that `capture.area` fills `frame`: the page's view at the
-    /// capture's viewport size, scaled by the card's zoom, offset so the area sits on the card.
-    /// The page is scrolled to `capture.scroll` first.
-    public static func liveLayout(_ capture: Capture, in frame: Rect) -> (page: Rect, zoom: Double)? {
-        guard let vp = capture.viewport, let area = capture.area, area.width > 0, area.height > 0 else { return nil }
-        let zoom = frame.width / area.width
-        return (Rect(x: -area.x * zoom, y: -area.y * zoom, width: vp.width * zoom, height: vp.height * zoom), zoom)
-    }
-
     /// An address someone pasted or dropped, as a web address, or nil when it isn't one.
     public static func webAddress(_ text: String) -> String? {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)

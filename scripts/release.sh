@@ -10,6 +10,7 @@ VERSION="$(cat VERSION)" TAG="v$(cat VERSION)" COMMIT="$(git rev-parse HEAD)"
 DIST=build/dist NAME="Pesto-$VERSION"
 die() { echo "release: $*" >&2; exit 1; }
 
+[[ "$VERSION" =~ ^[0-9]+\.[0-9]\.[0-9](-.+)?$ ]] || die "$VERSION: the last two numbers stop at 9 (0.0.9, then 0.1.0; 0.9.9, then 1.0.0)"
 [ -z "$(git status --porcelain)" ] || die "there are changes that aren't committed"
 [ -z "$(git ls-remote --tags origin "refs/tags/$TAG")" ] || die "$VERSION is already released: raise the number in VERSION"
 NOTES="$(awk -v v="$VERSION" '/^## /{on=($2==v); next} on' CHANGELOG.md)"

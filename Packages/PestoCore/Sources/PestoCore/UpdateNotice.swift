@@ -33,8 +33,8 @@ public struct UpdateNotice: Equatable, Sendable {
     }
 
     /// The toast where the sidebar is hidden, and its button: what clicking the row does.
-    public var toast: String { "Pesto \(version) is \(restarts ? "ready" : "available")" }
-    public var button: String { restarts ? "Restart" : "Update…" }
+    public var toast: ToastMessage { ToastMessage("Pesto \(version)", .pesto, after: restarts ? "is ready" : "") }
+    public var button: String { restarts ? "Restart" : "Update" }
 
     /// What the close button puts away until the next launch: this step of this version.
     public var key: String {

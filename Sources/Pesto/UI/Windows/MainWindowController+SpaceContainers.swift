@@ -28,7 +28,7 @@ extension MainWindowController {
         let q = SpaceContainerRule.question(space: space.title, profile: profile, containerProfile: store.profileName(containerProfile),
                                             tabs: tabs, target: target)
         PestoLog.note("container question \(space.title): asked tabs=\(tabs) target=\(target ?? "new")")
-        AppDialog(title: q.title, message: q.message, actions: [DialogAction(q.move), DialogAction(q.keep, role: .secondary)], icon: .tile("square.stack.3d.up", .main))
+        AppDialog(title: q.title, message: q.message, actions: [DialogAction(q.move), DialogAction(q.keep, role: .secondary)], picture: .symbol("square.stack.3d.up"))
             .present(over: window) { [weak self] response in
                 guard let self else { return }
                 switch response {

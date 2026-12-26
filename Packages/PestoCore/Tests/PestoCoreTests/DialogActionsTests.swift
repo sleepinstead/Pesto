@@ -21,10 +21,10 @@ struct DialogActionsTests {
         #expect(actions.key(at: 1).isEmpty)
     }
 
-    @Test func twoButtonsShareARowAndThreePutTheMainOneOnTop() {
+    @Test func twoButtonsShareARowAndAThirdStandsAboveThem() {
         #expect(DialogActions([DialogAction("Delete", role: .destructive), .cancel]).rows == [[1, 0]])
         let three = DialogActions([DialogAction("Save"), .cancel, DialogAction("Never on This Site", role: .secondary)])
-        #expect(three.rows == [[0], [2, 1]])
+        #expect(three.rows == [[2], [1, 0]])
         #expect(DialogActions([DialogAction("OK")]).rows == [[0]])
         // Nothing stands out: they stay together.
         let none = DialogActions([DialogAction("A", role: .secondary), DialogAction("B", role: .secondary), .cancel])
@@ -40,8 +40,8 @@ struct DialogActionsTests {
         #expect(DialogActions([DialogAction("Save"), .cancel]).kind(at: 0) == .main)
         #expect(DialogActions([DialogAction("Delete", role: .destructive), .cancel]).kind(at: 0) == .red)
         #expect(DialogActions([DialogAction("Delete", role: .destructive), .cancel]).kind(at: 1) == .grey)
-        // Force Quit beside Try Again: red words on grey, so one button stands out.
-        #expect(DialogActions([DialogAction("Try Again"), DialogAction("Force Quit", role: .destructive), .cancel]).kind(at: 1) == .greyRed)
+        // Force Quit above Try Again: grey, so one button stands out and red is only the one that deletes.
+        #expect(DialogActions([DialogAction("Try Again"), DialogAction("Force Quit", role: .destructive), .cancel]).kind(at: 1) == .grey)
     }
 
     @Test func singleAcknowledgementAcceptsReturnAndEscape() {

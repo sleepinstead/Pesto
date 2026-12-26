@@ -93,6 +93,7 @@ enum CommandBarViewTests {
         addressShowsItsButtonsUnderThePointer()
         theToolbarsHoverBoxesAreSquare()
         suggestionsHangUnderTheAddress(engine: engine, store: store, favicons: favicons)
+        barIsSolid(engine: engine, store: store, favicons: favicons)
         floatingToolbarStaysWhileItsAddressIsEdited()
         tipShowsWhereTheBarDoesNotFit(favicons: favicons)
         customizeNewTab(favicons: favicons)
@@ -679,6 +680,19 @@ enum CommandBarViewTests {
             expect(field.frame.minX >= 60 && field.frame.maxX <= 560 && field.frame.maxY <= 30, "what is typed is in the box (\(field.frame))")
             expect(field.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == (light ? .aqua : .darkAqua), "and reads on the toolbar's colour")
             window.close()
+        }
+    }
+
+    /// Nothing of the page or the desktop comes through the bar, over a page and under the toolbar's address (the owner, 25 Dec 2026).
+    // promise: bug-2303
+    @MainActor private static func barIsSolid(engine: SuggestionEngine, store: SidebarStore, favicons: FaviconCache) {
+        let view = CommandBarView(controller: CommandBarController(engine: engine, store: store), favicons: favicons)
+        expect(all(NSVisualEffectView.self, in: view).isEmpty, "the bar blurs nothing")
+        for dark in [true, false] {
+            view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            view.applyBeforeShowing()
+            let ground = all(CommandBarColorView.self, in: view).first?.color
+            expect(ground == NSColor(DialogPalette(dark: dark).card) && ground?.alphaComponent == 1, "its ground is the dialogs' colour, solid: \(ground as Any)")
         }
     }
 

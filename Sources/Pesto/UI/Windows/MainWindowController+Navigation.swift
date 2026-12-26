@@ -9,7 +9,7 @@ extension MainWindowController {
     /// Pesto's toast with the row's action, staying until its ✕ so it isn't missed.
     func showUpdateToast(_ notice: UpdateNotice) {
         guard let window else { return }
-        toast.show(.init(notice.toast, .pesto), action: PestoToast.Action(notice.button, kind: .main) { AppUpdater.shared.pressNotice() },
+        toast.show(notice.toast, action: PestoToast.Action(notice.button, kind: .main) { AppUpdater.shared.pressNotice() },
                    page: toastPage, in: window, onClose: {})
     }
 

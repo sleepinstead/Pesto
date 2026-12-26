@@ -13,12 +13,11 @@ final class CommandBarView: NSView {
     private let list: CommandBarList
     /// The bar itself: the whole view, or, over a page's toolbar, less the room for the shadow.
     let body = FlippedView()
-    /// Under the suggestions of a page's toolbar, cut out where they are: the glass is see-through.
+    /// Under the suggestions of a page's toolbar, from their top edge down: not over the toolbar.
     private let dropShadow = CALayer()
     private let shadowCut = CAShapeLayer()
-    private let blur = NSVisualEffectView()
-    /// Over the blur, under the field and the rows.
-    private let chrome = FlippedView()
+    /// Under the field and the rows, solid: nothing of the page comes through. `shape` rounds it.
+    private let ground = CommandBarColorView(corner: 0)
     private let shape = CAShapeLayer()
     /// The rim, brighter along the top as if lit from there.
     private let rim = CAGradientLayer()
@@ -59,10 +58,6 @@ final class CommandBarView: NSView {
         dropShadow.mask = shadowCut
         layer?.addSublayer(dropShadow)
         addSubview(body)
-        blur.material = .menu
-        blur.blendingMode = .behindWindow
-        blur.state = .active
-        chrome.wantsLayer = true
         edge.fillColor = nil
         edge.lineWidth = 1
         edge.strokeColor = NSColor.black.cgColor
@@ -79,7 +74,7 @@ final class CommandBarView: NSView {
         hint.font = .systemFont(ofSize: CommandBarLayout.detailText)
         hint.textColor = ListPanelInk.quiet
         close.onPress = { [weak controller] in controller?.close() }
-        for v in [blur, chrome, box, glyph, scope, text.field, hint, go, close, list] as [NSView] { body.addSubview(v) }
+        for v in [ground, box, glyph, scope, text.field, hint, go, close, list] as [NSView] { body.addSubview(v) }
         sync()
     }
 
@@ -119,8 +114,8 @@ final class CommandBarView: NSView {
         dropShadow.shadowOpacity = dark ? 0.45 : 0.22
         box.isHidden = toolbar == nil
         box.color = toolbar?.fill
+        ground.color = NSColor(DialogPalette(dark: dark).card)
         list.detached = toolbar != nil
-        chrome.layer?.backgroundColor = NSColor(DialogPalette(dark: dark).barGlass).cgColor
         rim.colors = (dark ? [NSColor(white: 1, alpha: 0.26), NSColor(white: 1, alpha: 0.10)] : [NSColor(white: 0, alpha: 0.08), NSColor(white: 0, alpha: 0.16)]).map(\.cgColor)
         close.isHidden = card == nil && !closable
         go.isHidden = compact || toolbar != nil || !close.isHidden
@@ -174,12 +169,11 @@ final class CommandBarView: NSView {
         let b = NSRect(x: 0, y: 0, width: max(0, bounds.width - 2 * room), height: max(0, bounds.height - room))
         body.frame = b.offsetBy(dx: room, dy: 0)
         let row = toolbar?.inputHeight ?? (compact ? CGFloat(SidebarAddressPanel.inputHeight) : CommandBarLayout.field)
-        // The glass: the whole bar, or under the toolbar's address box the rows alone.
+        // The ground: the whole bar, or under the toolbar's address box the rows alone.
         let listY = toolbar == nil ? row : row + CGFloat(ToolbarAddressPanel.gap)
         let glass = toolbar == nil ? b : NSRect(x: 0, y: listY, width: b.width, height: max(0, b.height - listY))
         let field = toolbar.map { NSRect(x: $0.boxX, y: 0, width: $0.boxWidth, height: row) } ?? NSRect(x: 0, y: 0, width: b.width, height: row)
-        blur.frame = glass
-        chrome.frame = glass
+        ground.frame = glass
         box.frame = field
         shape.frame = b
         edge.frame = b
@@ -215,12 +209,14 @@ final class CommandBarView: NSView {
             go.frame = NSRect(x: b.width - 15 - d, y: mid - d / 2, width: d, height: d)
             right = go.frame.minX - 12
         }
+        var x = toolbar.map { $0.boxX + $0.textX - 2 } ?? (compact ? 41 : CommandBarLayout.textX) - 2
         if !hint.isHidden {
             let s = hint.fittingSize
             hint.frame = NSRect(x: right - ceil(s.width), y: (mid - s.height / 2).rounded(), width: ceil(s.width), height: s.height)
-            right = hint.frame.minX - 12
+            let fits = CommandBarScopeHint.leavesRoom(from: x, to: hint.frame.minX - 12)
+            hint.alphaValue = fits ? 1 : 0
+            if fits { right = hint.frame.minX - 12 }
         }
-        var x = toolbar.map { $0.boxX + $0.textX - 2 } ?? (compact ? 41 : CommandBarLayout.textX) - 2
         if !scope.isHidden {
             scope.frame = NSRect(x: x, y: mid - 13, width: scope.fittingWidth, height: 26)
             x = scope.frame.maxX + 8

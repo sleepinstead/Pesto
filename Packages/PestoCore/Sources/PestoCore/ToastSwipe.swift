@@ -1,13 +1,12 @@
 import CoreGraphics
 
 /// A toast goes before its time where it came from: two fingers swiped up on it, or a drag up with the button held.
-/// To the right, the nearest edge, does the same.
 public struct ToastSwipe: Sendable {
     /// How far the fingers go before the toast leaves, so resting fingers don't send it away.
     public static let dismissTravel: CGFloat = 16
 
     private var tracking = false
-    private var right: CGFloat = 0
+    private var across: CGFloat = 0
     private var up: CGFloat = 0
 
     public init() {}
@@ -20,7 +19,7 @@ public struct ToastSwipe: Sendable {
     /// Two fingers started to scroll on the toast, or the button went down on it.
     public mutating func begin() {
         tracking = true
-        right = 0
+        across = 0
         up = 0
     }
 
@@ -28,9 +27,9 @@ public struct ToastSwipe: Sendable {
     /// never sends it away.
     public mutating func move(right dx: CGFloat, up dy: CGFloat) -> Bool {
         guard tracking else { return false }
-        right += dx
+        across += dx
         up += dy
-        guard max(up, right) >= Self.dismissTravel, up >= 0 || right > -up, right >= 0 || up > -right else { return false }
+        guard up >= Self.dismissTravel, up > abs(across) else { return false }
         tracking = false
         return true
     }

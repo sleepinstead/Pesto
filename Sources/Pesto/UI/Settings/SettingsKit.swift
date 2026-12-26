@@ -324,7 +324,7 @@ struct SettingsSheetList<Rows: View>: View {
                 }
             }
             .onChange(of: newest) { _, id in
-                if let id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
+                if let id { withAnimation(ReduceMotion.isOn ? nil : .default) { proxy.scrollTo(id, anchor: .bottom) } }
             }
         }
     }

@@ -39,14 +39,16 @@ public enum FileMenu {
 
     /// What ⌘W (Close Tab, Arc's "Close current tab or window") closes.
     public enum CloseTarget: String, Equatable, Sendable {
-        case commandBar, tab, window
+        case commandBar, tab, window, nothing
     }
 
     /// What ⌘W closes, what is in front first. With a tab selected the command bar goes as Escape does
     /// and the tab stays (bug-497); then the tab. A window with no tab closes as a whole, the bar over it or
     /// not, as Arc's new windows do at once (bug-644): Close Tab is hidden there, so ⌘W is the window's. On the home
     /// page the bar is the page's own search field (`barInPage`), part of the tab, so the tab goes at once.
-    public static func closeTab(commandBarOpen: Bool, tabSelected: Bool, barInPage: Bool = false) -> CloseTarget {
+    /// With no window on screen nothing does: the tabs of the closed one wait for it to open again (bug-2323).
+    public static func closeTab(commandBarOpen: Bool, tabSelected: Bool, barInPage: Bool = false, windowShown: Bool = true) -> CloseTarget {
+        guard windowShown else { return .nothing }
         guard tabSelected else { return .window }
         return commandBarOpen && !barInPage ? .commandBar : .tab
     }

@@ -150,7 +150,7 @@ extension AppLinks {
     /// started the navigation (an extension's chrome.tabs.update is the extension's own origin, tabs_api.cc), else the
     /// page's host. `rememberable`: Chrome may keep an "always allow" for that origin
     /// (ExternalProtocolHandler::MayRememberAllowDecisionsForThisOrigin: a potentially trustworthy origin, https or an
-    /// extension's); then the question offers "Always allow <origin> to open links of this type in the associated app",
+    /// extension's); then the question offers "Always open these links in <app>",
     /// and once ticked that origin opens the app without asking, as in Chrome and Arc.
     public struct Ask: Equatable, Sendable {
         public let title: String
@@ -161,8 +161,8 @@ extension AppLinks {
 
     public static func ask(app: String, initiator: String?, rememberable: Bool, pageHost: String?) -> Ask {
         let who = initiator.map(displayOrigin) ?? pageHost ?? "This site"
-        let always = initiator.flatMap { rememberable ? "Always allow \(displayOrigin($0)) to open links of this type in the associated app" : nil }
-        return Ask(title: "Open \(app)?", message: "\(who) wants to open this application.", alwaysAllow: always)
+        let always = initiator != nil && rememberable ? "Always open these links in \(app)" : nil
+        return Ask(title: "Open \(app)?", message: "\(who) wants to open this app.", alwaysAllow: always)
     }
 
     /// An origin ("https://example.com", "chrome-extension://<id>") as Chrome shows it in that dialog

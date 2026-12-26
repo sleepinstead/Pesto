@@ -39,9 +39,13 @@ enum DialogTests {
                "dialogs use the same native sheet presentation as the Space editor")
         guard let acknowledgementView = acknowledgementWindow.contentView else { fatalError("Dialog content missing") }
         expect(acknowledgementWindow.hasShadow && acknowledgementWindow.animationBehavior == .default,
-               "AppKit owns the sheet's shadow and animations")
+               "AppKit owns the sheet's shadow")
+        expect(abs(acknowledgementWindow.frame.midX - parent.frame.midX) <= 1 && abs(acknowledgementWindow.frame.midY - parent.frame.midY) <= 16,
+               "a sheet stands in the middle, not at the window's top (\(acknowledgementWindow.frame) in \(parent.frame))")
         expect(acknowledgementView.bounds.width == DialogMetrics.width && acknowledgementView.bounds.height < 400,
                "the panel fits the card rather than covering the browser window")
+        // Its parts are still on their way in.
+        settle(DialogMotion.arrive.duration + DialogMotion.part(2).end + 0.1)
         let acknowledgementBitmap = bitmap(of: acknowledgementView)
         let face = acknowledgementBitmap.colorAt(x: 15, y: acknowledgementBitmap.pixelsHigh / 2)!.usingColorSpace(.sRGB)!
         let reference = AppDialog(title: "You need at least one space.").prepareWindow()
@@ -61,7 +65,7 @@ enum DialogTests {
             dialog.present(over: parent) { responses.append($0) }
             let window = sheet(over: parent)
             expect(window.sheetParent === parent, "a deletion is attached to its source window")
-            expect(window.animationBehavior == .default, "a deletion keeps native sheet animations")
+            expect(window.animationBehavior == .default, "a deletion is a plain sheet")
             expect(window.canBecomeKey, "the dialog can receive keyboard input")
             window.sendEvent(key(code, window: window))
             expect(window.isDismissing, "answering ends the native sheet session")
@@ -99,6 +103,7 @@ enum DialogTests {
         expect(suppressed, "the suppression choice is available in the completion")
 
         checkShareWarning(over: parent)
+        checkDownloadInADialog(over: parent)
         checkExtensionInstallSheet(over: parent)
         checkPasswordSaveSheet(over: parent)
 
@@ -218,29 +223,50 @@ enum DialogTests {
     }
 
     // promise: bug-876
-    /// Two buttons share the card's width in halves, Cancel at the left, each with its key: ↩ level with its button's
-    /// middle, esc boxed on Cancel's.
+    /// Two buttons share the card's width in halves, Cancel at the left, each with its key at its end: ↩ and esc, in the button's middle.
     @MainActor
     private static func checkButtons() {
-        let window = AppDialog(title: "Quit Pesto?", actions: [DialogAction("Quit"), .cancel], icon: .delete).prepareWindow()
+        let window = AppDialog(title: "Quit Pesto?", actions: [DialogAction("Quit"), .cancel], picture: .delete).prepareWindow()
         window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
         let image = bitmap(of: window.contentView!)
         let main = DialogPalette.dark.main, grey = DialogPalette.dark.button(.grey).rest.over(DialogPalette.dark.card)
-        // The title is in the main button's colour too, so Quit is looked for in the buttons' row.
-        guard let cancel = box(of: grey, in: image),
-              let quit = area(of: main, in: NSRect(x: cancel.maxX, y: cancel.minY - 4, width: DialogMetrics.width - cancel.maxX, height: cancel.height + 8), of: image) else { fatalError("Quit's and Cancel's buttons are missing") }
-        expect(abs(quit.height - 36) <= 1 && abs(cancel.height - 36) <= 1 && abs(quit.width - cancel.width) <= 1 && abs(quit.midY - cancel.midY) <= 0.5, "both buttons are 36 pt tall, as wide as each other and on one line, not \(quit) and \(cancel)")
-        expect(abs(cancel.minX - DialogMetrics.inset) <= 1 && abs(quit.maxX - (DialogMetrics.width - DialogMetrics.inset)) <= 1,
+        // The picture's tile is grey too, so both are looked for in the buttons' row.
+        let row = NSRect(x: 0, y: image.size.height - DialogMetrics.inset - 48, width: DialogMetrics.width, height: 52)
+        guard let cancel = box(of: grey, in: image, within: row),
+              // Cancel's title is in the main button's colour too.
+              let quit = box(of: main, in: image, within: NSRect(x: cancel.maxX, y: row.minY, width: row.maxX - cancel.maxX, height: row.height)) else { fatalError("Quit's and Cancel's buttons are missing") }
+        expect(abs(quit.height - 44) <= 1 && abs(cancel.height - 44) <= 1 && abs(quit.width - cancel.width) <= 1 && abs(quit.midY - cancel.midY) <= 0.5, "both buttons are 44 pt tall, as wide as each other and on one line, not \(quit) and \(cancel)")
+        expect(abs(cancel.minX - DialogMetrics.inset) <= 1 && abs(quit.maxX - (DialogMetrics.width - DialogMetrics.inset)) <= 1 && abs(quit.minX - cancel.maxX - DialogMetrics.rowGap) <= 1,
                "Cancel is at the card's left inset and Quit at its right, not \(cancel) and \(quit)")
-        // The caps are a wash over the button, so what stands out in its last part is a cap.
+        expect(abs(image.size.height - cancel.maxY - DialogMetrics.inset) <= 1, "as far from the card's bottom as from its sides")
         for (button, fill, key) in [(quit, main, "↩"), (cancel, grey, "esc")] {
-            let cap = main == fill ? fill.mixed(with: .black, 0.10) : fill.mixed(with: .white, DialogPalette.dark.keyOpacity)
-            // By its runs of colour: the words' and the corners' soft pixels pass through a cap's colour too.
-            let end = NSRect(x: button.midX, y: button.minY + 2, width: button.width / 2, height: button.height - 4)
-            guard let found = box(of: cap, in: image, within: end) else { fatalError("The \(key) is missing") }
-            expect(abs(found.midY - button.midY) <= 1 && abs(found.height - 18) <= 1, "the \(key) is level with its button's middle, not \(found) in \(button)")
+            let end = NSRect(x: button.maxX - 44, y: button.minY + 6, width: 38, height: button.height - 12)
+            guard let found = ink(on: fill, in: end, of: image) else { fatalError("The \(key) is missing") }
+            expect(abs(found.midY - button.midY) <= 2.5 && abs(button.maxX - found.maxX - ButtonSize.dialog.padding) <= 3, "the \(key) is at its button's end, in its middle, not \(found) in \(button)")
         }
         window.close()
+    }
+
+    /// An update downloads in its dialog: the buttons make way for its progress, only Esc answers, and it can ask again after.
+    @MainActor
+    private static func checkDownloadInADialog(over parent: NSWindow) {
+        let dialog = AppDialog(title: "Pesto 0.2.0 is available", actions: [DialogAction("Update"), DialogAction("Later", role: .cancel)], picture: .pesto)
+        var answers: [NSApplication.ModalResponse] = [], pressed: [Int] = []
+        dialog.staysOpen = { [unowned dialog] in
+            pressed.append($0)
+            guard $0 == 0 else { return false }
+            dialog.progress = .init(title: "Downloading", percent: 0)
+            return true
+        }
+        dialog.present(over: parent) { answers.append($0) }
+        let window = sheet(over: parent)
+        window.sendEvent(key(36, window: window))
+        expect(pressed == [0] && answers.isEmpty && !window.isDismissing, "Update starts the download and the dialog stays")
+        dialog.progress = .init(title: "Downloading", percent: 60)
+        window.sendEvent(key(36, window: window))
+        expect(pressed == [0], "Return presses nothing while it downloads")
+        window.sendEvent(key(53, window: window))
+        expect(answers == [.abort] && parent.attachedSheet == nil, "Esc takes it down")
     }
 
     /// Buttons too long for one row stay on the card: "Quit, and don't ask again" beside Cancel and Quit pushed all three,
@@ -254,8 +280,8 @@ enum DialogTests {
             let image = bitmap(of: window.contentView!)
             window.close()
             let height = image.size.height
-            for x in [4, DialogMetrics.width - DialogMetrics.inset + 4] {
-                expect(ink(on: DialogPalette.dark.card, in: NSRect(x: x, y: 14, width: 12, height: height - 28), of: image) == nil,
+            for x in [2, DialogMetrics.width - DialogMetrics.inset + 1] {
+                expect(ink(on: DialogPalette.dark.card, in: NSRect(x: x, y: 18, width: 5, height: height - 36), of: image) == nil,
                        "nothing of “\(dialog.title)” is drawn in the card's margins")
             }
         }
@@ -267,14 +293,14 @@ enum DialogTests {
     private static func checkDisabledButton() {
         for dark in [true, false] {
             let palette = DialogPalette(dark: dark)
-            let host = NSHostingView(rootView: DialogButton(title: "Create Space", key: "", enabled: false, kind: .main) {}
+            let host = NSHostingView(rootView: DialogButton(title: "Create Space", enabled: false, kind: .main) {}
                 .environment(\.dialogPalette, palette))
             let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: host.fittingSize), styleMask: .borderless,
                                   backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = host
             let image = bitmap(of: host)
-            let ink = palette.offLabel
+            let ink = palette.offButton(.dialog).label
             expect(count(ink, in: image, within: 12) > 20, "a disabled button's title is drawn in its own ink (\(dark ? "dark" : "light"))")
             window.close()
         }
@@ -282,9 +308,9 @@ enum DialogTests {
 
     /// Lets what was put off to the main queue run.
     @MainActor
-    private static func settle() {
+    private static func settle(_ time: Double = 0.05) {
         var done = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { done = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + time) { done = true }
         while !done { _ = NSApp.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.02), inMode: .default, dequeue: true) }
     }
 
@@ -293,8 +319,8 @@ enum DialogTests {
     private static func checkFields() {
         let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 400, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let first = DialogInputContainer(placeholder: "Website", width: 300)
-        let second = DialogInputContainer(placeholder: "Name", width: 300, opensFocused: false)
+        let first = DialogInputContainer(placeholder: "Website")
+        let second = DialogInputContainer(placeholder: "Name", opensFocused: false)
         second.frame.origin.y = 60
         window.contentView!.addSubview(second)
         window.contentView!.addSubview(first)
@@ -310,8 +336,8 @@ enum DialogTests {
         settle()
         expect(focused.last == false, "and when it gives them up")
         window.close()
-        expect(DialogInputContainer(placeholder: "", width: 300, kind: .secure).field is NSSecureTextField, "a secret is typed as dots")
-        expect(DialogInputContainer(placeholder: "", width: 300, kind: .oneTimeCode).field.contentType == .oneTimeCode, "macOS can fill in a code")
+        expect(DialogInputContainer(placeholder: "", kind: .secure).field is NSSecureTextField, "a secret is typed as dots")
+        expect(DialogInputContainer(placeholder: "", kind: .oneTimeCode).field.contentType == .oneTimeCode, "macOS can fill in a code")
         expect(!(first.field is NSSecureTextField), "plain text shows")
     }
 
@@ -384,7 +410,7 @@ enum DialogTests {
     }
 
     // promise: bug-753
-    /// The card rounds at 14 pt and nothing shows outside it: a titled sheet drew its own light corners there on macOS 14
+    /// The card rounds at 18 pt and nothing shows outside it: a titled sheet drew its own light corners there on macOS 14
     /// and 15.
     @MainActor
     private static func checkCorners() {
@@ -426,7 +452,7 @@ enum DialogTests {
     // promise: bug-998
     /// Pesto's install sheet (Arc 1.176.0's dialog with Dia's "It can:" box): only a plain install is Pesto's to ask, Add
     /// Extension stays off for Chromium's half second (Return too), then answers yes; Cancel, Escape and the window
-    /// closing answer no, each once. With permissions the box is drawn; without, Arc's line and no box.
+    /// closing answer no, each once. With permissions they are listed; without, one line says so.
     @MainActor
     private static func checkExtensionInstallSheet(over parent: NSWindow) {
         let clock = ManualScheduler()
@@ -444,11 +470,11 @@ enum DialogTests {
             fatalError("a plain install shows Pesto's sheet")
         }
         let window = sheet(over: parent)
-        expect(snake.title == "Add “Snake” to Pesto?" && snake.message == "This extension requires no special permissions." && snake.list == nil,
-               "with no permissions the sheet says Arc's line")
-        expect(snake.actions.buttons.map(\.title) == ["Add Extension", "Cancel"] && snake.actions.key(at: 0) == "↩" && snake.actions.key(at: 1) == "esc",
+        expect(snake.title == "Add “Snake” to Pesto?" && snake.message == "It needs no special permissions." && snake.list == nil,
+               "with no permissions the sheet says so")
+        expect(snake.actions.buttons.map(\.title) == ["Add", "Cancel"] && snake.actions.key(at: 0) == "↩" && snake.actions.key(at: 1) == "esc",
                "Add Extension takes Return and Cancel Escape")
-        expect(prompts.readout().contains("message=This extension requires no special permissions. add=off"), "Add Extension starts off: \(prompts.readout())")
+        expect(prompts.readout().contains("message=It needs no special permissions. add=off"), "Add Extension starts off: \(prompts.readout())")
         expect(prompts.offer(ExtensionInstallAsk(name: "Claude"), icon: nil, over: parent) { answers.append($0) } == nil,
                "a second prompt while a sheet is up is left to Chromium")
         window.sendEvent(key(36, window: window))
@@ -486,8 +512,8 @@ enum DialogTests {
         func install(_ lines: [ExtensionInstallAsk.Permission]) -> AppDialog {
             ExtensionInstallPrompts.sheet(for: ExtensionInstallAsk(name: "Claude", permissions: lines), icon: nil)
         }
-        let boxed = pixels(install(lines), DialogPalette.dark.box.over(DialogPalette.dark.card)), plain = pixels(install([]), DialogPalette.dark.box.over(DialogPalette.dark.card))
-        expect(boxed > plain + 10_000, "three permissions draw the box: \(boxed) pixels of its fill against \(plain)")
+        let listed = install(lines).prepareWindow().frame.height, plain = install([]).prepareWindow().frame.height
+        expect(listed > plain + 60, "three permissions take a line each: \(listed) pt tall against \(plain)")
         expect(pixels(install([]), DialogPalette.dark.main) > 1000, "Add Extension is the main button")
     }
 
@@ -505,9 +531,9 @@ enum DialogTests {
             fatalError("a save prompt shows Pesto's sheet")
         }
         let window = sheet(over: parent)
-        expect(dialog.title == "Save password for the-internet.herokuapp.com?" && dialog.message == "That way, it’ll be auto-filled next time."
-               && dialog.detail == nil, "without a username the sheet has only its words")
-        expect(PasswordSavePrompts.sheet(for: PasswordSavePrompt(host: "a.test", username: "ada")).detail?.text == "ada", "with one it says whose password it is")
+        expect(dialog.title == "Save password for the-internet.herokuapp.com?" && dialog.message == PasswordSavePrompt.message
+               && dialog.details.isEmpty, "without a username the sheet has only its words")
+        expect(PasswordSavePrompts.sheet(for: PasswordSavePrompt(host: "a.test", username: "ada")).details.first?.value == "ada", "with one it says whose password it is")
         expect(prompts.readout().contains("buttons=Never on This Site|Not Now|Save"), "Never at the left, Save last: \(prompts.readout())")
         expect(dialog.actions.key(at: 0) == "↩" && dialog.actions.key(at: 1) == "esc", "Save takes Return and No Escape")
         expect(prompts.offer(PasswordSavePrompt(host: "b.test"), over: parent) { answers.append($0) } == nil,
@@ -538,13 +564,13 @@ enum DialogTests {
     private static func snapshots(in directory: String) throws {
         let examples: [(String, AppDialog)] = [
             ("delete-space", AppDialog(title: "Delete your “Work main” Space?", message: "This closes all the tabs and folders inside it.",
-                                       actions: [DialogAction("Delete Space", role: .destructive), .cancel], icon: .delete)),
+                                       actions: [DialogAction("Delete Space", role: .destructive), .cancel], picture: .delete)),
             ("update", AppDialog(title: "Pesto 0.2.0 is available", actions: [DialogAction("Update"), DialogAction("Later", role: .cancel)],
-                                 icon: .app(NSApp.applicationIconImage), link: .init(title: "Release notes") {})),
+                                 picture: .pesto, link: .init(title: "Release notes") {})),
             ("three-stacked", AppDialog(title: "Use the sidebar from your other Mac?", message: "Using it replaces this Mac’s sidebar, settings and shortcuts.",
-                                        actions: [DialogAction("Use That Sidebar"), DialogAction("Replace It with This Mac’s", role: .secondary), .cancel], icon: .tile("icloud", .main))),
+                                        actions: [DialogAction("Use That Sidebar"), DialogAction("Replace It with This Mac’s", role: .secondary), .cancel], picture: .symbol("icloud"))),
             ("rename-profile", AppDialog(title: "Rename your Profile", message: "This won’t affect the names of any of the Spaces associated with this Profile.",
-                                         actions: [DialogAction("Save"), .cancel], input: "Work", requiresInput: true, icon: .tile("pencil", .main))),
+                                         actions: [DialogAction("Save"), .cancel], input: "Work", requiresInput: true, picture: .symbol("pencil"))),
             ("quit", .quit(tabs: 24)),
             ("stacked", AppDialog(title: "Quit Pesto?", actions: [DialogAction("Quit"), .cancel, DialogAction("Quit, and don’t ask again", role: .secondary)])),
             ("long-message", AppDialog(title: "Move these spaces to their Arc profiles?", message: Array(repeating: "Work → Work Profile", count: 80).joined(separator: "\n"),
@@ -609,7 +635,8 @@ enum DialogTests {
 
     @MainActor
     private static func accentButtonCenter(in bitmap: NSBitmapImageRep, view: NSView) -> NSPoint {
-        guard let button = box(of: DialogPalette.dark.button(.grey).rest.over(DialogPalette.dark.card), in: bitmap) else { fatalError("The acknowledgement has no button") }
+        let row = NSRect(x: 0, y: bitmap.size.height - 52, width: bitmap.size.width, height: 52)
+        guard let button = [DialogPalette.dark.main, DialogPalette.dark.button(.grey).rest.over(DialogPalette.dark.card)].lazy.compactMap({ box(of: $0, in: bitmap, within: row) }).first else { fatalError("The acknowledgement has no button") }
         return NSPoint(x: button.midX, y: view.isFlipped ? button.midY : view.bounds.height - button.midY)
     }
 

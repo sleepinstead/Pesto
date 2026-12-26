@@ -27,7 +27,7 @@ enum ReplacedAtLaunch {
             exit(0)
         }
         PestoLog.note("Pesto.app wasn't whole again in \(Int(AppReplacedAtLaunch.patience)) s: Pesto quits without starting")
-        _ = AppDialog(title: "Pesto was replaced while it opened", message: "Open Pesto again.").runModal()
+        _ = AppDialog(title: "Pesto was replaced while it opened", message: "Open Pesto again.", picture: .pesto).runModal()
         exit(0)
     }
 

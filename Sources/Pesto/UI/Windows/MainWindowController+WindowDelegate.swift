@@ -10,6 +10,12 @@ import UniformTypeIdentifiers
 extension MainWindowController {
     // MARK: NSWindowDelegate
 
+    func window(_ window: NSWindow, willPositionSheet sheet: NSWindow, using rect: NSRect) -> NSRect {
+        guard sheet is DialogPanel, let cards = shell.paneCards.first?.superview else { return rect }
+        let pages = shell.paneCards.reduce(NSRect.null) { $0.union($1.frame) }
+        return DialogPlacement.line(for: sheet.frame.size, page: cards.convert(pages, to: nil), window: window.frame.size)
+    }
+
     func windowDidResize(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
         shell.needsLayout = true
@@ -23,7 +29,7 @@ extension MainWindowController {
     }
 
     /// After a resize: the page behind a Peek shrinks around its new centre, and a toast that stays (the protected media
-    /// one, the slow-response notice) follows the page's corner. Tests run it in the
+    /// one, the slow-response notice) follows the page. Tests run it in the
     /// resize's own turn.
     func followResize() {
         guard let window else { return }
@@ -210,6 +216,7 @@ extension MainWindowController {
         // The Safari engine notice goes the same way, untold: it comes again on the next visit.
         // Whether a toast is still over the window as macOS starts drawing its way out (bug-1398).
         PestoLog.note("full screen: leaving, toast \(toast.isShown ? "shown" : "none")")
+        pageFullscreenWindow.windowLeavesFullScreen()
         fullScreenTransitioning = true
         updateFullscreenLayout(.willExit)
         updateTitleBarFill()
@@ -274,6 +281,7 @@ extension MainWindowController {
     }
     func windowDidFailToExitFullScreen(_ window: NSWindow) {
         PestoLog.note("full screen: failed to leave")
+        pageFullscreenWindow.windowFailedToLeaveFullScreen()
         fullScreenTransitioning = false
         updateTitleBarFill()
         refreshShadow()
@@ -292,14 +300,25 @@ extension MainWindowController {
         // Put away into the menu bar, it leaves full screen only to order out: it comes back in it. So does a last
         // window that left it only to close (bug-1238).
         if !isPutAway, !leavingFullScreenToClose { store.updateWindow(windowID) { $0.fullScreen = false } }
-        // Left with the green button or ⌃⌘F while a video was fullscreen: the page leaves too.
-        if let id = contentFullscreenTab { browsers.runtime(for: id)?.browser.exitFullscreen() }
-        contentFullscreenTab = nil
-        if shell.contentFullscreen { shell.contentFullscreen = false }
+        // Left with the green button or ⌃⌘F while a video was fullscreen: the page leaves too. One that went full screen
+        // while the window was on its way out stays, and the window goes back in with it (bug-2306).
+        if pageFullscreenWindow.windowLeftFullScreen(), contentFullscreenTab != nil, !isPutAway, !leavingFullScreenToClose {
+            PestoLog.note("full screen: a page asked on the way out, goes back in")
+            pendingNoticeToast = ExclusiveAccessNotice.pageFullscreenToast(.enter)
+            // After AppKit has finished with the way out.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let window = self.window, self.contentFullscreenTab != nil,
+                      !window.styleMask.contains(.fullScreen) else { return }
+                window.toggleFullScreen(nil)
+            }
+        } else {
+            if let id = contentFullscreenTab { browsers.runtime(for: id)?.browser.exitFullscreen() }
+            contentFullscreenTab = nil
+            if shell.contentFullscreen { shell.contentFullscreen = false }
+        }
         updateTitleBarFill()
         floatingSidebar?.sidebarVisibilityChanged()
         floatingSidebar?.windowFullScreenChanged()
-        pageFullscreenWindow.windowLeftFullScreen()
         windowFullscreenEscape.reset()
         shell.needsLayout = true
         // Out of full screen to close (bug-1238): now it closes, after AppKit has finished with the way out.

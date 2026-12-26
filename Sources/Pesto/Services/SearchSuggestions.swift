@@ -47,7 +47,7 @@ final class SearchSuggestions {
         guard cache[key] == nil, let url = engine.suggestURL(query) else { return }
         pending = q
         task = Task { [session, weak self] in
-            let answer = Self.debugHeld ? await self?.debugWait(q) : try? await session.data(from: url)
+            let answer = try? await session.data(from: url)
             guard !Task.isCancelled, let self else { return }
             self.pending = nil
             guard let (data, response) = answer, (response as? HTTPURLResponse)?.statusCode == 200 else {
@@ -62,19 +62,8 @@ final class SearchSuggestions {
         }
     }
 
-    /// For tests: the engine is never asked; each request waits for the tests, which
-    /// answers it as the network would, late, in place of the network.
-    static var debugHeld = false
-    private var debugWaiting: [String: [CheckedContinuation<(Data, URLResponse)?, Never>]] = [:]
-
-    private func debugWait(_ q: String) async -> (Data, URLResponse)? {
-        await withCheckedContinuation { debugWaiting[q, default: []].append($0) }
-    }
-
     /// The command bar opened or closed.
     func reset() {
-        for c in debugWaiting.values.joined() { c.resume(returning: nil) }
-        debugWaiting = [:]
         task?.cancel()
         task = nil
         pending = nil

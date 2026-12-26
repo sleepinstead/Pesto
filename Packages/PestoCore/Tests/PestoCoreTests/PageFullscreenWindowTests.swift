@@ -42,6 +42,46 @@ struct PageFullscreenWindowTests {
         #expect(w.page(fullscreen: false, windowFullscreen: true, closing: false) == .stay)
     }
 
+    /// Back from Picture in Picture, a video's full-screen button pressed while the window was still leaving the full screen
+    /// the video had before: AppKit still calls that window full screen, so nothing was asked of it, and once it had left
+    /// it took the video out again (bug-2306).
+    @Test(.bug(id: "bug-2306")) func aPageAskingWhileTheWindowLeavesGetsItBack() {
+        var w = PageFullscreenWindow()
+        #expect(w.page(fullscreen: true, windowFullscreen: false, closing: false) == .enter)
+        #expect(w.page(fullscreen: false, windowFullscreen: true, closing: false) == .leave)
+        w.windowLeavesFullScreen()
+        #expect(w.page(fullscreen: true, windowFullscreen: true, closing: false) == .stay, "AppKit drops what is asked on the way out")
+        let again = w.windowLeftFullScreen()
+        #expect(again, "now it goes back in, with the page")
+        #expect(w.enteredForPage, "the page's full screen, not the user's")
+        #expect(w.page(fullscreen: false, windowFullscreen: true, closing: false) == .leave)
+        w.windowLeavesFullScreen()
+        let onceMore = w.windowLeftFullScreen()
+        #expect(!onceMore, "asked once, it goes once")
+    }
+
+    @Test(.bug(id: "bug-2306")) func aPageThatChangedItsMindDoesNotBringTheWindowBack() {
+        var w = PageFullscreenWindow()
+        w.windowLeavesFullScreen()
+        _ = w.page(fullscreen: true, windowFullscreen: true, closing: false)
+        #expect(w.page(fullscreen: false, windowFullscreen: true, closing: false) == .stay)
+        let left = w.windowLeftFullScreen()
+        #expect(!left)
+        // The user leaving with the green button while a video is full screen: nobody asked on the way out.
+        _ = w.page(fullscreen: true, windowFullscreen: false, closing: false)
+        w.windowLeavesFullScreen()
+        let byUser = w.windowLeftFullScreen()
+        #expect(!byUser)
+    }
+
+    @Test(.bug(id: "bug-2306")) func aWindowThatCouldNotLeaveKeepsThePageThatAsked() {
+        var w = PageFullscreenWindow()
+        w.windowLeavesFullScreen()
+        _ = w.page(fullscreen: true, windowFullscreen: true, closing: false)
+        w.windowFailedToLeaveFullScreen()
+        #expect(w.page(fullscreen: false, windowFullscreen: true, closing: false) == .leave, "it is the page's now")
+    }
+
     @Test func aFailedEntryTakesThePageOutOfItsFullScreen() {
         // AppKit announced the window's entry and then failed it (a locked screen): the window stays a window, so
         // the video that asked leaves its full screen, as in Chrome, and the window is the user's again.

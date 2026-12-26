@@ -73,17 +73,7 @@ final class LittleShellView: NSView {
         barRevealed = revealed
         guard animated, window != nil else { syncBarVisibility(); needsLayout = true; layoutSubtreeIfNeeded(); return }
         if revealed { toolbarHost.isHidden = false }
-        let target = barFrame(in: layoutBounds)
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = revealed ? ToolbarAutoHide.revealDuration : ToolbarAutoHide.hideDuration
-            ctx.timingFunction = CAMediaTimingFunction(name: revealed ? .easeOut : .easeIn)
-            toolbarHost.animator().frame = target
-        }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                self?.syncBarVisibility()
-                self?.needsLayout = true
-            }
-        })
+        Glide.move(toolbarHost, to: barFrame(in: layoutBounds), .spring(.bar(out: revealed))) { [weak self] in self?.syncBarVisibility() }
     }
     /// ⌥⌘N's card (bug-337): no page, the strip's colour where the bar doesn't reach.
     var isCard = false {

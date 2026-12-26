@@ -536,9 +536,10 @@ final class SpaceListView: NSView, NSDraggingSource {
                 if !native, !self.favicons.hasOwnImage(forKey: tab.iconKey) {
                     // A tab that never loaded here, or shows only its host's icon (bug-909): its site's icon, the rows on screen before those near it
                     // and those of spaces paged out of view.
-                    let visible = self.placed(row).intersects(self.scrollView.contentView.bounds)
-                        && store.showsSpace(self.spaceID, in: self, window: window)
-                    SiteIconLoader.shared.want(.init(url: tab.url, iconKey: tab.iconKey, visible: visible, incognito: incognito),
+                    let shown = store.showsSpace(self.spaceID, in: self, window: window)
+                    let visible = shown && self.placed(row).intersects(self.scrollView.contentView.bounds)
+                    SiteIconLoader.shared.want(.init(url: tab.url, iconKey: tab.iconKey, visible: visible, incognito: incognito,
+                                                     open: shown && selected || store.hasPage(item.id)),
                                                into: self.favicons)
                 }
                 let (homeImg, homeFlip) = navigatedAway ? icon(tab.customIconKey ?? FaviconKey.sectionKey(for: tab.savedURL)) : (img, flip)
@@ -670,12 +671,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             return row.expanded != old
         }
         let folderExpanded = toggledFolders.first?.expanded
-        let motion: SidebarRowMotion? = if wasSynced && window != nil && ui.spaceSwipe == 0
-            && (folderExpanded == nil || !ReduceMotion.isOn) {
-            SidebarListMetrics.motion(folderExpanded: folderExpanded)
-        } else {
-            nil
-        }
+        let motion = wasSynced && window != nil && ui.spaceSwipe == 0 ? SidebarListMetrics.motion(folderExpanded: folderExpanded) : nil
         for row in rows[near] where Self.inRange(placed(row), range) {
             keep.insert(row.key)
             var view = views[row.key]
@@ -684,47 +680,51 @@ final class SpaceListView: NSView, NSDraggingSource {
                 view = nil
             }
             if view == nil {
-                let v = makeView(row)
+                // One that is still on its way out comes back from what shows of it.
+                let back = leaving[row.key].flatMap { Self.fits($0, row.kind) ? $0 : nil }
+                let v = back ?? makeView(row)
+                leaving[row.key] = nil
+                v.isLeaving = false
+                v.isHovered = false
+                v.layer?.mask = nil
                 views[row.key] = v
-                document.addSubview(v)
+                if back == nil { document.addSubview(v) } else { v.setColors(colors) }
                 fresh.append(v)
                 view = v
             }
             guard let view else { continue }
             if recolor { view.setColors(colors) }
-            configure(view, content(of: row), folderMotion: motion)
+            configure(view, content(of: row), folderMotion: ReduceMotion.isOn ? nil : motion)
             view.setKeyRing(keyRing != nil && Self.keyRingStop(row) == keyRing)
         }
-        // Arc hides the contents of a closing folder before the rows below it move.
-        let closingFolders = Set(toggledFolders.lazy.filter { !$0.expanded }.map(\.key))
-        var closingChildren = Set<RowKey>()
-        if !closingFolders.isEmpty {
-            var closingDepth: Int?
-            for row in previousRows {
-                if let closingDepth, row.depth > closingDepth {
-                    closingChildren.insert(row.key)
-                } else {
-                    closingDepth = closingFolders.contains(row.key) ? row.depth : nil
-                }
-            }
-        }
+        let closing = FolderDrawer.contents(of: Set(toggledFolders.lazy.filter { !$0.expanded }.map(\.key)), in: previousRows.map { ($0.key, $0.depth) })
+        let opening = FolderDrawer.contents(of: Set(toggledFolders.lazy.filter(\.expanded).map(\.key)), in: rows[near].map { ($0.key, $0.depth) })
+        let closingChildren = Set(closing.flatMap(\.rows))
         var gone: [SidebarRowView] = []
         for (k, v) in views where !keep.contains(k) {
             views[k] = nil
-            if closingChildren.contains(k) {
+            // Nothing slides over them with Reduce Motion.
+            if closingChildren.contains(k), motion == nil || ReduceMotion.isOn {
                 retire(v)
                 continue
             }
             v.isLeaving = true
+            leaving[k]?.removeFromSuperview()
+            leaving[k] = v
             // A row closed from its own ✕ never gets a press (the button takes it), and its view fades out instead of
             // being retired: its card goes now, not when the pointer next clicks elsewhere.
             TabHoverCardController.shared.cancel(v)
             gone.append(v)
         }
+        let goneViews = Dictionary(gone.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
         let moved = rows[near].contains { row in oldRows[row.key].map { $0.frame != row.frame } ?? false }
         let layoutMotion = !fresh.isEmpty || !gone.isEmpty || moved ? motion : nil
         for row in rows[near] { views[row.key]?.applyDecor(row.decor, animated: synced) }
-        placeViews(motion: layoutMotion, fresh: fresh, gone: gone)
+        placeViews(motion: layoutMotion, way: folderExpanded == nil ? .spring(.row) : nil, fresh: fresh, gone: gone)
+        for drawer in closing + opening {
+            guard let under = drawer.under.flatMap({ views[$0] }) else { continue }
+            for key in drawer.rows { if let v = views[key] ?? goneViews[key] { Glide.curtain(v, above: under) } }
+        }
         materializedAt = scrollView.contentView.bounds.minY
         updateDropChrome()
         synced = true
@@ -901,39 +901,38 @@ final class SpaceListView: NSView, NSDraggingSource {
 
     private func placed(_ row: Row) -> NSRect { row.frame.offsetBy(dx: 0, dy: row.decor.nudge) }
 
-    private func placeViews(motion: SidebarRowMotion?, fresh: [SidebarRowView], gone: [SidebarRowView]) {
+    /// `way`: how the rows travel, else as `motion` says, a folder's own.
+    private func placeViews(motion: SidebarRowMotion?, way: Glide.Way? = nil, fresh: [SidebarRowView], gone: [SidebarRowView]) {
         let near = nearRows.clamped(to: rows.indices)
         guard let motion else {
             for row in rows[near] { views[row.key]?.frame = placed(row) }
-            gone.forEach { $0.removeFromSuperview() }
+            gone.forEach(left)
             return
         }
         let freshSet = Set(fresh.map(ObjectIdentifier.init))
         for row in rows[near] {
             guard let v = views[row.key], freshSet.contains(ObjectIdentifier(v)) else { continue }
-            // Rows opening inside a folder drop in from just above; others fade in place.
-            v.frame = placed(row).offsetBy(dx: 0, dy: row.depth > 0 ? -6 : 0)
-            v.alphaValue = 0
+            // They fade in place, a folder's from behind the row that slides off them.
+            v.frame = placed(row)
+            Glide.fadeIn(v, motion.duration, motion.timing)
         }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = motion.duration
-            ctx.timingFunction = motion.timing
-            ctx.allowsImplicitAnimation = true
-            for row in rows[near] {
-                guard let v = views[row.key] else { continue }
-                if v.frame != placed(row) { v.animator().frame = placed(row) }
-                if freshSet.contains(ObjectIdentifier(v)) { v.animator().alphaValue = 1 }
-            }
-            for v in gone { v.animator().alphaValue = 0 }
-        } completionHandler: {
-            gone.forEach { $0.removeFromSuperview() }
-        }
+        let way = way ?? .curve(motion.duration, motion.timing)
+        for row in rows[near] { if let v = views[row.key] { Glide.move(v, to: placed(row), way) } }
+        for v in gone { Glide.fadeOut(v, motion.duration, motion.timing) { [weak self] in if v.isLeaving { self?.left(v) } } }
+    }
+
+    /// The rows on their way out, which come back as they are when they are wanted again.
+    private var leaving: [RowKey: SidebarRowView] = [:]
+
+    private func left(_ v: SidebarRowView) {
+        if leaving[v.key] === v { leaving[v.key] = nil }
+        v.removeFromSuperview()
     }
 
     private func updateDropChrome() {
         let fill = colors.hoverFill.cgColor
         CATransaction.begin()
-        CATransaction.setAnimationDuration(0.2)
+        CATransaction.setAnimationDuration(ReduceMotion.time(0.2))
         pinnedHighlight.backgroundColor = fill
         todayHighlight.backgroundColor = fill
         pinnedHighlight.frame = pinnedFrame.insetBy(dx: -2, dy: 0)
@@ -1117,7 +1116,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         let f = placed(row)
         let y = min(max(0, f.midY - visible.height / 2), max(0, document.frame.height - visible.height))
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = duration
+            ctx.duration = ReduceMotion.time(duration)
             ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 0, 0.2, 1)
             clip.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
         } completionHandler: { [weak self] in
@@ -1156,7 +1155,7 @@ final class SpaceListView: NSView, NSDraggingSource {
         guard row.frame.minY < visible.minY || row.frame.maxY > visible.maxY else { return }
         let y = min(max(0, row.frame.midY - visible.height / 2), max(0, document.frame.height - visible.height))
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.25
+            ctx.duration = ReduceMotion.time(0.25)
             ctx.timingFunction = SidebarListMetrics.timing
             clip.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
         }
@@ -1210,7 +1209,7 @@ final class SpaceListView: NSView, NSDraggingSource {
             return
         }
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = SidebarListMetrics.duration
+            ctx.duration = ReduceMotion.time(SidebarListMetrics.duration)
             ctx.timingFunction = SidebarListMetrics.timing
             clip.animator().setBoundsOrigin(NSPoint(x: 0, y: y))
         } completionHandler: { [weak self] in
@@ -1221,30 +1220,17 @@ final class SpaceListView: NSView, NSDraggingSource {
     // MARK: Hover
 
     func pointerMoved(_ event: NSEvent?) {
-        guard !Self.hasDebugPointer else { return }
         hoverAt(event?.locationInWindow)
     }
 
-    // tabHoverCardRow rests at one point in the test window until the next card command.
-    // A rebuild can move a different row under that point.
-    private static weak var debugCardList: SpaceListView?
-    private static var debugCardPoint = NSPoint.zero
-
-    static var hasDebugPointer: Bool { debugCardList != nil }
-
     fileprivate func refreshHover() {
         guard let w = window else { return }
-        if Self.hasDebugPointer {
-            hoverAt(Self.debugCardList === self && w.isVisible ? Self.debugCardPoint : nil)
-            return
-        }
         let p = w.mouseLocationOutsideOfEventStream
         let inside = document.shownRect.contains(document.convert(p, from: nil)) && w.isVisible
         hoverAt(inside && document.isMouseInside ? p : nil)
     }
 
-    // A press in the foreground app doesn't belong to the test's pointer.
-    private var isButtonDown: Bool { !Self.hasDebugPointer && NSEvent.pressedMouseButtons != 0 }
+    private var isButtonDown: Bool { NSEvent.pressedMouseButtons != 0 }
 
     /// Recrossing the same row after a cancelled swipe must begin a fresh preview hover.
     func clearFolderPreviewHover() {
@@ -1652,14 +1638,15 @@ final class SpaceListView: NSView, NSDraggingSource {
         let copying = copies(drop, operations: info.draggingSourceOperationMask)
         let selectedBefore = store.selectedTabID(window: ui.windowID)
         // Read before the drop, which ends the picks when they go into a split (PicksAfterDrop).
-        let group = ui.group(for: id, in: store)
+        // By tab: a folder let go in Today is gone, and its tabs are there.
+        let tabs = ui.group(for: id, in: store).flatMap { store.item($0)?.isTab == true ? [$0] : store.tabs(under: $0).map(\.id) }
         applyDrop(drop, copying: copying)
         // The copy opens here, so this window comes forward for it too.
         let before = copying ? selectedBefore : store.selectedTabID(window: ui.windowID)
         // From another window's space (a Blank Window's, or across windows and spaces): the tab
         // leaves the window that showed it and opens here; this window comes forward, so its page
         // moves in at once.
-        if !copying { for t in group where store.item(t)?.isTab == true { store.tookTab(t, into: ui.windowID) } }
+        if !copying { for t in tabs { store.tookTab(t, into: ui.windowID) } }
         if store.selectedTabID(window: ui.windowID) != before { window?.makeKeyAndOrderFront(nil) }
         // A click whose pointer slipped 3 pt became a drag; let go on its own row it is still a
         // click, so the tab opens (bug-7: "a single click on a tab sometimes did nothing").
@@ -1834,18 +1821,14 @@ enum SidebarListMetrics {
 final class SidebarListScrollView: NSScrollView {
     override class var isCompatibleWithResponsiveScrolling: Bool { false }
     private var axis = ScrollGestureAxis()
-    /// For the tests: the events lists kept and sent on since the last reset.
-    static var debugRoutes = (own: 0, up: 0)
 
     override func scrollWheel(with event: NSEvent) {
         let route = axis.route(phase: .init(event.phase), momentum: .init(event.momentumPhase),
                                dx: Double(event.scrollingDeltaX), dy: Double(event.scrollingDeltaY))
         if route == .up {
-            Self.debugRoutes.up += 1
             nextResponder?.scrollWheel(with: event)
             return
         }
-        Self.debugRoutes.own += 1
         super.scrollWheel(with: event)
     }
 }

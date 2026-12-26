@@ -119,7 +119,7 @@ MainActor.assumeIsolated {
             exit(0)
         }
         let alert = AppDialog(title: "Pesto could not start Chromium",
-                              message: "Chromium failed to initialize. See \(AppPaths.log.path).")
+                              message: "See \(AppPaths.log.path).", picture: .problem)
         alert.runModal()
         exit(1)
     }

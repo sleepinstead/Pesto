@@ -462,7 +462,7 @@ final class SidebarGlyphButton: NSView {
         glyph.isHidden = true
         mark?.isHidden = true
         m.isHidden = false
-        SidebarPlusMark.turn(m, open: open, animated: animated && window != nil)
+        SidebarPlusMark.turn(m, open: open, animated: animated && window != nil && !ReduceMotion.isOn)
     }
 
     /// `animated` swaps another symbol in the way Arc swaps refresh and stop.
@@ -474,7 +474,6 @@ final class SidebarGlyphButton: NSView {
             setHelp(help)
             return
         }
-        Self.debugSymbolBuilds += 1
         let image = SidebarSymbols.image(symbol, size: iconSize, weight: weight)
         if animated, shownSymbol != nil, shownSymbol != symbol {
             glyph.swapSymbol(image)
@@ -485,9 +484,6 @@ final class SidebarGlyphButton: NSView {
         shownSymbol = symbol
         shownSymbolStyle = (iconSize, weight)
     }
-
-    /// For tests (bug-2260): the symbol images buttons have built since launch.
-    static var debugSymbolBuilds = 0
 
     /// The double-headed ↻'s turn at either end of a load (bug-1733).
     func spin(_ direction: RefreshButton.Spin) { glyph.spin(direction) }
@@ -920,6 +916,8 @@ final class SidebarSlashView: NSView {
     var color: NSColor = .gray { didSet { if color != oldValue { needsDisplay = true } } }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    /// Whole while its row slides past the list's edge (see PressView).
+    override var visibleRect: NSRect { bounds }
 
     override func draw(_ dirtyRect: NSRect) {
         let p = NSBezierPath()
@@ -1056,13 +1054,10 @@ class SidebarRowView: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
 
-    /// A test's stand-in for the window's backing scale, for a 1x screen's rows.
-    static var debugScale: CGFloat?
-
     /// `r`, a name's frame centred in the row, where Arc draws its names (bug-2206, SidebarRowLook.titleTop): a pixel
     /// higher on a 1x screen.
     func arcTitleFrame(_ r: NSRect) -> NSRect {
-        guard let scale = Self.debugScale ?? window?.backingScaleFactor else { return r }
+        guard let scale = window?.backingScaleFactor else { return r }
         var r = r
         r.origin.y = CGFloat(SidebarRowLook.titleTop(Double(r.minY), scale: Double(scale)))
         return r

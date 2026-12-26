@@ -48,18 +48,12 @@ enum SidebarMenus {
         return sub
     }
 
-    /// The Mac's clipboard, or with PESTO_TEST_PASTEBOARD the test copy's own (AppDelegate.pasteboard).
-    private static func copy(_ string: String) {
-        AppDelegate.pasteboard.clearContents()
-        AppDelegate.pasteboard.setString(string, forType: .string)
-    }
-
     /// UserDefaults key: "Never show me this again." was ticked on the share warning.
     static let skipsShareWarningKey = "skipsShareLinkWarning"
 
     /// Arc asks before it makes a share link (AppDialog.shareLink): Copy Link to Folder goes on,
     /// Cancel or Escape stops; ticking "Never show me this again." and going on skips it from then on.
-    static func confirmShare(over window: NSWindow?, kind: String = "Folder", _ share: @escaping () -> Void) {
+    static func confirmShare(over window: NSWindow?, kind: String = "folder", _ share: @escaping () -> Void) {
         guard !UserDefaults.standard.bool(forKey: skipsShareWarningKey), let window = window ?? AppDialog.parentWindow else { share(); return }
         let dialog = AppDialog.shareLink(kind: kind)
         dialog.present(over: window) { response in
@@ -130,7 +124,7 @@ enum SidebarMenus {
             }
         case .moveToFolder: break   // only in Move to
         case .moveToSpace: moveToItems(menu, [id], list: list)
-        case .copyLink: add(menu, action: "copyURL", "Copy Link") { copy(CleanURL.withoutTrackers(tab.url)) }
+        case .copyLink: add(menu, action: "copyURL", "Copy Link") { AppDelegate.copy(CleanURL.withoutTrackers(tab.url)) }
         case .share: if let web { SharePicker.addMenu(to: menu, url: web) }
         case .editPinnedURL: pinnedURLItems(menu, id, navigatedAway: m.navigatedAway, store: store, actions: actions)
         case .deleteNote:
@@ -287,8 +281,8 @@ enum SidebarMenus {
                 case "copyLinks":
                     // What ⇧⌘C copies with tabs picked (bug-322): each link without trackers, one per line.
                     add(menu, title, enabled: !links.isEmpty) {
-                        copy(CleanURL.links(links.map(\.url)))
-                        actions.showToast(.copiedLinks)
+                        AppDelegate.copy(CleanURL.links(links.map(\.url)))
+                        actions.showToast(.copiedLinks(links.count))
                     }
                 case "share":
                     // Arc's Share N Items… copied an arc.net folder link ("Copied Folder URL"); Pesto's link
@@ -297,8 +291,8 @@ enum SidebarMenus {
                     add(menu, title, enabled: link != nil) {
                         guard let link else { return }
                         confirmShare(over: list.sheetWindow) {
-                            copy(link)
-                            actions.showToast(.init("Copied Folder URL", .link))
+                            AppDelegate.copy(link)
+                            actions.showToast(.copiedFolder)
                         }
                     }
                 case "mute":
@@ -389,8 +383,8 @@ enum SidebarMenus {
         add(menu, "Share Folder…", enabled: link != nil) {
             guard let link else { return }
             confirmShare(over: list.sheetWindow) {
-                copy(link)
-                toast(.init("Copied Folder URL", .link))
+                AppDelegate.copy(link)
+                toast(.copiedFolder)
             }
         }
     }
@@ -422,8 +416,8 @@ enum SidebarMenus {
         case .copyLinks:
             let urls = store.tabs(under: id).compactMap { $0.tab?.url }
             add(menu, "Copy All Links", enabled: !urls.isEmpty) {
-                copy(CleanURL.links(urls))
-                actions.showToast(.copiedLinks)
+                AppDelegate.copy(CleanURL.links(urls))
+                actions.showToast(.copiedLinks(urls.count))
             }
         case .share: shareFolderItem(menu, item, list: list)
         case .delete:
@@ -490,9 +484,9 @@ enum SidebarMenus {
                 let link = FolderShareLink.url(for: FolderShareLink.picked(children.compactMap(store.item)))
                 add(menu, "Share Split View…", enabled: link != nil) {
                     guard let link else { return }
-                    confirmShare(over: window, kind: "Split View") {
-                        copy(link)
-                        actions.showToast(.init("Copied Split View URL", .link))
+                    confirmShare(over: window, kind: "split view") {
+                        AppDelegate.copy(link)
+                        actions.showToast(.copiedSplitView)
                     }
                 }
             case .close: if let pane = children.first { add(menu, "Close Split View") { actions.closeTab(pane) } }
@@ -531,9 +525,9 @@ enum SidebarMenus {
             store.setMuted(id, !muted)
             actions.performAction("muteTab:\(id)")
         }
-        add(menu, "Copy Link") { copy(CleanURL.withoutTrackers(tab.url)) }
+        add(menu, "Copy Link") { AppDelegate.copy(CleanURL.withoutTrackers(tab.url)) }
         add(menu, "Copy Link as Markdown") {
-            copy(CleanURL.markdown(title: store.item(id)?.displayTitle ?? tab.savedTitle, url: tab.url))
+            AppDelegate.copy(CleanURL.markdown(title: store.item(id)?.displayTitle ?? tab.savedTitle, url: tab.url))
         }
         if let url = SerializedURL.parse(CleanURL.withoutTrackers(tab.url)), url.scheme?.hasPrefix("http") == true {
             SharePicker.addMenu(to: menu, url: url)

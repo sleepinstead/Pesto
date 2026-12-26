@@ -122,20 +122,6 @@ struct SharedExtensionsTests {
         #expect(shares.plan(profile: "Profile H", installed: [], refused: refused) == .init(install: [ublock]))
     }
 
-    @Test(.bug(id: "bug-842"))
-    func removeOpensTheProfileThatHasIt() {
-        // Chrome uninstalls a profile's own install from that profile's chrome://extensions only, so Remove… opens
-        // the page there, never in the space Settings was opened from.
-        #expect(ExtensionRemoval.pageProfiles(installedIn: ["Profile W"], allProfiles: all) == ["Profile W"],
-                "only in Work: Work's page, also when Settings was opened from a Personal space")
-        #expect(ExtensionRemoval.pageProfiles(installedIn: ["Profile H", "Default"], allProfiles: all) == ["Default", "Profile H"],
-                "installed separately in two: both, in Settings' profile order, so Remove… asks which")
-        #expect(ExtensionRemoval.pageProfiles(installedIn: ["Profile Gone", "Profile W"], allProfiles: all) == ["Profile W"],
-                "a deleted profile's folder has no page to open")
-        #expect(ExtensionRemoval.pageProfiles(installedIn: nil, allProfiles: all) == all, "loads everywhere")
-        #expect(ExtensionRemoval.pageProfiles(installedIn: [], allProfiles: all).isEmpty)
-    }
-
     @Test(.bug(id: "crash-extension-remove-other-profile"))
     func removeUninstallsFromTheMenusProfile() {
         // A pinned extension's Remove acts on the profile its menu is for. It acted on the window's current page,
@@ -173,11 +159,11 @@ struct SharedExtensionsTests {
     @Test(.bug(id: "bug-595"))
     func removeSaysWhereItGoes() {
         #expect(ExtensionRemoval.message(isShared: true, isPestoCopy: false, profileCount: 3).contains("every profile"))
-        #expect(ExtensionRemoval.message(isShared: false, isPestoCopy: false, profileCount: 2) == "It will be removed from this profile, with its data.",
+        #expect(ExtensionRemoval.message(isShared: false, isPestoCopy: false, profileCount: 2) == "It goes from this profile, with its data.",
                 "Chromium uninstalls a profile's own install from that profile only")
-        #expect(ExtensionRemoval.message(isShared: false, isPestoCopy: true, profileCount: nil) == "It will be removed from every profile that has it.",
+        #expect(ExtensionRemoval.message(isShared: false, isPestoCopy: true, profileCount: nil) == "It goes from every profile that has it.",
                 "Pesto deletes its own copy for every profile that loads it")
-        #expect(ExtensionRemoval.message(isShared: false, isPestoCopy: true, profileCount: 1) == "It will be removed from this profile, with its data.")
+        #expect(ExtensionRemoval.message(isShared: false, isPestoCopy: true, profileCount: 1) == "It goes from this profile, with its data.")
     }
 
     @Test(.bug(id: "bug-595"))

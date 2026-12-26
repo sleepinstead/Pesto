@@ -22,6 +22,11 @@ enum PestoStartupTests {
         precondition(media.filter { $0.hasPrefix("--component-updater=") } == ["--component-updater=url-source=http://127.0.0.1:9/"])
         precondition(PestoStartup.launchArguments(media, protectedMedia: true) == media)
         precondition(PestoStartup.launchArguments(media).contains("--disable-component-update"), "turned off again")
+        // Nothing asks Google which accounts are signed in (bug-2312).
+        let accounts = PestoStartup.launchArguments(args + ["--gaia-url=https://accounts.google.com"]).filter { $0.hasPrefix("--gaia-url=") }
+        precondition(accounts == ["--gaia-url=http://127.0.0.1:9"])
+        // The search engine hears of nothing but searches (bug-2313).
+        precondition(Set(["PreconnectToSearch", "SearchEnginePreconnect2"]).isSubset(of: PestoStartup.disabled))
         // Started as "Pesto" (a name, not a path), it stopped with "could not apply its startup settings".
         precondition(PestoStartup.executable(bundled: "/Applications/Pesto.app/Contents/MacOS/Pesto", argument: "Pesto")
             == "/Applications/Pesto.app/Contents/MacOS/Pesto")

@@ -85,10 +85,20 @@ public struct ReaderArticle: Equatable, Sendable {
     (() => {
     \(findArticle)
       best = best || document.body;
-      const junk = 'script, style, noscript, iframe, form, nav, aside, footer, button, input, select, textarea, svg, video, audio, [aria-hidden=true], [role=navigation], [role=complementary], .ad, .ads, .advert, .advertisement, .share, .social, .related, .newsletter, .comments, .sidebar';
-      const text = (() => { const copy = best.cloneNode(true); copy.querySelectorAll(junk).forEach(n => n.remove()); const holder = document.createElement('div'); holder.style.cssText = 'position:absolute;left:-99999px;width:600px'; holder.appendChild(copy); document.body.appendChild(holder); const t = copy.innerText; holder.remove(); return t; })();
-      const root = best.cloneNode(true);
-      root.querySelectorAll(junk).forEach(n => n.remove());
+      const junk = 'script, style, noscript, iframe, form, nav, aside, footer, button, input, select, textarea, svg, video, audio, [aria-hidden=true], [role=navigation], [role=complementary], .ad, .ads, .advert, .advertisement, .share, .social, .related, .newsletter, .comments, .sidebar, .mw-editsection';
+      // A copy doesn't know what the page hides: Wikipedia's closed language menu led its articles (bug-2322). A hidden
+      // block with paragraphs is folded text of the article, and a hidden picture one still loading: they stay.
+      const hidden = el => { const s = getComputedStyle(el); return s.display === 'none' || s.visibility === 'hidden'; };
+      const copied = () => {
+        const copy = best.cloneNode(true), made = [...copy.querySelectorAll('*')];
+        [...best.querySelectorAll('*')].forEach((el, i) => {
+          if (hidden(el) && (el.parentElement === best || !hidden(el.parentElement)) && !el.matches('p, img, picture, figure') && !el.querySelector('p, figure')) made[i].remove();
+        });
+        copy.querySelectorAll(junk).forEach(n => n.remove());
+        return copy;
+      };
+      const text = (() => { const copy = copied(); const holder = document.createElement('div'); holder.style.cssText = 'position:absolute;left:-99999px;width:600px'; holder.appendChild(copy); document.body.appendChild(holder); const t = copy.innerText; holder.remove(); return t; })();
+      const root = copied();
       const allowed = new Set(['P','H1','H2','H3','H4','H5','H6','UL','OL','LI','BLOCKQUOTE','PRE','CODE','EM','STRONG','B','I','U','A','IMG','FIGURE','FIGCAPTION','BR','HR','TABLE','THEAD','TBODY','TR','TD','TH','SUP','SUB']);
       const clean = node => {
         for (const child of [...node.children]) {

@@ -107,8 +107,14 @@ final class ShellView: NSView {
     private(set) var overlayParent: NSView
     /// Set while the sidebar/card frames are being animated; layout() then leaves them alone.
     private var animatingFrames = false
-    /// Set while panes animate open/closed; layout() keeps their frames.
-    private var animatingPanes = false
+    /// Where the panes and the drop region are while they move, and a minimized pane's thumbnail.
+    private lazy var mover = SplitPaneMover(in: contentContainer) { [weak self] in self?.paneFrame() }
+    private lazy var thumbnailMover = SplitPaneMover(in: contentContainer) { [weak self] in self?.paneFrame() }
+    /// The layout the panes were last sent to, the drop region under its own id.
+    private var paneTargets: [UUID: CGRect] = [:]
+    /// The card a dragged tab was let go as, until its pane opens from it.
+    private var landing: (frame: CGRect, content: NSImage)?
+    private var draggingDivider = false
     /// Arc's loading bar at the window's top middle (in the margin above the card, or on the card's
     /// top), for the front tab.
     let loadingIndicator = LoadingIndicatorView()
@@ -140,7 +146,7 @@ final class ShellView: NSView {
     /// It is an `.insert`, or a `.stack` (Links ▸ "Stack panes in a split"), never a `.replace`.
     private(set) var dropPreview: SplitDropProposal.Target?
     static let dropRegionID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
-    let dropRegion = SplitDropRegionView()
+    private var dropRegion: SplitDropRegionView?
     /// The pane a drop would replace, ringed.
     var dropReplaceID: UUID? { didSet { if dropReplaceID != oldValue { updateFocusRings() } } }
     /// Panes without a page (Arc's tinted "Search or Enter URL…" pane).
@@ -272,8 +278,21 @@ final class ShellView: NSView {
             guard oldValue != thumbnails else { return }
             for v in oldValue where !thumbnails.contains(v) { v.removeFromSuperview() }
             raiseThumbnails()
+            moveThumbnails(from: oldValue)
             needsLayout = true
         }
+    }
+    /// A pane being minimized becomes its thumbnail on the spot, which goes to the corner; the others make room.
+    private func moveThumbnails(from old: [SplitThumbnailView]) {
+        var now = Dictionary(uniqueKeysWithValues: old.map { ($0.tabID, $0.frame) })
+        for v in thumbnails {
+            guard let card = mover.takeLeaving(v.tabID) else { continue }
+            now[v.tabID] = card.frame
+            card.removeFromSuperview()
+        }
+        let frames = SplitMinimize.frames(count: thumbnails.count, in: paneArea(in: contentContainer.bounds))
+        guard mover.isActive, !now.isEmpty, !thumbnails.isEmpty else { return thumbnailMover.finish() }
+        thumbnailMover.go(from: now, to: Dictionary(uniqueKeysWithValues: zip(thumbnails.map(\.tabID), frames)))
     }
     private func raiseThumbnails() {
         for v in thumbnails { contentContainer.addSubview(v, positioned: .below, relativeTo: sidePanel) }
@@ -779,6 +798,7 @@ final class ShellView: NSView {
 
         guard structural else {
             for c in paneCards { c.hasPage = c.tabID != ShellView.noTabID && !empty.contains(c.tabID) }
+            if animated, !draggingDivider { movePanes() }
             needsLayout = true
             return
         }
@@ -796,7 +816,6 @@ final class ShellView: NSView {
             return
         }
 
-        let oldFrames = Dictionary(uniqueKeysWithValues: paneCards.map { ($0.tabID, $0.frame) })
         var cards: [PaneCardView] = []
         for id in shownIDs {
             if let existing = paneCards.first(where: { $0.tabID == id }) {
@@ -836,59 +855,86 @@ final class ShellView: NSView {
         }
         while handles.count > max(0, paneCards.count - 1) { handles.removeLast().removeFromSuperview() }
 
-        let target = paneLayout(in: contentContainer.bounds)
-        // Observed on Arc 1.170 (per-window frames at 27 fps): a new pane
-        // appears fully laid out within one frame; only the command bar fades in.
-        guard animated, SplitPaneLayout.Constants.transitionDuration > 0, !oldFrames.isEmpty, window != nil else {
+        if animated, SplitPaneMotion.animates(from: previous.filter { $0 != Self.noTabID }, to: ids) {
+            movePanes(removed: removed)
+        } else {
+            mover.finish()
             for c in removed { c.removeFromSuperview() }
-            needsLayout = true
-            layoutSubtreeIfNeeded()
+        }
+        landing = nil
+        needsLayout = true
+        layoutSubtreeIfNeeded()
+    }
+
+    // MARK: Panes on the move
+
+    /// Sends the panes, and the drop region, from where they are to the layout as it is now (SplitPaneMotion): `removed` shut
+    /// between their neighbours, new ones open there, or from the thumbnail or the dragged card they come from.
+    private func movePanes(removed: [PaneCardView] = []) {
+        let bounds = contentContainer.bounds
+        guard window?.isVisible == true, !contentFullscreen, mover.fits(bounds.size), !paneTargets.isEmpty else {
+            mover.finish()
+            for c in removed { c.removeFromSuperview() }
             return
         }
+        let was = paneTargets, frames = named(paneLayout(in: bounds).frames), gap = Double(splitGap)
+        paneTargets = frames
+        guard frames != was || !removed.isEmpty else { return }
+        var now: [UUID: CGRect] = [:], entering: [UUID: CGRect] = [:], leaving: [UUID: (view: NSView, to: CGRect)] = [:]
+        for id in was.keys where frames[id] != nil {
+            if let v = card(for: id) ?? (dropRegion?.id == id ? dropRegion : nil) { now[id] = v.frame }
+        }
+        for (id, f) in frames where now[id] == nil {
+            let card = card(for: id)
+            if let landing, let card {
+                entering[id] = landing.frame
+                card.land(landing.content)
+            } else {
+                entering[id] = thumbnails.first { $0.tabID == id }?.frame ?? SplitPaneMotion.seam(of: id, with: frames, without: was, gap: gap)
+            }
+            card?.opensTo = f
+        }
+        for c in removed {
+            c.freezeLook()
+            now[c.tabID] = c.frame
+            c.opensTo = c.frame
+            // Its place was taken: it fades under the one that did.
+            leaving[c.tabID] = (c, landing == nil ? SplitPaneMotion.seam(of: c.tabID, with: was, without: frames, gap: gap) ?? c.frame : c.frame)
+        }
+        for r in contentContainer.subviews.compactMap({ $0 as? SplitDropRegionView }) where frames[r.id] == nil && was[r.id] != nil {
+            now[r.id] = r.frame
+            leaving[r.id] = (r, landing == nil ? SplitPaneMotion.seam(of: r.id, with: was, without: frames, gap: gap) ?? r.frame : r.frame)
+        }
+        mover.go(from: now, to: frames, entering: entering, leaving: leaving, pops: landing == nil)
+        layoutContentChildren()
+    }
 
-        // New panes grow from a collapsed sliver at their slot; closing panes shrink to one.
-        let horizontal = orientation == .horizontal
-        for c in paneCards where oldFrames[c.tabID] == nil {
-            guard let f = target.frames[c.tabID] else { continue }
-            c.frame = horizontal ? NSRect(x: f.minX, y: f.minY, width: 0, height: f.height) : NSRect(x: f.minX, y: f.maxY, width: f.width, height: 0)
-            c.alphaValue = 0
-            let th = barInset(c, panes: shownIDs.count, fullscreen: contentFullscreen)
-            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - th))
-            c.layoutSubtreeIfNeeded()
+    /// The drop region under the id of the view that shows it: each room a drag opens is its own.
+    private func named(_ frames: [UUID: CGRect]) -> [UUID: CGRect] {
+        var out = frames
+        if let f = out.removeValue(forKey: Self.dropRegionID), let dropRegion { out[dropRegion.id] = f }
+        return out
+    }
+
+    /// Each frame of a move, and its end.
+    private func paneFrame() {
+        if !mover.isActive { for c in paneCards { c.opensTo = nil } }
+        layoutContentChildren()
+        if !mover.isActive { refreshBackdropCutout() }
+    }
+
+    /// A pane taken by its bar at `point` (the content area's), then dragged there. True for as long as it is in the hand.
+    func dragPane(_ id: UUID, to point: CGPoint) {
+        if mover.held != id {
+            guard let card = card(for: id), paneTargets[id] != nil else { return }
+            mover.take(id, at: point, frame: card.frame, in: paneArea(in: contentContainer.bounds))
         }
-        for c in paneCards where oldFrames[c.tabID] != nil {
-            guard let f = target.frames[c.tabID] else { continue }
-            let th = barInset(c, panes: shownIDs.count, fullscreen: contentFullscreen)
-            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - th))
-        }
-        animatingPanes = true
-        let webTargets = paneWebFrames(target)
-        onAnimatePaneFrames?(webTargets, SplitPaneLayout.Constants.transitionDuration, SplitPaneLayout.Constants.transitionTiming)
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = SplitPaneLayout.Constants.transitionDuration
-            ctx.timingFunction = SplitPaneLayout.Constants.transitionTiming
-            ctx.allowsImplicitAnimation = true
-            for c in paneCards {
-                if let f = target.frames[c.tabID] { c.animator().frame = f }
-                c.animator().alphaValue = 1
-            }
-            for c in removed {
-                let f = c.frame
-                c.animator().frame = horizontal ? NSRect(x: f.minX, y: f.minY, width: 0, height: f.height) : NSRect(x: f.minX, y: f.maxY, width: f.width, height: 0)
-                c.animator().alphaValue = 0
-            }
-            for (i, h) in handles.enumerated() where i < target.gaps.count {
-                h.orientation = target.dividers[i].axis
-                h.animator().frame = target.gaps[i]
-            }
-        } completionHandler: { [weak self] in
-            guard let self else { return }
-            for c in removed { c.removeFromSuperview() }
-            self.animatingPanes = false
-            for c in self.paneCards { c.frozenWebBounds = nil }
-            self.needsLayout = true
-            self.layoutSubtreeIfNeeded()
-        }
+        mover.drag(to: point)
+    }
+    /// Let go: it settles in the place it has now.
+    func dropPane() {
+        guard let id = mover.held, let f = paneTargets[id] else { return }
+        mover.release(to: f)
     }
 
     /// The tabs calls share (TabSharing): their cards are ringed in yellow.
@@ -1003,70 +1049,32 @@ final class ShellView: NSView {
 
     // MARK: Drop region
 
-    /// Shows the empty pane a dropped tab or link would become (nil takes it away), with the
-    /// others making room as in Arc: the same move a pane being added makes.
-    /// For tests: how long the last change of the drop room slid for (0: it jumped), bug-1828.
-    private(set) var lastDropSlotMotion: TimeInterval = 0
-
-    func setDropPreview(_ preview: SplitDropProposal.Target?, animated: Bool = true) {
+    /// Shows the empty pane a dropped tab or link would become (nil takes it away), with the others making room. `label` is
+    /// what it says.
+    func setDropPreview(_ preview: SplitDropProposal.Target?, label: String? = nil) {
         let preview = preview?.opensRegion == true ? preview : nil
         guard preview != dropPreview else { return }
-        let opening = dropPreview == nil
         dropPreview = preview
-        if preview != nil, dropRegion.superview !== contentContainer {
-            dropRegion.isDark = isDarkTheme
-            contentContainer.addSubview(dropRegion, positioned: .below, relativeTo: sidePanel)
+        dropRegion = nil
+        if preview != nil {
+            let region = SplitDropRegionView()
+            region.isDark = isDarkTheme
+            region.label = label
+            region.cornerRadius = paneCornerRadius
+            contentContainer.addSubview(region, positioned: .below, relativeTo: sidePanel)
+            dropRegion = region
         }
-        let target = paneLayout(in: contentContainer.bounds)
-        if let f = target.frames[Self.dropRegionID], opening {
-            // It grows from a sliver at its slot, as a new pane does; a stacked one across the split.
-            let along = preview?.insert?.orientation ?? (splitOrientation == .horizontal ? .vertical : .horizontal)
-            let horizontal = along != .vertical
-            dropRegion.frame = horizontal ? NSRect(x: f.midX, y: f.minY, width: 0, height: f.height)
-                                          : NSRect(x: f.minX, y: f.midY, width: f.width, height: 0)
-            dropRegion.alphaValue = 0
-        }
-        let duration = SplitPaneLayout.Constants.dropSlotDuration, timing = SplitPaneLayout.Constants.dropSlotTiming
-        guard animated, duration > 0, window != nil else {
-            lastDropSlotMotion = 0
-            if preview == nil { dropRegion.removeFromSuperview() }
-            needsLayout = true
-            return
-        }
-        lastDropSlotMotion = duration
-        for c in paneCards {
-            guard let f = target.frames[c.tabID] else { continue }
-            let th = barInset(c, panes: paneCards.count, fullscreen: contentFullscreen)
-            c.frozenWebBounds = NSRect(x: 0, y: 0, width: f.width, height: max(0, f.height - th))
-        }
-        animatingPanes = true
-        onAnimatePaneFrames?(paneWebFrames(target), duration, timing)
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = duration
-            ctx.timingFunction = timing
-            ctx.allowsImplicitAnimation = true
-            for c in paneCards { if let f = target.frames[c.tabID] { c.animator().frame = f } }
-            if let f = target.frames[Self.dropRegionID] {
-                dropRegion.animator().frame = f
-                dropRegion.animator().alphaValue = 1
-            } else {
-                dropRegion.animator().alphaValue = 0
-            }
-        } completionHandler: { [weak self] in
-            guard let self else { return }
-            if self.dropPreview == nil { self.dropRegion.removeFromSuperview() }
-            self.animatingPanes = false
-            for c in self.paneCards { c.frozenWebBounds = nil }
-            self.needsLayout = true
-            self.layoutSubtreeIfNeeded()
-        }
+        movePanes()
+        // Nothing moved (another tab or a full screen page came between): no region stays behind.
+        for r in contentContainer.subviews.compactMap({ $0 as? SplitDropRegionView }) where r !== dropRegion && !mover.ids.contains(r.id) { r.removeFromSuperview() }
+        needsLayout = true
     }
 
-    private func layoutDropRegion(_ layout: SplitPaneLayout.Result, animated: Bool) {
-        guard !animatingPanes, let f = layout.frames[Self.dropRegionID] else { return }
-        dropRegion.cornerRadius = paneCornerRadius
-        if animated { dropRegion.animator().frame = f } else if dropRegion.frame != f { dropRegion.frame = f }
-        dropRegion.alphaValue = 1
+    /// The tab was let go over its room as the card at `frame`: the next `setPanes` opens its pane from there.
+    func landDrop(from frame: CGRect, content: NSImage) {
+        landing = (frame, content)
+        dropPreview = nil
+        dropRegion = nil
     }
 
     /// The panes' frames in the content area and the drop region's, as laid out now, for
@@ -1111,6 +1119,8 @@ final class ShellView: NSView {
         dragStartGrid = gridFactors
         dragStartStacks = showsStacks ? splitStacks : nil
         for c in paneCards { c.frozenWebBounds = nil }
+        draggingDivider = true
+        mover.finish()
         // Panes already equal tick only once the drag has left the snap and come back.
         snapTick = SplitSnapTick(startsSnapped: paneDrag(index, delta: 0)?.snapped ?? false)
         onPaneResizeBegan?()
@@ -1153,6 +1163,7 @@ final class ShellView: NSView {
     }
 
     private func endPaneDrag() {
+        draggingDivider = false
         if dragStartStacks != nil, let stacks = splitStacks { dragStartStacks = nil; onStacksResizeEnded?(stacks); return }
         if showsGrid { onGridResizeEnded?(gridFactors) } else { onPaneResizeEnded?(paneFactors) }
     }
@@ -1162,12 +1173,7 @@ final class ShellView: NSView {
         let grid = showsGrid, stacked = showsStacks
         if stacked, let s = splitStacks { splitStacks = SplitStackLayout.evened(s) }
         else if grid { gridFactors = SplitGridFactors() } else { for c in paneCards { paneFactors[c.tabID] = 1 / n } }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.2
-            ctx.timingFunction = SplitPaneLayout.Constants.transitionTiming
-            ctx.allowsImplicitAnimation = true
-            layoutContentChildren(animated: true)
-        }
+        movePanes()
         if stacked, let s = splitStacks { onStacksResizeEnded?(s) } else if grid { onGridResizeEnded?(nil) } else { onPaneResizeEnded?(paneFactors) }
     }
 
@@ -1550,7 +1556,7 @@ final class ShellView: NSView {
 
     /// While a card moves its hole would trail it, so the blur covers the window again until the next layout.
     private var cardsMoving: Bool {
-        animatingFrames || contentContainer.layer?.animationKeys()?.isEmpty == false
+        animatingFrames || mover.isActive || contentContainer.layer?.animationKeys()?.isEmpty == false
             || paneCards.contains { $0.layer?.animationKeys()?.isEmpty == false }
     }
 
@@ -1665,7 +1671,7 @@ final class ShellView: NSView {
         loadingIndicator.setPhase(phase, animated: sameTab)
     }
 
-    func layoutContentChildren(animated: Bool = false) {
+    func layoutContentChildren() {
         let cb = contentContainer.bounds
         updateFocusRings()
         defer {
@@ -1674,7 +1680,11 @@ final class ShellView: NSView {
         }
         let toolbarVisible = panesShowBars
         let floating = toolbarFloats
-        let layout = paneLayout(in: cb)
+        var layout = paneLayout(in: cb)
+        mover.laidOut(in: cb.size)
+        thumbnailMover.laidOut(in: cb.size)
+        paneTargets = named(layout.frames)
+        for id in layout.frames.keys { if let f = mover.frame(id) { layout.frames[id] = f } }
         for c in paneCards {
             c.showToolbar = toolbarVisible
             c.floatsToolbar = floating
@@ -1684,9 +1694,10 @@ final class ShellView: NSView {
             // Edge to edge every card is square, unless Rounded corners keeps the round (bug-582).
             let several = inSplit || paneCards.count + (dropPreview == nil ? 0 : 1) > 1
             c.cornerRadius = several ? paneCornerRadius : cardCornerRadius
-            if !animatingPanes, let f = layout.frames[c.tabID] {
-                if animated { c.animator().frame = f } else if c.frame != f { c.frame = f }
-            }
+            if let f = layout.frames[c.tabID], c.frame != f { c.frame = f }
+            c.lead = mover.lead(c.tabID)
+            mover.dress(c, c.tabID)
+            c.landed(mover.alpha(c.tabID))
             // On macOS 27 a corner by a rounded screen corner rounds more (bug-1819); nil up to macOS 26.
             c.cornerRadii = cardRadii(for: contentContainer.convert(layout.frames[c.tabID] ?? c.frame, to: self), uniform: c.cornerRadius)
             // Out of sight while another pane's page is in full screen (bug-1111).
@@ -1694,24 +1705,35 @@ final class ShellView: NSView {
             if c.isHidden != hidden { c.isHidden = hidden }
             c.layoutSubtreeIfNeeded()
         }
-        layoutDropRegion(layout, animated: animated)
+        if let r = dropRegion, let f = mover.frame(r.id) ?? layout.frames[Self.dropRegionID] {
+            r.cornerRadius = paneCornerRadius
+            if r.frame != f { r.frame = f }
+            mover.dress(r, r.id)
+        }
         for (i, h) in handles.enumerated() {
             // The drop region's gap has no handle; the others wait for the drop.
-            h.isHidden = i >= layout.gaps.count || dropPreview != nil
+            h.isHidden = i >= layout.gaps.count || dropPreview != nil || mover.isActive
             if i < layout.dividers.count, h.orientation != layout.dividers[i].axis { h.orientation = layout.dividers[i].axis }
-            if !animatingPanes, i < layout.gaps.count {
-                if animated { h.animator().frame = layout.gaps[i] } else { h.frame = layout.gaps[i] }
-            }
+            if i < layout.gaps.count { h.frame = layout.gaps[i] }
         }
         let area = paneArea(in: cb)
         if let strip = splitStrip {
-            strip.isHidden = !showsStrip
+            if strip.isHidden == showsStrip {
+                strip.isHidden = !showsStrip
+                if showsStrip, mover.isActive {
+                    strip.alphaValue = 0
+                    NSAnimationContext.runAnimationGroup { ctx in
+                        ctx.duration = 0.2
+                        strip.animator().alphaValue = 1
+                    }
+                }
+            }
             strip.cardInset = cardInset
             strip.frame = NSRect(x: cb.minX, y: area.maxY, width: area.width, height: max(0, cb.maxY - area.maxY))
         }
         for (v, f) in zip(thumbnails, SplitMinimize.frames(count: thumbnails.count, in: area)) {
             v.isHidden = contentFullscreen
-            v.frame = f
+            v.frame = thumbnailMover.frame(v.tabID) ?? f
         }
         syncFloatingToolbar()
         layoutSidePanel(in: cb)
@@ -1764,7 +1786,7 @@ final class ShellView: NSView {
             findHost.isHidden = !findVisible
             findHost.frame = FindBarPlacement.frame(page: wb, size: size, inset: inset, toolbarOverPage: floatingToolbarCover)
         }
-        if !animatingPanes, paneCards.allSatisfy({ $0.frozenWebBounds == nil }) { onPaneFrames?(paneWebFrames(layout)) }
+        if paneCards.allSatisfy({ $0.frozenWebBounds == nil }) { onPaneFrames?(paneWebFrames(layout)) }
     }
 
     private func layoutSidePanel(in cb: NSRect) {
@@ -1813,6 +1835,8 @@ final class ShellView: NSView {
     /// floating sidebar docking in place rides on this slide, so both move on one clock.
     func animateSidebar(visible: Bool, floating: Bool, fullscreen: Bool, width: CGFloat, duration: TimeInterval = SidebarMotion.duration,
                         alongside: ((Double) -> Void)? = nil, completion: (() -> Void)? = nil) {
+        // With Reduce Motion it is there, or gone, at once.
+        let duration = ReduceMotion.time(duration)
         // A slide still running is replaced: what rode along with it finishes now, once, after its readout, so a
         // dock that ends this way still says how far the page moved (on a slow machine the next slide came first,
         // and sidebar-dock-floating's "page moved 0 pt" went missing).

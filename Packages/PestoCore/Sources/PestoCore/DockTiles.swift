@@ -5,9 +5,6 @@ import Foundation
 /// restarting the Dock, which on macOS 26 could leave a Mac with no Dock, wallpaper or ⌘Tab (bug-1962). The Dock's own
 /// Options ▸ Keep in Dock is how Pesto stays in it, as with every app.
 public enum DockTiles {
-    /// What Settings says while the Dock doesn't keep Pesto.
-    public static let keepInDockHint = "Control-click its Dock icon, then Options ▸ Keep in Dock."
-
     public static func bundleID(of tile: [String: Any]) -> String? {
         (tile["tile-data"] as? [String: Any])?["bundle-identifier"] as? String
     }

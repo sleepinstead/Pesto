@@ -27,7 +27,7 @@ struct SidebarModelTests {
         let tab = SidebarItem.tab("https://example.com", parent: parent)
         #expect(tab.isTab && !tab.isFolder && !tab.isSplit && tab.split == nil && tab.container == nil && tab.parentID == parent)
         #expect(tab.tab?.faviconKey == "example.com" && tab.tab?.savedURL == "https://example.com")
-        var folder = SidebarItem.folder("F", parent: nil)
+        let folder = SidebarItem.folder("F", parent: nil)
         #expect(folder.isFolder && folder.tab == nil && !folder.isEmptyTab)
         let split = SidebarItem.split(parent: nil)
         #expect(split.isSplit && split.split == SplitData())

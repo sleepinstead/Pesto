@@ -270,43 +270,6 @@ struct SpaceThemeTests {
         #expect(auto.resolved(systemDark: true).colors == ["#223344", "#223344"])
     }
 
-    @Test func editorSliderAndTextureEditsPreserveImportedMetadata() throws {
-        let imported = try #require(ArcThemeImportTests.theme("solidBlueDark") { v in
-            v["isVibrant"] = true
-            var style = v["style"] as! [String: Any], color = style["color"] as! [String: Any], c0 = color["_0"] as! [String: Any]
-            var single = c0["blendedSingleColor"] as! [String: Any], s = single["_0"] as! [String: Any]
-            s["color"] = ["red": 0.1326, "green": 0.1354, "blue": -0.0207, "alpha": 1.0]
-            single["_0"] = s; c0["blendedSingleColor"] = single; color["_0"] = c0; style["color"] = color; v["style"] = style
-        })
-        let key = ["#222300"]
-
-        let grainEdited = SpaceThemeVariants.edited(from: imported, previousKey: key, previousAppearance: "dark",
-                                                    previousWheel: .analogous, key: key, intensity: 0.68, noise: 0.8,
-                                                    appearance: "dark", wheel: .analogous, texture: .sand)
-        #expect(grainEdited.extendedColors == imported.extendedColors)
-        #expect(grainEdited.lightTranslucency == true)
-        #expect(grainEdited.noise == 0.8 && grainEdited.texture == .sand)
-
-        let colorEdited = SpaceThemeVariants.edited(from: imported, previousKey: key, previousAppearance: "dark",
-                                                    previousWheel: .analogous, key: ["#334455"], intensity: 0.68, noise: 0.8,
-                                                    appearance: "dark", wheel: .analogous, texture: .grain)
-        #expect(colorEdited.extendedColors == nil && colorEdited.lightTranslucency == nil)
-
-        let appearanceEdited = SpaceThemeVariants.edited(from: imported, previousKey: key, previousAppearance: "dark",
-                                                         previousWheel: .analogous, key: key, intensity: 0.68, noise: 0.8,
-                                                         appearance: "light", wheel: .analogous, texture: .grain)
-        #expect(appearanceEdited.extendedColors == nil && appearanceEdited.lightTranslucency == nil)
-
-        var auto = SpaceTheme(light: imported, dark: imported)
-        auto.dark?.extendedColors = [[0.1326, 0.1354, -0.0207], [0.1326, 0.1354, -0.0207]]
-        auto.dark?.lightTranslucency = true
-        let autoGrain = SpaceThemeVariants.edited(from: auto, previousKey: key, previousAppearance: "auto",
-                                                  previousWheel: .analogous, key: key, intensity: 0.7, noise: 0.5,
-                                                  appearance: "auto", wheel: .analogous, texture: .grain)
-        #expect(autoGrain.extendedColors == auto.extendedColors && autoGrain.lightTranslucency == true)
-        #expect(autoGrain.dark?.extendedColors == auto.dark?.extendedColors && autoGrain.dark?.lightTranslucency == true)
-    }
-
     /// A theme that says its appearance keeps it, whatever its colours.
     @Test func explicitAppearanceWinsOverTheColours() {
         #expect(SpaceTheme(colors: ["#FFFFFF", "#FFFFFF"], intensity: 1, noise: 0, appearance: "dark").isDark)
@@ -356,14 +319,10 @@ struct SpaceThemeAppearanceTests {
     /// The dark half is the pad's colours over the dark material, as Arc on Automatic draws a picked colour
     /// while macOS is dark, the same as Pesto's Dark (bug-677, 22 Nov 2026). It darkened a light colour
     /// nearly to black before, which Arc never does.
-    @Test(.bug(id: "bug-155"), arguments: SpaceColorPresets.pages.flatMap(\.swatches), 1...3)
+    @Test(.bug(id: "bug-155"), arguments: ThemeSwatches.all, 1...3)
     func everySwatchOnAutoFollowsMacOS(swatch: [String], colours: Int) throws {
-        // The pad's + adds colours round the wheel from the first (SpaceColorWheel).
-        let first = SpaceColorWheel.hsb(swatch[0])
         let key = (0..<colours).map { i in
-            swatch.indices.contains(i) ? swatch[i]
-                : SpaceColorWheel.hex(hue: (first.hue + SpaceColorWheel.offset(i) + 360).truncatingRemainder(dividingBy: 360),
-                                      saturation: first.saturation, brightness: first.brightness)
+            swatch.indices.contains(i) ? swatch[i] : ThemeSwatches.turned(swatch[0], by: i == 1 ? 40 : -40)
         }
         let theme = SpaceThemeVariants.theme(key: key, intensity: 0.5, noise: 0.2, appearance: "auto")
         // The editor reads its Auto / Light / Dark back from `appearance` (SpaceStyleEditor).
@@ -405,7 +364,7 @@ struct SpaceThemeAppearanceTests {
     /// as Auto's dark half is the editor's Dark since bug-677. A colour that read dark was lifted to HSL lightness 0.9
     /// before, so purple, green and olive on Auto came out a pale lavender grey on a light Mac while the sun showed
     /// them (bug-677, 0.1.63).
-    @Test(.bug(id: "bug-677"), arguments: SpaceColorPresets.pages.flatMap(\.swatches))
+    @Test(.bug(id: "bug-677"), arguments: ThemeSwatches.all)
     func autoOnALightMacIsTheEditorsLight(swatch: [String]) {
         let auto = SpaceThemeVariants.theme(key: swatch, intensity: 0.5, noise: 0.2, appearance: "auto")
         let light = SpaceThemeVariants.theme(key: swatch, intensity: 0.5, noise: 0.2, appearance: "light")
@@ -439,7 +398,7 @@ struct SpaceThemeAppearanceTests {
     }
 
     /// Light and Dark keep one look whatever macOS shows, for every swatch (bug-155).
-    @Test(.bug(id: "bug-155"), arguments: SpaceColorPresets.pages.flatMap(\.swatches), ["light", "dark"])
+    @Test(.bug(id: "bug-155"), arguments: ThemeSwatches.all, ["light", "dark"])
     func everySwatchOnLightOrDarkKeepsOneLook(swatch: [String], appearance: String) {
         let theme = SpaceThemeVariants.theme(key: swatch, intensity: 0.5, noise: 0.2, appearance: appearance)
         #expect(!theme.followsSystem && theme.dark == nil && theme.appearance == appearance)
@@ -499,7 +458,7 @@ struct SpaceThemeAppearanceTests {
     /// Arc keeps it (offline Arc 1.172, 12 Nov 2026: black, #1A1A1A and #333333 saved as themselves and
     /// drawn neutral). Pesto drew every dark half ~73 % over a purple grey (#2B2632), so black came out
     /// #2F2A36 and nothing could reach a neutral dark shade (bug-392).
-    @Test(.bug(id: "bug-392"), arguments: SpaceColorPresets.pages[4].swatches, ["auto", "dark"])
+    @Test(.bug(id: "bug-392"), arguments: ThemeSwatches.greyscale.map { [$0] }, ["auto", "dark"])
     func greysStayNeutralInTheDark(swatch: [String], appearance: String) throws {
         for colours in [swatch, swatch + ["#000000"]] {
             let dark = SpaceThemeVariants.theme(key: colours, intensity: 0.5, noise: 0, appearance: appearance).resolved(systemDark: true)
@@ -546,7 +505,7 @@ struct SpaceThemeAppearanceTests {
     @Test(.bug(id: "bug-643"), .bug(id: "bug-596"),
           arguments: ["light", "dark", "auto"])
     func gradientsAreSeeThroughAtTheSlidersIntensity(appearance: String) throws {
-        let keys = SpaceColorPresets.pages.flatMap(\.swatches).filter { $0.count == 2 } + [["#F8D558", "#A4F454", "#FF7567"]]
+        let keys = ThemeSwatches.sets + [["#F8D558", "#A4F454", "#FF7567"]]
         for key in keys {
             for intensity in [0.1, 0.5, 0.9] {
                 let theme = SpaceThemeVariants.theme(key: key, intensity: intensity, noise: 0, appearance: appearance)
@@ -584,7 +543,7 @@ struct SpaceThemeAppearanceTests {
     /// (offline Arc 1.172, 12 Nov 2026: on Dark, white, red #F25E6B and pastel #F1D1EC were saved as
     /// themselves and drawn as light sidebars with dark text; on Light, black stayed black with white
     /// text). Pesto darkened every colour on Dark and lifted dark ones to a pale shade on Light (bug-392).
-    @Test(.bug(id: "bug-392"), arguments: SpaceColorPresets.pages.flatMap(\.swatches), ["light", "dark"])
+    @Test(.bug(id: "bug-392"), arguments: ThemeSwatches.all, ["light", "dark"])
     func lightAndDarkKeepThePickedColourAsArcDoes(swatch: [String], appearance: String) {
         let theme = SpaceThemeVariants.theme(key: swatch, intensity: 0.4, noise: 0, appearance: appearance)
         let colours = swatch.map { $0.uppercased() }

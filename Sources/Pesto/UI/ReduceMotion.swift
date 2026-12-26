@@ -14,5 +14,8 @@ enum ReduceMotion {
 
     static var isOn: Bool { forced ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
+    /// How long something takes to get to its place: none of it with the switch on. Fades keep their time.
+    static func time(_ duration: TimeInterval) -> TimeInterval { isOn ? 0 : duration }
+
     @MainActor static func force(_ on: Bool?) { forced = on }
 }

@@ -49,6 +49,7 @@ if [ "${1:-}" != core ]; then
   suite "Space pager window" Tests/harnesses/test-space-pager.sh
   suite "Sidebar button repeated presses (crash-sidebar-button-press-loop)" Tests/harnesses/test-repeat-press.sh
   suite "Sidebar row layers and jump pill" Tests/harnesses/test-sidebar-row-layers.sh
+  suite "Slides turned round on their way (bug-2315)" Tests/harnesses/test-glide.sh
   suite "Global shortcut next to Chrome's (crash-global-hotkey-chrome-listener)" Tests/harnesses/test-global-hotkey.sh
   suite "Extension popup candidate" Tests/harnesses/test-extension-popup-candidate.sh
   suite "Extension popup window" Tests/harnesses/test-extension-popup-window.sh

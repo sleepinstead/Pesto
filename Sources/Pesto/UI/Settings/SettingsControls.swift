@@ -11,8 +11,6 @@ enum SettingsMetrics {
     static let cardRowInset: CGFloat = 12
     static let cardRowHeight: CGFloat = 42
     static let rowGap: CGFloat = 10
-    /// Where a name starts after the import window's 24 pt tile.
-    static let nameInset: CGFloat = 46
     static let tile: CGFloat = 20
 }
 
@@ -92,12 +90,17 @@ final class SettingsSwitch: PressView {
     private let label: String
     private let track = CALayer(), knob = CALayer()
 
-    init(label: String) {
+    /// The welcome's is bigger.
+    private let scale: CGFloat
+    private var full: NSSize { NSSize(width: Self.size.width * scale, height: Self.size.height * scale) }
+
+    init(label: String, scale: CGFloat = 1) {
         self.label = label
-        super.init(frame: NSRect(origin: .zero, size: Self.size))
+        self.scale = scale
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.size.width * scale, height: Self.size.height * scale))
         wantsLayer = true
-        track.cornerRadius = Self.size.height / 2
-        knob.cornerRadius = 8
+        track.cornerRadius = full.height / 2
+        knob.cornerRadius = 8 * scale
         knob.shadowOffset = CGSize(width: 0, height: 1)
         knob.shadowRadius = 1
         knob.shadowOpacity = 0.3
@@ -110,22 +113,22 @@ final class SettingsSwitch: PressView {
     /// The setting it shows. Setting it tells nobody.
     var isOn = false { didSet { if isOn != oldValue { place(animated: window != nil) } } }
 
-    override var intrinsicContentSize: NSSize { Self.size }
-    override var ringCorner: CGFloat { Self.size.height / 2 }
+    override var intrinsicContentSize: NSSize { full }
+    override var ringCorner: CGFloat { full.height / 2 }
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() { place(animated: false) }
 
     private func place(animated: Bool) {
         CATransaction.begin()
-        CATransaction.setDisableActions(!animated || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        CATransaction.setDisableActions(!animated || ReduceMotion.isOn)
         CATransaction.setAnimationDuration(0.14)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             track.backgroundColor = (isOn ? SettingsPalette.main : SettingsPalette.switchOff).cgColor
             knob.backgroundColor = (isOn ? SettingsPalette.mainInk : .white).cgColor
             knob.shadowColor = NSColor.black.cgColor
         }
-        track.frame = CGRect(origin: .zero, size: Self.size)
-        knob.frame = CGRect(x: isOn ? Self.size.width - 18 : 2, y: 2, width: 16, height: 16)
+        track.frame = CGRect(origin: .zero, size: full)
+        knob.frame = CGRect(x: isOn ? full.width - 18 * scale : 2 * scale, y: 2 * scale, width: 16 * scale, height: 16 * scale)
         CATransaction.commit()
     }
 
@@ -140,7 +143,7 @@ final class SettingsSwitch: PressView {
 }
 
 /// A grey button that opens a menu: the choice on it, with ⌃⌄ after it.
-final class SettingsPopup: PressView {
+final class SettingsPopup: SpringView {
     struct Item: Equatable {
         var title: String
         var help = ""
@@ -174,23 +177,21 @@ final class SettingsPopup: PressView {
         needsDisplay = true
     }
 
-    private static let size = ButtonSize.small
     private static let font = NSFont.systemFont(ofSize: ButtonSize.small.font, weight: .semibold)
     private static let arrows: CGFloat = 13
     private var chosen: Item? { items.indices.contains(selection) ? items[selection] : nil }
     private var shown: String { value ?? chosen?.title ?? "" }
     private var picture: NSImage? { value == nil ? chosen?.image : nil }
 
-    override func enabledChanged() { needsDisplay = true }
     override var intrinsicContentSize: NSSize {
         let words = Draw.width(shown, Self.font) + (picture == nil ? 0 : 20)
-        return NSSize(width: min(maxWidth, words + Self.arrows + 2 * Self.size.padding), height: Self.size.height)
+        return NSSize(width: min(maxWidth, words + Self.arrows + 2 * size.padding), height: size.height)
     }
     override func draw(_ dirtyRect: NSRect) {
-        let colors = isEnabled ? palette.button(.grey) : palette.offButton
-        Draw.box(bounds, corner: Self.size.corner, NSColor(colors.fill(hovered: hovered, pressed: pressed)))
+        let colors = isEnabled ? palette.button(.grey) : palette.offButton(size), now = FrameClock.now
+        Draw.box(bounds, corner: ButtonMotion.corner(of: size, hover: answer.roundness(at: now)), NSColor(answer.fill(colors, at: now)))
         let ink = NSColor(colors.label)
-        var words = NSRect(x: Self.size.padding, y: 0, width: bounds.width - (2 * Self.size.padding + Self.arrows - 1), height: bounds.height)
+        var words = NSRect(x: size.padding, y: 0, width: bounds.width - (2 * size.padding + Self.arrows - 1), height: bounds.height)
         if let picture {
             picture.draw(in: NSRect(x: words.minX, y: (bounds.height - 14) / 2, width: 14, height: 14), from: .zero, operation: .sourceOver,
                          fraction: isEnabled ? 1 : 0.45, respectFlipped: true, hints: nil)
@@ -199,7 +200,7 @@ final class SettingsPopup: PressView {
         }
         Draw.text(shown, Self.font, ink, in: words)
         Draw.symbol("chevron.up.chevron.down", 8.5, .bold, ink.withAlphaComponent(0.7),
-                    in: NSRect(x: bounds.maxX - Self.size.padding - 8, y: 0, width: 8, height: bounds.height))
+                    in: NSRect(x: bounds.maxX - size.padding - 8, y: 0, width: 8, height: bounds.height))
     }
 
     override func press() {

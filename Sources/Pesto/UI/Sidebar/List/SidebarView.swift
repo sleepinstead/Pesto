@@ -303,7 +303,6 @@ final class SidebarTopBarView: NSView {
     var sidebarHovered = false { didSet { if sidebarHovered != oldValue { refreshAccessoriesShown() } } }
     private func refreshAccessoriesShown() { pill.showAccessories = hoverHeader || accessoriesHeld || accessoriesHeldBySiteControls || sidebarHovered }
 
-    private(set) var debugRefreshSpins: [String] = []
     private var lastReloadSymbol = ""
     private var reloadTracker = RefreshButton.Tracker()
     private var reloadRecheck: DispatchWorkItem?
@@ -453,12 +452,12 @@ final class SidebarTopBarView: NSView {
             shown.append(button("dback", symbol: "arrow.left", help: "Go Back (⌘[)", size: dev[0], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("dforward", symbol: "arrow.right", help: "Go Forward (⌘])", size: dev[1], height: h, iconSize: navIconSize(narrow: false), weight: navWeight, active: nil, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             shown.append(button("dreload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: dev[2], height: h, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: nil, animated: true) { [weak self] in self?.actions.reload() })
-            if let spin = refresh.spin { buttons["dreload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
+            if let spin = refresh.spin { buttons["dreload"]?.spin(spin) }
         } else if navRow {
             shown.append(button("back", symbol: "arrow.left", help: "Go Back (⌘[)", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoBack, history: .back) { [weak self] in self?.actions.goBack() })
             shown.append(button("forward", symbol: "arrow.right", help: "Go Forward (⌘])", size: 32, height: 32, iconSize: navIconSize(narrow: false), weight: navWeight, active: active, enabled: canGoForward, history: .forward) { [weak self] in self?.actions.goForward() })
             shown.append(button("reload", symbol: reloadSymbol, help: "Refresh (⌘R)", size: 32, height: 32, iconSize: reloadIconSize(refresh.glyph), weight: navWeight, active: active, animated: true) { [weak self] in self?.actions.reload() })
-            if let spin = refresh.spin { buttons["reload"]?.spin(spin); debugRefreshSpins.append("\(spin)") }
+            if let spin = refresh.spin { buttons["reload"]?.spin(spin) }
         }
         for (k, b) in buttons where !shown.contains(where: { $0 === b }) {
             b.removeFromSuperview()
@@ -957,7 +956,7 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         let wasGlass = !glass.isHidden
         let slide = window == nil || isHiddenOrHasHiddenAncestor || field != nil ? nil
             : SidebarAddressField.slide(from: shownReads, to: reads,
-                                        reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+                                        reduceMotion: ReduceMotion.isOn)
         shownReads = reads
         label.stringValue = reads.text
         label.font = .systemFont(ofSize: 13, weight: reads.textIsMedium ? .medium : .regular)
@@ -985,8 +984,6 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
     private var shownReads: SidebarAddressField?
     /// Slides still running: the field clips to its rounded edge while one does, as Arc's.
     private var slidesRunning = 0
-    /// Tests (bug-1492): the slides since the last readout, each "<start offset>/<seconds>".
-    private(set) var debugSlides: [String] = []
 
     /// The text (and an arriving magnifier) start `dx` from home and slide back, ease-out (bug-1492). A leaving
     /// magnifier slides out the same way on a stand-in of its own, so a refresh mid-slide can't cut it short.
@@ -994,7 +991,6 @@ final class SidebarURLPill: NSView, NSTextFieldDelegate {
         layoutSubtreeIfNeeded()
         guard let pillLayer = layer, let labelLayer = label.layer else { return }
         let duration = SidebarAddressField.slideDuration
-        debugSlides.append("\(String(format: "%g", Double(dx)))/\(String(format: "%g", duration))")
         func slide(_ l: CALayer, from: CGFloat, to: CGFloat) {
             let a = CABasicAnimation(keyPath: "transform.translation.x")
             a.fromValue = from
@@ -1474,6 +1470,8 @@ final class SpaceDockView: NSView {
     private var newMenu: ListPopover?
     private var cells: [UUID: SpaceCellView] = [:]
     private var order: [UUID] = []
+    /// How fast the pointer drags a space.
+    private var dragSpeed = PointerSpeed()
     private var focused: UUID?
     private var incognito = false
     private var colors = SidebarColors()
@@ -1598,13 +1596,8 @@ final class SpaceDockView: NSView {
     private func hoverChanged() {
         guard reorder == nil else { return refreshCells() }
         guard SpaceDock.isSqueezed(count: order.count, room: room) else { return refreshCells(animated: true) }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.2
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            ctx.allowsImplicitAnimation = true
-            refreshCells(animated: true)
-            placeCells(animated: true)
-        }
+        refreshCells(animated: true)
+        placeCells(animated: true)
     }
 
     /// The space in a squeezed dock's wide cell: the hovered one, else the open one (bug-252). A
@@ -1711,7 +1704,7 @@ final class SpaceDockView: NSView {
                 if r.id == id { x += dragX } else if r.from < i && i <= r.to { x -= step } else if r.to <= i && i < r.from { x += step }
             }
             let f = NSRect(x: x, y: y, width: ws[i], height: Self.cell.height)
-            if animated && reorder?.id != id { c.animator().frame = f } else { c.frame = f }
+            if animated && reorder?.id != id { Glide.move(c, to: f, sized: true) } else { c.frame = f }
         }
         // The held space draws over the ones it passes. Only moved once: taking a subview out and adding it back asks
         // the window for another layout pass, so doing it on every layout() looped until AppKit threw (bug-1764).
@@ -1762,6 +1755,7 @@ final class SpaceDockView: NSView {
         let p = point(event)
         guard let i = index(at: p) else { return }
         reorder = (order[i], i, i, p, false, 0)
+        dragSpeed = PointerSpeed()
         refreshCells()
     }
 
@@ -1773,7 +1767,9 @@ final class SpaceDockView: NSView {
         let started = !r.moved
         r.moved = true
         let w = pitch
-        let clamped = min(max(dx, -CGFloat(r.from) * w), CGFloat(order.count - 1 - r.from) * w)
+        // Past the first and the last place it follows less and less.
+        let clamped = GlideMotion.held(dx, in: -CGFloat(r.from) * w ... CGFloat(order.count - 1 - r.from) * w, length: Self.cell.width * 2)
+        dragSpeed.add(p, at: event.timestamp)
         let to = min(max(r.from + Int((clamped / w).rounded()), 0), order.count - 1)
         let changed = to != r.to
         r.to = to
@@ -1781,15 +1777,7 @@ final class SpaceDockView: NSView {
         reorder = r
         // A drag gives a squeezed dock's wide cell back to the open space (bug-252).
         if started { refreshCells() }
-        if changed {
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.2
-                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-                placeCells(animated: true, dragX: clamped)
-            }
-        } else {
-            placeCells(animated: false, dragX: clamped)
-        }
+        placeCells(animated: changed, dragX: clamped)
     }
 
     /// A release inside the pressed cell that didn't move the space switches to it, so a shaky
@@ -1801,31 +1789,24 @@ final class SpaceDockView: NSView {
             reorder = nil
             if index(at: p) == r.from { store.focusSpace(r.id, window: ui.windowID) }
             hovered = index(at: p).map { order[$0] }
-            NSAnimationContext.runAnimationGroup { ctx in
-                ctx.duration = 0.15
-                placeCells(animated: true)
-            }
+            placeCells(animated: true)
             refreshCells()
             return
         }
         // `moveSpace` indexes the full space order; land next to the space now in that cell.
         let target = store.spaceOrder.firstIndex(of: order[r.to]) ?? r.to
-        // Worked out first: pitch reads reorder, which can't be read while it is being written.
-        let landing = CGFloat(r.to - r.from) * pitch
-        reorder?.dragX = landing
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.15
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            placeCells(animated: true, dragX: CGFloat(r.to - r.from) * pitch)
-            cells[r.id]?.animator().frame.origin.x = (cellXs.first ?? 0) + CGFloat(r.to) * pitch
-        } completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.reorder = nil
-                self.store.moveSpace(r.id, to: target)
-                self.refreshCells()
-            }
+        // The order is kept at once, so a press on the way finds everything in its place; the space lands at the speed it was let go with.
+        reorder = nil
+        order.insert(order.remove(at: r.from), at: r.to)
+        let xs = cellXs
+        if let c = cells[r.id], xs.indices.contains(r.to) {
+            let x = xs[r.to]
+            let speed = CGVector(dx: dragSpeed.speed(at: event.timestamp).dx, dy: 0)
+            Glide.move(c, to: NSRect(x: x, y: c.frame.minY, width: c.frame.width, height: c.frame.height), .spring(.drop(speed: speed)), speed: speed)
         }
+        placeCells(animated: true)
+        store.moveSpace(r.id, to: target)
+        refreshCells(animated: true)
     }
 
     /// Arc 1.172.2: the header's whole space menu, for the space whose icon was clicked (bug-339).

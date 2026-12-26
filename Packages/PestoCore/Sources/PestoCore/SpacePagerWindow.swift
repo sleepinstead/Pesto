@@ -25,6 +25,12 @@ public enum SpacePagerWindow {
         return clampedLo...max(clampedLo, clampedHi)
     }
 
+    /// Where the strip is, in pages, once the spaces were put in another order: the open space may stand at another place
+    /// now, and its page went there with it. Without this it slid in from the page that took its place (bug-2316).
+    public static func carried(_ shown: CGFloat?, sameSpace: Bool, from: Int, to: Int) -> CGFloat? {
+        sameSpace ? shown.map { $0 + CGFloat(to - from) } : shown
+    }
+
     /// Valid page indices crossed when moving from `fromPage` to `toIndex`.
     public static func crossedRange(count: Int, fromPage: CGFloat, toIndex: Int) -> ClosedRange<Int>? {
         guard count > 0 else { return nil }

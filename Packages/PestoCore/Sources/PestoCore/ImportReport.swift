@@ -99,9 +99,6 @@ public struct ImportReport: Equatable, Sendable {
 
     public var summary: String { kind.summary(copied: copied, total: total) }
 
-    /// `summary` without its noun ("1500 of 1501"), for a tile too narrow for the whole line.
-    public var shortSummary: String { total == 0 ? summary : "\(copied) of \(total)" }
-
     /// The tile shows when it has anything to count or to list.
     public var isShown: Bool { total > 0 || !skipped.isEmpty }
 

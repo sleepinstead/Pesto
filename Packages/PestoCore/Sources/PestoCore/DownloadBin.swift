@@ -28,12 +28,6 @@ public enum DownloadBin {
         return button.union(bin)
     }
 
-    /// The file shows on the bin once its download has stopped running; until then the badge stands in its place.
-    public static func showsFile(running: Bool) -> Bool { !running }
-
-    /// Whether the badge marks a download that finished with a check before it goes. Arc's doesn't (bug-1747): the badge
-    /// fades as the file lands on the bin, finished or not. Pesto popped a check in for 1.2 s.
-    public static func marksFinish(finished: Bool) -> Bool { false }
 
     /// Whether a download has its place, and is listed. With "Ask Where to Save Each File" it waits for the save panel's
     /// answer: a download with no file name yet is still asking (Chromium reports it before the panel opens), and one

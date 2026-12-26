@@ -43,8 +43,7 @@ public struct PasswordSavePrompt: Equatable, Sendable {
         host.isEmpty ? "Save this password?" : "Save password for \(host)?"
     }
 
-    /// Arc's line under the title.
-    public static let message = "That way, it\u{2019}ll be auto-filled next time."
+    public static let message = "Pesto fills it in next time."
 
     /// The buttons' titles, in `actions`' order.
     public static let buttons = ["Save", "Not Now", "Never on This Site"]

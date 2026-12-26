@@ -110,9 +110,9 @@ private struct VideoSpaceStandIn: View {
 
     var body: some View {
         PageStandInCard(symbol: "play.rectangle", title: "Playing in full screen",
-                        message: "This video has its own Space. Swipe left or right with three fingers, or press ⌃← or ⌃→, to go between them.") {
-            DialogButton(title: "Exit Full Screen", fills: true, action: exit)
-            DialogButton(title: "Go to Video", kind: .main, fills: true, action: goToVideo)
+                        message: "Swipe with three fingers, or press ⌃← or ⌃→, to go there and back.") {
+            DialogButton(title: "Exit Full Screen", size: .dialog, fills: true, leads: true, action: exit)
+            DialogButton(title: "Go to Video", kind: .main, size: .dialog, fills: true, leads: true, action: goToVideo)
         }
     }
 }

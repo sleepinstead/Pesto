@@ -47,10 +47,9 @@ enum PageCommands {
             MainActor.assumeIsolated {
                 let value = result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
                 let text = (value?["result"] as? [String: Any])?["value"] as? String ?? ""
-                guard let quote = CleanURL.quote(text, url: url) else { host?.showCommandToast(.hint("Select Text to Copy as a Quote", "text.quote"), action: nil); return }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(quote, forType: .string)
-                host?.showCommandToast(.init("Copied URL as Quote", .copied), action: nil)
+                guard let quote = CleanURL.quote(text, url: url) else { host?.showCommandToast(.selectText, action: nil); return }
+                AppDelegate.copy(quote)
+                host?.showCommandToast(.copiedQuote, action: nil)
             }
         }
     }
@@ -91,7 +90,7 @@ enum PageCommands {
                         host?.showCommandToast(.pageNotSaved, action: nil)
                         return
                     }
-                    host?.showCommandToast(.init("Page Saved", .saved), action: nil)
+                    host?.showCommandToast(.pageSaved, action: nil)
                 }
             }
         }
@@ -100,7 +99,7 @@ enum PageCommands {
     /// Arc's "Capture the full page": the whole document, beyond the viewport, as a PNG.
     static func captureFullPage(_ host: PageCommandHost) {
         guard let b = host.commandBrowser else { return }
-        host.showCommandToast(.hint("Capture in Progress", "camera.viewfinder"), action: nil)
+        host.showCommandToast(.capturing, action: nil)
         // Both completions come on the main queue.
         b.sendDevToolsMethod("Page.getLayoutMetrics", params: "{}") { [weak host] result, error in
             guard let result, let m = try? JSONSerialization.jsonObject(with: Data(result.utf8)) as? [String: Any],
@@ -189,7 +188,7 @@ enum PageCommands {
     }
 
     static func copyCapture(_ png: Data) {
-        let pasteboard = NSPasteboard.general
+        let pasteboard = AppDelegate.pasteboard
         pasteboard.declareTypes([.png, .tiff], owner: nil)
         pasteboard.setData(png, forType: .png)
         if let tiff = NSImage(data: png)?.tiffRepresentation { pasteboard.setData(tiff, forType: .tiff) }
@@ -208,7 +207,7 @@ enum PageCommands {
                 try png.write(to: url)
             } catch {
                 NSLog("Pesto: saving a capture failed: %@", error.localizedDescription)
-                host?.showCommandToast(.failed("Couldn’t Save the Capture", "camera.viewfinder"), action: nil)
+                host?.showCommandToast(.captureNotSaved, action: nil)
             }
         }
     }

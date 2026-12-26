@@ -9,7 +9,7 @@ extension PageCommands {
     static func installApp(_ host: PageCommandHost) {
         guard let b = host.commandBrowser, let window = host.commandWindow, let page = host.commandPage else { return }
         guard page.url.hasPrefix("http://") || page.url.hasPrefix("https://") else {
-            host.showCommandToast(.hint("Only a Website Installs as an App", "arrow.down.app"), action: nil)
+            host.showCommandToast(.onlyWebsitesInstall, action: nil)
             return
         }
         b.prepareAppInstall { [weak host, weak window, weak b] info in
@@ -17,7 +17,7 @@ extension PageCommands {
                 guard let host, let window, let b else { return }
                 guard let info else {
                     PestoLog.note("install app: the engine can't install \(page.url)")
-                    host.showCommandToast(.hint("This Page Can’t Be Installed", "arrow.down.app"), action: nil)
+                    host.showCommandToast(.cannotInstall, action: nil)
                     return
                 }
                 let read = info["name"] as? String ?? page.title
@@ -28,7 +28,7 @@ extension PageCommands {
                         MainActor.assumeIsolated {
                             guard let name else { return }
                             PestoLog.note("install app: \(appID.map { "installed \($0)" } ?? "failed") as \"\(name)\"")
-                            host.showCommandToast(appID == nil ? .failed("Couldn’t Install \(name)", "arrow.down.app") : .init("Installed \(name)", .installed), action: nil)
+                            host.showCommandToast(appID == nil ? .notInstalled(name) : .installed(name), action: nil)
                             guard let appID else { return }
                             // Opened at once, as Chrome and Safari open a site they just made an app.
                             _ = PestoEngineRuntime.launchApp(appID, profilePath: b.profilePath)
@@ -43,9 +43,9 @@ extension PageCommands {
     /// The sheet: the app's icon, its name to edit, Install and Cancel. `done` gets the cleaned name, or nil.
     private static func ask(name: String, icon: NSImage?, over window: NSWindow, done: @escaping (String?) -> Void) {
         let dialog = AppDialog(title: "Install Page as App",
-                               message: "It opens in a window of its own, with its own icon in the Dock and in Applications ▸ Web Apps.",
-                               actions: [DialogAction("Install"), .cancel], input: name, placeholder: "Name", requiresInput: true,
-                               icon: icon.map(AppDialog.Icon.app) ?? .tile("square.and.arrow.down", .main))
+                               message: "It gets its own window and an icon in the Dock.",
+                               actions: [DialogAction("Install"), .cancel], input: name, inputLabel: "Name", requiresInput: true,
+                               picture: icon.map(DialogPicture.image) ?? .glyph(.install))
         dialog.present(over: window) { done($0 == .alertFirstButtonReturn ? WebAppName.cleaned(dialog.input ?? "") : nil) }
     }
 }

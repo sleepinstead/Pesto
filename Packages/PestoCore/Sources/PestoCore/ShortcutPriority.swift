@@ -133,10 +133,14 @@ public struct UseBothPresses: Equatable, Sendable {
         return true
     }
 
-    /// The toast's words after the keys' cap, as Arc's "[⌘S] again to Hide Sidebar" (bug-2135): the action's
-    /// name without a menu's "…".
-    public static func againText(_ action: String) -> String {
-        "again to " + action.trimmingCharacters(in: CharacterSet(charactersIn: "…"))
+    /// The toast before the keys (bug-2135), with the action's name without a menu's "…": "Press again to hide the sidebar",
+    /// "Press again for Settings".
+    public static func again(_ action: String, keys: String) -> ToastMessage {
+        switch action {
+        case "Hide Sidebar": return .again(keys, "Press again to hide the sidebar", .glyph(.sidebar))
+        case "Show Sidebar": return .again(keys, "Press again to show the sidebar", .glyph(.sidebar))
+        default: return .again(keys, "Press again for " + action.trimmingCharacters(in: CharacterSet(charactersIn: "…")), .glyph(.command))
+        }
     }
 
     /// `offerAfter` after the press of `action` at `pressedAt`: true when the page kept it. Pesto then

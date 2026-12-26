@@ -137,12 +137,6 @@ public enum CalendarPreview {
         return "\(h) \(hour % 24 < 12 ? "AM" : "PM")"
     }
 
-    /// Where the card scrolls to: the current hour's line 13 pt under the top, as in Arc.
-    public static func initialScroll(now: Date, calendar: Calendar = .current, hourHeight: CGFloat) -> CGFloat {
-        let hour = calendar.component(.hour, from: now)
-        return max(0, CGFloat(hour) * hourHeight - 13)
-    }
-
     /// A timed event on the day's timeline: points from the top of midnight, its width share and
     /// column (Arc's CalendarLayout: events that overlap share the row side by side).
     public struct Placement: Equatable, Sendable {

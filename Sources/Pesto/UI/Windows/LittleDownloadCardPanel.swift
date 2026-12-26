@@ -11,6 +11,8 @@ final class LittleDownloadCardPanel {
     private var panel: NSPanel?
     private var row: DownloadsTrayRowView?
     private var ticker: Timer?
+    /// Fading out.
+    private var leaves = false
     private let window: () -> NSWindow?
     /// The page's area on screen.
     private let pageArea: () -> NSRect?
@@ -41,9 +43,7 @@ final class LittleDownloadCardPanel {
         ticker?.invalidate()
         ticker = nil
         state = LittleDownloadCard()
-        guard let panel else { return }
-        panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
+        putAway()
     }
 
     private func refresh() {
@@ -56,7 +56,11 @@ final class LittleDownloadCardPanel {
         row?.show(.live(live))
         if !panel.hangs(on: window) { window.addChildWindow(panel, ordered: .above) }
         if panel.frame != frame { panel.setFrame(frame, display: true) }
-        if !panel.isVisible { panel.orderFront(nil) }
+        if leaves || !panel.isVisible {
+            if !panel.isVisible { panel.alphaValue = 0; panel.orderFront(nil) }
+            leaves = false
+            fade(panel, to: 1)
+        }
         // "38s" counts down between Chromium's reports, as the downloads list's does.
         if ticker == nil {
             ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -68,9 +72,23 @@ final class LittleDownloadCardPanel {
     private func hide() {
         ticker?.invalidate()
         ticker = nil
-        guard let panel, panel.isVisible else { return }
+        guard let panel, panel.isVisible, !leaves else { return }
+        leaves = true
+        fade(panel, to: 0) { [weak self] in if self?.leaves == true { self?.putAway() } }
+    }
+
+    private func putAway() {
+        leaves = false
+        guard let panel else { return }
         panel.parent?.removeChildWindow(panel)
         panel.orderOut(nil)
+    }
+
+    private func fade(_ panel: NSPanel, to alpha: CGFloat, done: @escaping () -> Void = {}) {
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.15
+            panel.animator().alphaValue = alpha
+        }, completionHandler: { MainActor.assumeIsolated(done) })
     }
 
     private func makePanel() -> NSPanel {

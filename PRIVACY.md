@@ -31,7 +31,7 @@ cookies. Pesto also makes these connections itself:
 | Widevine, Google's module for protected music and video | Google, which sees your IP address and that Pesto asked. No ID or cookie is sent | Only if you turn it on (off by default): once then, and once a week for a newer version | Settings → Privacy |
 | Block lists | GitHub, EasyList, AdGuard and other list hosts | At launch and every few hours, if blocking is on | Settings → Privacy |
 | Secure DNS | Your DNS provider, or one you choose | Any site opens | Settings → Privacy |
-| Website icons | The website itself | After an import, and for links on the Home page | |
+| Website icons | The website itself, without cookies | For a tab, favorite, Home link or site you visited that has no icon yet, such as after an import; never in an incognito window | |
 | Hover previews | The service in the tab, with your sign-in there | While the preview is on | Settings → Tabs |
 
 Extensions you install run their own code and have their own privacy policies.

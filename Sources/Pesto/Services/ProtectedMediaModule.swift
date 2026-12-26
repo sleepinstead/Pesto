@@ -49,7 +49,7 @@ final class ProtectedMediaModule {
             do {
                 try await fetch { [weak self] in self?.state = .downloading($0) }
                 state = wasLoaded ? .on : .restart(on: true)
-                if !wasLoaded { askToRestart("Restart Pesto to finish", "Protected music and video can play after that. Some services, like Spotify, can still refuse.", over: window) }
+                if !wasLoaded { askToRestart("Restart Pesto to finish", "Protected music and video can play after that.", over: window) }
             } catch {
                 state = wasLoaded ? .restart(on: false) : .off
                 PestoLog.note("protected media: \(error)")
@@ -109,13 +109,13 @@ final class ProtectedMediaModule {
 
     private func askToRestart(_ title: String, _ message: String, over window: NSWindow?) {
         present(AppDialog(title: title, message: message, actions: [DialogAction("Restart"), DialogAction("Later", role: .cancel)],
-                          icon: .app(NSApp.applicationIconImage)), over: window) {
+                          picture: .pesto), over: window) {
             if $0 == .alertFirstButtonReturn { InstalledBundleWatcher.shared.restart() }
         }
     }
 
     private func tell(_ title: String, _ message: String, over window: NSWindow?) {
-        present(AppDialog(title: title, message: message), over: window) { _ in }
+        present(AppDialog(title: title, message: message, picture: .problem), over: window) { _ in }
     }
 
     /// Over Settings, or over the browser when Settings was closed while the module came.

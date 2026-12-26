@@ -37,7 +37,7 @@ struct WindowFullscreenEscapeTests {
         // After leaving, the next press starts over.
         #expect(Self.pageLeaves(&esc, at: 12) == .offerAgain)
         #expect(WindowFullscreenEscape.againKeys == "⎋")
-        #expect(WindowFullscreenEscape.againText == "again to exit full screen")
+        #expect(WindowFullscreenEscape.againText == "Press again to leave")
     }
 
     @Test(.bug(id: "bug-1398"))

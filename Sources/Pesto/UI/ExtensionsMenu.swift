@@ -175,7 +175,7 @@ final class ExtensionsMenu: NSObject, NSMenuDelegate, NSMenuItemValidation {
         let dialog = AppDialog(title: "Remove “\(e.name)”?",
                                message: ExtensionRemoval.message(isShared: ExtensionStore.shared.shares.isShared(e.extensionID),
                                                                  isPestoCopy: !e.managedByChrome, profileCount: e.profiles?.count),
-                               actions: [DialogAction("Remove", role: .destructive), .cancel], icon: .tile("puzzlepiece.extension", .red))
+                               actions: [DialogAction("Remove", role: .destructive), .cancel], picture: e.icon.map(DialogPicture.image) ?? .symbol("puzzlepiece.extension"))
         let remove = { (r: NSApplication.ModalResponse) in if r == .alertFirstButtonReturn { Self.remove(e, profile: profile) } }
         if let window = AppDialog.parentWindow { dialog.present(over: window, completion: remove) } else { remove(dialog.runModal()) }
     }

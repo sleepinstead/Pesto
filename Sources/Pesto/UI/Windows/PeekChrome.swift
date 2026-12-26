@@ -420,8 +420,8 @@ final class PeekControlButton: NSView {
         for (l, key, value) in changes {
             let from = l.presentation()?.value(forKeyPath: key) ?? l.value(forKeyPath: key)
             l.setValue(value, forKeyPath: key)
-            // Arc's SwiftUI springs run under Reduce Motion too.
-            guard let spring else {
+            // Under Reduce Motion only what fades or changes colour takes its time.
+            guard let spring, !ReduceMotion.isOn || !key.hasPrefix("transform") else {
                 l.removeAnimation(forKey: key)
                 continue
             }
@@ -629,7 +629,7 @@ final class PeekTransition {
 
     /// Expand's bounce (bug-1827): the card swells around `center` and settles, sampled from PeekLayout.expandPop.
     static func pop(_ view: NSView, around center: CGPoint) {
-        guard let layer = view.layer else { return }
+        guard let layer = view.layer, !ReduceMotion.isOn else { return }
         let anchor = CGPoint(x: layer.bounds.minX + layer.bounds.width * layer.anchorPoint.x,
                              y: layer.bounds.minY + layer.bounds.height * layer.anchorPoint.y)
         let d = PeekLayout.expandPopDuration
@@ -655,7 +655,7 @@ final class PeekTransition {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         layer.sublayerTransform = transform
-        if let spring {
+        if let spring, !ReduceMotion.isOn {
             let animation = backdropAnimation("sublayerTransform", spring)
             animation.fromValue = NSValue(caTransform3D: from)
             animation.toValue = NSValue(caTransform3D: transform)
@@ -697,6 +697,10 @@ final class PeekTransition {
 
     /// Out of the link (or the area) to the card's frame; `done` once it has landed.
     func open(done: @escaping () -> Void) {
+        if ReduceMotion.isOn {
+            let still = PeekLayout.Moment(frame: cardFrame, sourceOpacity: 0, buttonsOpacity: 1), d = PeekLayout.stillFade
+            return run(Self.samples(d) { still.faded($0 / d) }, duration: d, keepEnd: false, done: done)
+        }
         let d = PeekLayout.openDuration
         run(Self.samples(d) { PeekLayout.opening(from: self.source, to: self.cardFrame, at: $0) }, duration: d, keepEnd: false, done: done)
     }
@@ -707,6 +711,11 @@ final class PeekTransition {
     func close(to target: PeekLayout.CloseTarget, done: @escaping () -> Void) -> Double {
         let start = swipeMoment ?? .init(frame: cardFrame, sourceOpacity: 0, buttonsOpacity: 1)
         let lead = swipeMoment == nil ? Self.lead : 1.0 / 60
+        if ReduceMotion.isOn {
+            let d = PeekLayout.stillFade
+            run(Self.samples(d) { start.faded(1 - $0 / d) }, duration: d, keepEnd: true, lead: lead, done: done)
+            return d
+        }
         // Arc's 0.16 s into the link or the area; from a swipe, eased from where it left the card (bug-1757).
         let swiped = swipeMoment != nil
         let duration = PeekLayout.closeDuration(to: target, swiped: swiped)

@@ -364,7 +364,7 @@ extension MainWindowController {
         case .moveToFolder(let id):
             // Arc's toast says which folder took it, as ⌘D's says which space (bug-1503).
             if let t = selectedTabID, store.moveTabToFolder(t, folder: id, window: windowID) {
-                showToast(.init(PinTabToast.text(folderTitle: store.item(id)?.title ?? ""), .pin))
+                showToast(PinTabToast.message(folderTitle: store.item(id)?.title ?? ""))
             }
         }
     }
@@ -407,13 +407,13 @@ extension MainWindowController {
         if SidebarReveal.showsOpenedTab(sidebarVisible: sidebarVisible, tabSpace: space, shownSpace: focusedSpaceID) {
             SpaceListView.showOpenedTab(id, ui: sidebarUI)
         }
-        guard let text = BackgroundTabToast.text(sidebarVisible: sidebarVisible, tabSpace: space, shownSpace: focusedSpaceID,
-                                                 tabSpaceTitle: space.flatMap { store.space($0)?.title }) else { return }
+        guard let message = BackgroundTabToast.message(sidebarVisible: sidebarVisible, tabSpace: space, shownSpace: focusedSpaceID,
+                                                 tabSpaceTitle: space.flatMap { store.space($0)?.title }, page: store.item(id)?.title) else { return }
         backgroundTabToasts += 1
-        PestoLog.note("background tab toast \(backgroundTabToasts): \(text)")
+        PestoLog.note("background tab toast \(backgroundTabToasts): \(message.spoken)")
         // Still up from the last one: it bumps and now holds this tab too; up with something else, or gone, it starts over.
         announcedBackgroundTabs = toast.isTappable ? announcedBackgroundTabs + [id] : [id]
-        showToast(.init(text, .newTab)) { [weak self] in
+        showToast(message) { [weak self] in
             // Arc's toast is a button (bug-543): it opens the tab it announced, in its space.
             guard let self, let tab = BackgroundTabToast.clickOpens(announced: self.announcedBackgroundTabs,
                                                                    isOpen: { self.store.item($0)?.isTab == true }) else {
@@ -430,7 +430,7 @@ extension MainWindowController {
     /// shows (Arc 1.176, 1 Dec 2026: no toast in the picture of the shown tab; on its own it stays 4.85 s).
     func toastRestoredTab(_ id: UUID) {
         let title = store.spaceID(ofItem: id).flatMap { store.space($0)?.title } ?? ""
-        showToast(.init(TabRestoredToast.text(spaceTitle: title), .restored)) { [weak self] in
+        showToast(TabRestoredToast.message(spaceTitle: title)) { [weak self] in
             guard let self, let tab = self.store.item(id), tab.isTab else {
                 PestoLog.note("restored tab toast clicked: nothing to open")
                 return
@@ -496,13 +496,11 @@ extension MainWindowController {
         return url?.isEmpty == false ? url : nil
     }
 
-    /// The focused page's part a toast may cover, under the toolbar, its bars and the find bar.
+    /// The focused page under its toolbar, whose edge a toast rests on.
     var toastPage: NSRect {
         // With no tab open too: the card there has a page area, and `webContainer` is the parking view.
         let area = shell.focusedCard?.webArea ?? shell.webContainer
-        return ToastPlacement.clear(page: area.convert(area.bounds, to: nil), toolbar: shell.floatingToolbarCover,
-                                    infoBars: shell.focusedCard?.infoBarStrip.height ?? 0,
-                                    findBar: overlay.findVisible ? PestoMetrics.findBarSize.height + PestoMetrics.findBarInset : 0)
+        return ToastPlacement.clear(page: area.convert(area.bounds, to: nil), toolbar: shell.floatingToolbarCover)
     }
 
     /// What lies over the page's top came or went: a toast that stays moves with it.
@@ -511,7 +509,7 @@ extension MainWindowController {
         toast.follow(page: toastPage, in: window)
     }
 
-    /// Pesto's confirmations, at the window's top right.
+    /// Pesto's confirmations, in the middle of the page's top edge.
     func showToast(_ message: ToastMessage, action: PestoToast.Action? = nil, onTap: (() -> Void)? = nil) {
         guard let window else { return }
         toast.show(message, action: action, page: toastPage, in: window, onTap: onTap)

@@ -43,7 +43,7 @@ enum PestoMenuTests {
             }
             let palette = DialogPalette(dark: name == .darkAqua)
             let tint = panel.contentView!.subviews.first { $0 is GlassGround }.map(fills)?.last { $0 > 0 }
-            precondition(tint.map { abs($0 - palette.barGlass.opacity) < 0.001 } == true, "the command bar's tint: \(tint as Any)")
+            precondition(tint.map { abs($0 - palette.menuGlass.opacity) < 0.001 } == true, "the menus' tint: \(tint as Any)")
         }
     }
 

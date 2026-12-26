@@ -35,6 +35,12 @@ public struct EngineDialog: Equatable, Sendable {
     /// extension on lists what it can do. Its words are in the engine's language, so they don't tell.
     public var removesExtension: Bool { fields.isEmpty && message.isEmpty && cancel != nil }
 
+    /// A site's sign-in names the site in its title; Chromium says it in the message's first line.
+    public var heading: (title: String, message: String) {
+        guard !fields.isEmpty, let line = message.split(separator: "\n").first, let site = PageDialog.site(in: String(line)) else { return (title, message) }
+        return ("\(title) to \(site)", String(message.dropFirst(line.count + 1)))
+    }
+
     public init?(_ elements: [Element]) {
         var heading: String?, words: [String] = [], fields: [Int] = [], buttons: [Int] = [], ticks: [Int] = []
         for (index, element) in elements.enumerated() {

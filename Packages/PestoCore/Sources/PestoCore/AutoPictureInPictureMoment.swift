@@ -13,6 +13,10 @@ public enum AutoPictureInPictureMoment {
         return from == to || alsoOnSpaceSwitch
     }
 
+    /// Whether the window going out of sight opens it. Not from full screen, the window's own or a video's: that is another
+    /// desktop, and what is watched there stays there while you look at this one (bug-2305).
+    public static func opensOutOfSight(windowFullScreen: Bool, pageFullScreen: Bool) -> Bool { !windowFullScreen && !pageFullScreen }
+
     /// Chrome opens a call's automatic Picture in Picture window (Google Meet's, bug-198) only while no Picture in Picture
     /// window is up. A call left as a tab whose video is in that window comes back on screen (the video goes home as
     /// its tab is shown) waits until the video's window has closed, then is asked. Asked at once, Chrome refused it, the

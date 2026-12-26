@@ -192,14 +192,14 @@ extension LittleWindowController {
             }
             // Under the page's keyboard lock (Arc): a press is the page's and offers the next; that one leaves.
             if event.isARepeat { return false }
-            switch keyboardLockEscape.press(at: event.timestamp, offerTime: PestoToast.visibleFor) {
+            switch keyboardLockEscape.press(at: event.timestamp, offerTime: ToastMessage.pressTime) {
             case .exitFullscreen:
                 PestoLog.note("page notice: Esc again leaves full screen")
                 browser.exitFullscreen()
                 return true
             case .offerAgain:
                 PestoLog.note("page notice: \(KeyboardLockEscape.againKeys) \(KeyboardLockEscape.againText)")
-                showToast(.again(KeyboardLockEscape.againKeys, KeyboardLockEscape.againText, .fullScreen))
+                showToast(.again(KeyboardLockEscape.againKeys, KeyboardLockEscape.againText, .glyph(.leaveFullScreen)))
                 return false
             }
         }
@@ -269,8 +269,8 @@ extension LittleWindowController {
         // The main window's card, in the page's top left corner as in a Little Arc (bug-371). A quiet
         // notification deny here would save a block for the site that its tabs then hit too (bug-137).
         let card = PermissionPopover(title: PermissionPrompt.message(origin: PermissionPrompt.host(origin), kinds: kinds),
-                                     actions: [DialogAction("Allow"), DialogAction("Not Now", role: .cancel)],
-                                     symbol: PermissionPrompt.symbol(kinds: kinds))
+                                     actions: [DialogAction("Allow"), DialogAction("Don’t Allow", role: .cancel)],
+                                     letter: ToastMessage.initial(PermissionPrompt.host(origin)), symbol: PermissionPrompt.symbol(kinds: kinds))
         guard window != nil else { completion(false); return }
         let page = shell.page
         permissionCards.append(card)

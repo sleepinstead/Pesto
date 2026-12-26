@@ -94,21 +94,19 @@ public struct ExtensionInstallAsk: Equatable, Sendable {
     }
 }
 
-/// The words of Pesto's install sheet (bug-998): Arc 1.176.0's dialog ("Add the “Snake” extension to Arc?", "This extension
-/// requires no special permissions.", Add Extension), with Dia's "It can:" heading over the permissions in place of
-/// Arc's line when there are any. The owner chose the two together on bug-998.
+/// The words of Pesto's install dialog (bug-998): what the extension will be able to do, or that it asks for nothing.
 public struct ExtensionInstallDialogText: Equatable, Sendable {
     public var title: String
-    /// Arc's line, when the extension asks for nothing; nil when the box lists what it can do.
+    /// When the extension asks for nothing; nil when `lines` says what it can do.
     public var message: String?
-    /// "It can:" over `lines`; nil without lines.
+    /// Over `lines`; nil without lines.
     public var heading: String?
     public var lines: [ExtensionInstallAsk.Permission]
 
-    public static let accept = "Add Extension"
-    public static let noPermissions = "This extension requires no special permissions."
-    public static let permissionsHeading = "It can:"
-    /// How long Add Extension stays off after the sheet shows, so that a click or a Return meant for the page can't
+    public static let accept = "Add"
+    public static let noPermissions = "It needs no special permissions."
+    public static let permissionsHeading = "It will be able to:"
+    /// How long Add stays off after the sheet shows, so that a click or a Return meant for the page can't
     /// accept it. Chromium's `g_install_delay_in_ms` (extension_install_dialog_view.cc on Chromium's main, read 30 Nov
     /// 2026). Arc's own delay isn't measured.
     public static let acceptDelay: TimeInterval = 0.5

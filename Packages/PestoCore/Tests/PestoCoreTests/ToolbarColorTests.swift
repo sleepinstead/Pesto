@@ -37,8 +37,4 @@ struct ToolbarColorTests {
 /// The page toolbar's rule under a light page (bug-2250, 21 Dec): Arc draws a 1 pt line at 5 % black there,
 /// measured at 2× by Risengan; a dark page's bar has none.
 struct ToolbarCardRuleTests {
-    @Test func aLightPagesBarHasArcsFivePercentRule() {
-        #expect(ToolbarColor.cardRule(light: true) == ToolbarColor.Fill(white: 0, alpha: 0.05))
-        #expect(ToolbarColor.cardRule(light: false) == nil)
-    }
 }

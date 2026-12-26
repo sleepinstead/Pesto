@@ -79,6 +79,6 @@ struct ExclusiveAccessNoticeTests {
         esc.reset()
         #expect(esc.press(at: 31, offerTime: 4.85) == .offerAgain)
         #expect(KeyboardLockEscape.againKeys == "⎋")
-        #expect(KeyboardLockEscape.againText == "again to exit full screen")
+        #expect(KeyboardLockEscape.againText == "Press again to leave")
     }
 }

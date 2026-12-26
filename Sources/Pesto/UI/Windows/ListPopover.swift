@@ -139,7 +139,7 @@ final class ListPopover: NSPanel {
             list.focus()
         }
         watch()
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        guard !ReduceMotion.isOn else { return }
         list.animateIn(from: side, gently: leavesByItself)
     }
 
@@ -221,7 +221,7 @@ final class ListPopover: NSPanel {
         observers = []
         ignoresMouseEvents = true
         // Nobody closed it: it goes back into its button, slowly enough to see (bug-2297).
-        let gently = leavesByItself && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let gently = leavesByItself && !ReduceMotion.isOn
         if gently { list.animateOut(to: side, for: DownloadBin.Leaving.menuFade) }
         let owner = parent, wasKey = isKeyWindow
         onClose()
@@ -742,7 +742,7 @@ final class ListPopoverRowButton: NSView {
         self.run = run
         super.init(frame: NSRect(x: 0, y: 0, width: 24, height: 24))
         wantsLayer = true
-        layer?.cornerRadius = ButtonSize.small.corner
+        layer?.cornerRadius = ButtonSize.corner(height: 24)
         glyph.image = SidebarSymbols.image(symbol, size: 12, weight: .medium)
         glyph.contentTintColor = .labelColor
         glyph.imageScaling = .scaleNone

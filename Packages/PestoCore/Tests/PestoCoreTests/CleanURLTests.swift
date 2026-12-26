@@ -11,6 +11,15 @@ struct CleanURLTests {
             == "[About utm_source](https://example.com/read?id=a%2Fb#notes)")
     }
 
+    @Test(.bug(id: "bug-2307")) func anEmptyTabHasNoAddressToCopy() {
+        #expect(CleanURL.pages(["", "https://a.example", "about:blank"]) == ["https://a.example"])
+        #expect(CleanURL.pages([""]).isEmpty)
+    }
+
+    @Test(.bug(id: "bug-2307")) func aBracketInTheTitleDoesNotEndTheLink() {
+        #expect(CleanURL.markdown(title: "[Draft] a] b", url: "https://a.example") == "[\\[Draft\\] a\\] b](https://a.example)")
+    }
+
     @Test func dropsTrackingParameters() {
         #expect(CleanURL.withoutTrackers("https://example.com/a?utm_source=x&utm_medium=y&id=4&fbclid=abc")
             == "https://example.com/a?id=4")
