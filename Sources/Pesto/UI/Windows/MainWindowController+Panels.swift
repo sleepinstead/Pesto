@@ -254,56 +254,71 @@ extension MainWindowController {
 
     private func showAddPanel(from button: NSView) {
         listPopover?.dismiss()
-        let width = ListPopover.Metrics.addWidth
-        let hasPage = selectedTab.map { !$0.isEmptyTab } ?? false
-        let tiles = AddTilesView(width: width - 2 * ListPopover.Metrics.inset, tiles: AddPanelList.tiles(hasPage: hasPage, incognito: isIncognito)) { [weak self] dots in
-            guard let self else { return }
-            let menu = AddMenu.make(store: self.store, ui: self.sidebarUI, actions: self.sidebarActions) { [weak self] in self?.listPopover?.dismiss() }
-            menu.toggle(from: dots, at: NSPoint(x: 0, y: -4))
-        } run: { [weak self] tile in
-            guard let self else { return }
-            self.listPopover?.dismiss()
-            DispatchQueue.main.async {
-                switch tile {
-                case .webpage: self.addSplitPane()
-                case .note: self.addNotePane()
-                case .capture: self.app.perform("capturePage")
-                }
+        let here = selectedTabID, onScreen = Set(here.map(store.paneTabIDs) ?? []), favorite = here.map(store.isFavorite) ?? false
+        let facts = AddPanelList.Facts(hasPage: selectedTab.map { !$0.isEmptyTab } ?? false, incognito: isIncognito, blankWindow: isBlank,
+                                       pinned: !favorite && here.map(store.isPinned) ?? false, favorite: favorite)
+        // Once the menu is gone: a command may open a panel or a dialog of its own.
+        func then(_ run: @escaping (MainWindowController) -> Void) -> () -> Void {
+            { [weak self] in
+                self?.listPopover?.dismiss()
+                DispatchQueue.main.async { if let self { run(self) } }
             }
         }
-        let lists = searchLists(), here = selectedTabID
-        let open = lists.open.filter { e in if case .open(let id) = e.target { return id != here } else { return true } }
+        let lists = searchLists()
+        let open = lists.open.filter { e in if case .open(let id) = e.target { return !onScreen.contains(id) } else { return true } }
         let panel = ListPopover(kind: "add", anchor: button, side: .below, alignedRight: true, search: ("Search or enter an address", ""),
-                                width: width, look: .add) { [weak self] query in
-            AddPanelList.rows(query: query, tiles: [], open: open, visited: lists.visited).compactMap { row in
+                                width: ListPanelLayout.Add.width, look: .add) { [weak self] query in
+            @MainActor func line(_ cells: [any ListPopoverCell], height: CGFloat, gap: CGFloat, top: CGFloat = 0) -> ListPopover.Row {
+                var r = ListPopover.Row()
+                (r.cells, r.view, r.viewHeight) = (cells, AddCellsRow(cells, gap: gap, top: top), height)
+                return r
+            }
+            @MainActor func entry(_ e: SearchPanelList.Entry, address: Bool) -> ListPopover.Row {
+                let icon = self?.app.favicons.image(forKey: e.iconKey), site = SuggestionEngine.humanURL(e.url)
+                return .init(title: e.title.isEmpty ? site : e.title, icon: icon, symbol: icon == nil ? "globe" : nil,
+                             trailing: address && !e.title.isEmpty ? .text(site) : .none) { [weak self] in
+                    if case .open(let id) = e.target { self?.addPane(id) } else { self?.addPage(e.url) }
+                    return false
+                }
+            }
+            return AddPanelList.rows(query: query, facts: facts, open: open, visited: lists.visited).map { row in
                 switch row {
-                case .tiles:
-                    var r = ListPopover.Row()
-                    r.view = tiles
-                    r.viewHeight = AddTilesView.height
-                    return r
+                case .tiles(let on):
+                    return line(AddPanelList.Tile.allCases.map { tile in
+                        AddTileView(tile, enabled: on.contains(tile), run: then { main in
+                            switch tile {
+                            case .split: main.addSplitPane()
+                            case .note where main.selectedTabID != nil: main.addNotePane()
+                            case .newTab, .note, .capture: main.app.perform(tile.rawValue)
+                            }
+                        })
+                    }, height: ListPanelLayout.Add.tiles, gap: 4)
+                case .places:
+                    return line(AddPanelList.Place.allCases.map { place in AddPlaceButton(place, run: then { $0.app.perform(place.action) }) },
+                                height: ListPanelLayout.Add.places, gap: 6, top: 2)
+                case .heading(let title): return .heading(title)
+                case .separator: return .separator
+                case .command(let c):
+                    let keys = KeyBindingRegistry.shared.action(c.action)?.primary?.display
+                    return .init(title: c.title, symbol: c.symbol, trailing: keys.map { .text($0) } ?? .none) {
+                        then { $0.app.perform(c.action) }()
+                        return false
+                    }
                 case .go(let typed, let isAddress):
                     let engine = self?.commandBar.engine
-                    return .init(title: typed, detail: isAddress ? "Open" : "Search",
-                                 symbol: isAddress ? "globe" : "magnifyingglass") { [weak self] in
+                    return .init(title: typed, symbol: isAddress ? "globe" : "magnifyingglass", trailing: .text(isAddress ? "Open" : "Search")) { [weak self] in
                         self?.addPage(isAddress ? TypedURL.fromInput(typed) : engine?.searchURL(typed) ?? typed)
                         return false
                     }
-                case .entry(let e):
-                    let icon = self?.app.favicons.image(forKey: e.iconKey)
-                    return .init(title: e.title.isEmpty ? SuggestionEngine.humanURL(e.url) : e.title, detail: SuggestionEngine.humanURL(e.url),
-                                 icon: icon, symbol: icon == nil ? "globe" : nil) { [weak self] in
-                        if case .open(let id) = e.target { self?.addPane(id) } else { self?.addPage(e.url) }
-                        return false
-                    }
+                case .beside(let e): return entry(e, address: false)
+                case .entry(let e): return entry(e, address: true)
                 }
             }
         } onClose: { [weak self, weak button] in
             self?.listPopover = nil
-            (button as? ToolbarGlyphButton)?.openSymbol = nil
+            (button as? ToolbarGlyphButton)?.isOpen = false
         }
-        (button as? ToolbarGlyphButton)?.openSymbol = "rectangle.righthalf.inset.filled"
-        panel.onCommand = { [weak tiles] in tiles?.command($0) ?? false }
+        (button as? ToolbarGlyphButton)?.isOpen = true
         self.open(panel)
     }
 

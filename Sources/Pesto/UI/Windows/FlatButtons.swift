@@ -90,6 +90,8 @@ class SpringView: PressView {
     var size: ButtonSize { .small }
     /// Lit as under a press while what it opened is open.
     var isHeld = false { didSet { if isHeld != oldValue { answered() } } }
+    /// Under the pointer; a list that picks for itself says otherwise.
+    var isLit: Bool { hovered }
     override var ringCorner: CGFloat { size.corner }
 
     override init(frame: NSRect) {
@@ -99,7 +101,7 @@ class SpringView: PressView {
     required init?(coder: NSCoder) { fatalError() }
 
     override func answered() {
-        answer.set(hovered: hovered && isEnabled, pressed: (pressed && isEnabled) || isHeld, at: FrameClock.now, still: ReduceMotion.isOn)
+        answer.set(hovered: isLit && isEnabled, pressed: (pressed && isEnabled) || isHeld, at: FrameClock.now, still: ReduceMotion.isOn)
         needsDisplay = true
         clock.run(ButtonMotion.corner.end, in: self)
     }

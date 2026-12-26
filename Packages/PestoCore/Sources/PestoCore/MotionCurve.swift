@@ -148,6 +148,8 @@ public struct ButtonAnswer: Equatable, Sendable {
     public func fill(_ colors: ButtonColors, at now: Double) -> ButtonColors.Fill {
         colors.rest.mixed(with: colors.hover, lit.value(at: now)).mixed(with: colors.press, down.value(at: now))
     }
+    /// How far its colour is on its way to the one under the pointer.
+    public func lit(at now: Double) -> Double { lit.value(at: now) }
     public func scale(_ pressed: Double, at now: Double) -> Double { 1 - (1 - pressed) * down.value(at: now) }
     public func isMoving(at now: Double) -> Bool { [round, lit, down].contains { $0.from != $0.to && now - $0.began < $0.step.end } }
 }

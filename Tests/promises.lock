@@ -2555,6 +2555,8 @@ bug-2320 Packages/PestoCore/Tests/PestoCoreTests/TypedURLTests.swift::localAddre
 bug-2321 Packages/PestoCore/Tests/PestoCoreTests/GmailPreviewTests.swift::escapedTextIsDecodedOnce  73968b8f4257
 bug-2322 Packages/PestoCore/Tests/PestoCoreTests/ReaderTests.swift::aClosedMenuInTheArticleIsLeftOut  18673943ea0d
 bug-2323 Packages/PestoCore/Tests/PestoCoreTests/FileMenuTests.swift::closeTabWithNoWindowOnScreenClosesNothing  15a3d12388e2
+bug-2324 Tests/ListPopoverTests.swift::arrowsLeaveThePointersButton  672c45985242
+bug-2325 Tests/ListPopoverTests.swift::aSpacePicksNothing  e4f66eb92eed
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::aReopenedCopyNeverOpensAnother  6c48441cb9a5
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::anEngineGoneAtLaunchWaitsForTheNewCopyAndOpensIt  52e38408df1e
 crash-app-replaced-at-launch Packages/PestoCore/Tests/PestoCoreTests/AppReplacedAtLaunchTests.swift::theFileLookedAtIsICUsDataInTheVersionedFolder  dfcfcbc1aef6

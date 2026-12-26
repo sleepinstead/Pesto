@@ -258,15 +258,20 @@ extension NSImageView {
     /// circle while the button is down, back on release. The sidebar springs past each endpoint. A
     /// turn is added on top of one still running, so a quick click only nudges the arrow.
     func pressTurn(_ down: Bool, spring: Spring? = nil) {
+        // arrow.clockwise's circle sits 1/16 of the image's height below the image's centre.
+        turn(to: down ? 90 : 0, below: (image?.size.height ?? 0) / 16, spring: spring)
+    }
+
+    /// Clockwise to `degrees` from upright, about a point `below` its centre.
+    func turn(to degrees: Double, below: CGFloat = 0, spring: Spring? = nil) {
         guard let layer else { return }
-        let to: CGFloat = down ? .pi / 2 : 0
+        let to = CGFloat(degrees) * .pi / 180
         let from = layer.value(forKey: "turn") as? CGFloat ?? 0
         guard to != from else { return }
         layer.setValue(to, forKey: "turn")
         let flipped = layer.contentsAreFlipped()
-        // arrow.clockwise's circle sits 1/16 of the image's height below the image's centre.
         var c = Self.centre(of: layer)
-        c.y += (flipped ? 1 : -1) * (image?.size.height ?? 0) / 16
+        c.y += (flipped ? 1 : -1) * below
         func turned(_ angle: CGFloat) -> CATransform3D {
             var t = CATransform3DMakeTranslation(c.x, c.y, 0)
             t = CATransform3DRotate(t, flipped ? angle : -angle, 0, 0, 1)

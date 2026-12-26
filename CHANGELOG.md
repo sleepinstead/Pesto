@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org).
 
+## 0.1.1
+
+- The Add menu is new: drawings for New Tab, Split View, Note and Capture that move when you point at them, tabs to open beside the page, what you make most often, and History, Downloads, Import and Settings at its foot. The arrows reach all of it.
+- The Add button's + turns under the pointer, and becomes a × while its menu is open.
+- A shortcut pressed while the Add menu is open closes the menu first.
+
 ## 0.1.0
 
 - The first launch is new: a short film, what Pesto is, your browser brought along, and the window in your color. Every step has a way back.

@@ -1,4 +1,15 @@
 import AppKit
+import PestoCore
+
+/// One of several buttons side by side in a list's row: the pointer and the arrows pick it as they pick a row.
+@MainActor
+protocol ListPopoverCell: NSView {
+    var isEnabled: Bool { get }
+    var hovered: Bool { get }
+    var picked: Bool { get set }
+    var onHover: () -> Void { get set }
+    func press()
+}
 
 /// Dia's pop-up lists (search, downloads, extensions): one see-through panel with an optional search field and rows the
 /// pointer or the arrows pick. A click elsewhere, Escape or another app in front closes it.
@@ -29,6 +40,8 @@ final class ListPopover: NSPanel {
         /// A view of its own in place of icon and title (a download).
         var view: NSView?
         var viewHeight: CGFloat = 56
+        /// The buttons in `view`, each picked on its own.
+        var cells: [any ListPopoverCell] = []
         /// It only says something: no press, and not dimmed for that.
         var informs = false
 
@@ -38,9 +51,9 @@ final class ListPopover: NSPanel {
 
         func height(_ look: Look) -> CGFloat {
             switch kind {
-            case .heading: return ListPanelLayout.heading
-            case .separator: return ListPanelLayout.separator
-            case .item: return view != nil ? viewHeight : look == .small ? ListPanelLayout.Small.row : Metrics.row
+            case .heading: return look == .add ? ListPanelLayout.Add.heading : ListPanelLayout.heading
+            case .separator: return look == .add ? ListPanelLayout.Add.separator : ListPanelLayout.separator
+            case .item: return view != nil ? viewHeight : look == .small ? ListPanelLayout.Small.row : look == .add ? ListPanelLayout.Add.row : Metrics.row
             case .note: return look == .small ? ListPanelLayout.Small.note : 64
             }
         }
@@ -49,13 +62,10 @@ final class ListPopover: NSPanel {
         var isDimmed: Bool { kind == .item && run == nil && view == nil && !informs }
     }
 
-    /// Dia's lists, a smaller one (Downloads), or its Add pop-up: a round field without a glass, and an arrow up to the button.
+    /// Dia's lists, a smaller one (Downloads), or the Add menu: a field in a box, tighter rows, and buttons side by side.
     enum Look { case list, small, add }
 
     enum Metrics {
-        static let addWidth: CGFloat = 424
-        static let arrow: CGFloat = 11
-        static let addField: CGFloat = 42
         static let width = ListPanelLayout.width
         /// A menu of commands (the sidebar's + and •••).
         static let menuWidth: CGFloat = 232
@@ -121,12 +131,6 @@ final class ListPopover: NSPanel {
         list.onEscape = { [weak self] in if self?.staysOpen == false { self?.dismiss() } }
     }
 
-    /// The Add pop-up's tiles take the arrows and Return while the field is empty.
-    var onCommand: ((Selector) -> Bool)? {
-        get { list.onCommand }
-        set { list.onCommand = newValue }
-    }
-
     func show() {
         guard let anchor, let parent = anchor.window else { return }
         _ = MenuPresses.shared
@@ -171,7 +175,7 @@ final class ListPopover: NSPanel {
         let at = window.convertToScreen(anchor.convert(anchorRect ?? anchor.bounds, to: nil))
         let size = CGSize(width: list.width, height: min(Metrics.maxHeight, list.wantedHeight))
         let frame = opensAtPointer ? PopoverPlacement.atPointer(size: size, point: CGPoint(x: at.minX, y: at.maxY), screen: screen.visibleFrame)
-            : PopoverPlacement.frame(size: size, anchor: at, side: side, alignedRight: alignedRight, gap: list.look == .add ? 3 : 6, screen: screen.visibleFrame)
+            : PopoverPlacement.frame(size: size, anchor: at, side: side, alignedRight: alignedRight, gap: list.look == .add ? ListPanelLayout.Add.gap : 6, screen: screen.visibleFrame)
         list.arrowX = at.midX - frame.minX
         setFrame(frame, display: true)
         invalidateShadow()
@@ -245,10 +249,8 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
     private typealias M = ListPopover.Metrics
     let width: CGFloat
     let look: ListPopover.Look
-    /// Where the arrow points, from the panel's left edge.
-    var arrowX: CGFloat = 0 { didSet { if arrowX != oldValue { needsLayout = true } } }
-    /// Takes the field's arrows and Return first (the Add pop-up's tiles).
-    var onCommand: ((Selector) -> Bool)?
+    /// Its button's middle, from the panel's left edge.
+    var arrowX: CGFloat = 0
     var onQuery: () -> Void = {}
     var onRun: (ListPopover.Row) -> Void = { _ in }
     var onEscape: () -> Void = {}
@@ -259,9 +261,8 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
     /// Dia's list is darker than the system's menus: a tint over the blur.
     private let tint = CALayer()
     private let edge = CALayer()
-    /// The Add pop-up's outline, arrow and all, in place of `tint` and `edge`.
-    private let outline = CAShapeLayer()
-    private let capsule = CALayer()
+    /// The Add menu's field stands in a box.
+    private let fieldBox = CALayer()
     private let field: NSTextField?
     private let glass = NSImageView()
     private let hint = NSTextField(labelWithString: "")
@@ -270,7 +271,19 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
     private var views: [ListPopoverRowView] = []
     /// Off while it has no keyboard: Return would go nowhere, so no row looks picked.
     var picksFirst = true
-    private(set) var selected: Int? { didSet { if selected != oldValue { refreshSelection(from: oldValue) } } }
+    private var spot: AddPanelList.Spot? { didSet { if spot != oldValue { refreshSelection(from: oldValue) } } }
+    /// The picked line.
+    private(set) var selected: Int? {
+        get { spot?.line }
+        set { spot = newValue.map { .init(line: $0) } }
+    }
+    private var corner: CGFloat { look == .add ? ListPanelLayout.Add.corner : M.corner }
+    private var inset: CGFloat { look == .add ? ListPanelLayout.Add.inset : M.inset }
+    /// The Add menu's stickers fly a little out of their line: the list they are in is that much larger at its sides and its top.
+    private var room: CGFloat { look == .add ? ListPanelLayout.Add.inset : 0 }
+    private var sky: CGFloat { 2 * room }
+    /// The Add menu before anything is typed: nothing is picked until the pointer or the arrows are on it.
+    private var rests: Bool { look == .add && query.allSatisfy(\.isWhitespace) }
 
     var query: String { field?.stringValue ?? "" }
 
@@ -283,7 +296,7 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
         blur.material = .menu
         blur.blendingMode = .behindWindow
         blur.state = .active
-        blur.maskImage = NSImage.roundedMask(radius: M.corner)
+        blur.maskImage = NSImage.roundedMask(radius: look == .add ? ListPanelLayout.Add.corner : M.corner)
         blur.autoresizingMask = [.width, .height]
         blur.frame = bounds
         addSubview(blur)
@@ -291,25 +304,22 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
         chrome.autoresizingMask = [.width, .height]
         chrome.frame = bounds
         addSubview(chrome)
-        tint.cornerRadius = M.corner
+        tint.cornerRadius = corner
         tint.cornerCurve = .continuous
-        chrome.layer?.addSublayer(look == .add ? outline : tint)
+        chrome.layer?.addSublayer(tint)
         if look == .add {
-            outline.lineWidth = 1
-            capsule.cornerRadius = M.addField / 2
-            capsule.borderWidth = 2
-            chrome.layer?.addSublayer(capsule)
-            glass.isHidden = true
-            hint.isHidden = true
+            fieldBox.cornerRadius = 10
+            fieldBox.cornerCurve = .continuous
+            chrome.layer?.addSublayer(fieldBox)
         }
         if let search, let field {
-            glass.image = SidebarSymbols.image("magnifyingglass", size: look == .small ? 13 : 16, weight: .regular)
+            glass.image = SidebarSymbols.image("magnifyingglass", size: look == .list ? 16 : 13, weight: .regular)
             glass.contentTintColor = .secondaryLabelColor
             addSubview(glass)
             field.isBordered = false
             field.drawsBackground = false
             field.focusRingType = .none
-            let text = NSFont.systemFont(ofSize: look == .add ? 14 : look == .small ? ListPanelLayout.Small.searchText : ListPanelLayout.searchText)
+            let text = NSFont.systemFont(ofSize: look == .add ? ListPanelLayout.Add.fieldText : look == .small ? ListPanelLayout.Small.searchText : ListPanelLayout.searchText)
             field.font = text
             field.placeholderAttributedString = NSAttributedString(string: search.placeholder, attributes: [
                 .font: text, .foregroundColor: look == .add ? NSColor.secondaryLabelColor : ListPanelInk.faint])
@@ -330,10 +340,10 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
         scroll.scrollerStyle = .overlay
         scroll.documentView = content
         addSubview(scroll)
-        edge.cornerRadius = M.corner
+        edge.cornerRadius = corner
         edge.cornerCurve = .continuous
         edge.borderWidth = 1
-        if look != .add { chrome.layer?.addSublayer(edge) }
+        chrome.layer?.addSublayer(edge)
         setAccessibilityElement(false)
     }
 
@@ -344,49 +354,44 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
 
     func focus() { window?.makeFirstResponder(field ?? self) }
 
-    private var top: CGFloat { look == .add ? M.arrow + 9 + M.addField + 3 : field == nil ? M.inset : look == .small ? ListPanelLayout.Small.search : M.search }
-    var wantedHeight: CGFloat { top + shown.reduce(0) { $0 + $1.height(look) } + M.inset }
+    private var top: CGFloat { look == .add ? ListPanelLayout.Add.search : field == nil ? M.inset : look == .small ? ListPanelLayout.Small.search : M.search }
+    var wantedHeight: CGFloat { top + shown.reduce(0) { $0 + $1.height(look) } + inset }
 
     func set(_ rows: [ListPopover.Row], keepingSelection: Bool) {
         let old = keepingSelection ? selected : nil, offset = scroll.contentView.bounds.minY
         views.forEach { $0.removeFromSuperview() }
         shown = rows
-        var y: CGFloat = 0
-        let w = width - 2 * M.inset
+        var y = sky
+        let w = width - 2 * inset
         views = rows.enumerated().map { i, row in
-            let v = ListPopoverRowView(row: row, small: look == .small, frame: NSRect(x: 0, y: y, width: w, height: row.height(look)))
-            v.onHover = { [weak self] in if row.isSelectable { self?.selected = i } }
+            let v = ListPopoverRowView(row: row, look: look, frame: NSRect(x: room, y: y, width: w, height: row.height(look)))
+            v.onHover = { [weak self] in
+                if row.isSelectable { self?.selected = i }
+                if let n = row.cells.firstIndex(where: { $0.hovered && $0.isEnabled }) { self?.spot = .init(line: i, cell: n) }
+            }
             v.onClick = { [weak self] in self?.onRun(row) }
+            for (n, cell) in row.cells.enumerated() { cell.onHover = { [weak self] in self?.spot = .init(line: i, cell: n) } }
             content.addSubview(v)
             y += row.height(look)
             return v
         }
-        content.frame = NSRect(x: 0, y: 0, width: w, height: y)
+        content.frame = NSRect(x: 0, y: 0, width: w + 2 * room, height: y)
         scroll.contentView.scroll(to: NSPoint(x: 0, y: keepingSelection ? offset : 0))
-        selected = nil
-        selected = old.flatMap { rows.indices.contains($0) && rows[$0].isSelectable ? $0 : nil } ?? (picksFirst ? rows.firstIndex(where: \.isSelectable) : nil)
+        spot = nil
+        selected = old.flatMap { rows.indices.contains($0) && rows[$0].isSelectable ? $0 : nil } ?? (picksFirst && !rests ? rows.firstIndex(where: \.isSelectable) : nil)
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
         if look == .add, let field {
-            let h = ceil(field.fittingSize.height), box = NSRect(x: 9, y: M.arrow + 9, width: bounds.width - 18, height: M.addField)
-            field.frame = NSRect(x: box.minX + 13, y: (box.midY - h / 2).rounded(), width: box.width - 26, height: h)
-            let path = Self.bubble(bounds.insetBy(dx: 0.5, dy: 0.5), arrow: M.arrow, at: arrowX, radius: M.corner - 2)
+            let h = ceil(field.fittingSize.height), box = NSRect(x: inset, y: inset, width: bounds.width - 2 * inset, height: ListPanelLayout.Add.field)
+            glass.frame = NSRect(x: box.minX + 9, y: (box.midY - 10).rounded(), width: 20, height: 20)
+            field.frame = NSRect(x: box.minX + 34, y: (box.midY - h / 2).rounded(), width: box.width - 44, height: h)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            outline.frame = bounds
-            outline.path = path
-            capsule.frame = box
+            fieldBox.frame = box
             CATransaction.commit()
-            let size = bounds.size
-            blur.maskImage = NSImage(size: size, flipped: true) { _ in
-                guard let c = NSGraphicsContext.current?.cgContext else { return false }
-                c.addPath(path)
-                c.fillPath()
-                return true
-            }
         } else if let field {
             let h = ceil(field.fittingSize.height)
             let small = look == .small
@@ -395,7 +400,7 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
             field.frame = NSRect(x: x, y: (mid - h / 2).rounded(), width: bounds.width - x - hw - 20, height: h)
             hint.frame = NSRect(x: bounds.width - hw - 14, y: (mid - h / 2).rounded(), width: hw, height: h)
         }
-        scroll.frame = NSRect(x: M.inset, y: top, width: bounds.width - 2 * M.inset, height: max(0, bounds.height - top - M.inset))
+        scroll.frame = NSRect(x: inset - room, y: top - sky, width: bounds.width - 2 * (inset - room), height: max(0, bounds.height - top + sky - inset))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         edge.frame = bounds
@@ -409,29 +414,9 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
         updateEdge()
     }
 
-    /// A rounded box with a soft-tipped arrow out of its top, in top-down coordinates.
-    private static func bubble(_ r: CGRect, arrow: CGFloat, at x: CGFloat, radius: CGFloat) -> CGPath {
-        let box = CGRect(x: r.minX, y: r.minY + arrow, width: r.width, height: r.height - arrow)
-        let half: CGFloat = 13, mid = min(max(x, box.minX + radius + half), box.maxX - radius - half)
-        let p = CGMutablePath()
-        p.move(to: CGPoint(x: box.minX + radius, y: box.minY))
-        p.addLine(to: CGPoint(x: mid - half, y: box.minY))
-        p.addCurve(to: CGPoint(x: mid, y: r.minY), control1: CGPoint(x: mid - half * 0.45, y: box.minY), control2: CGPoint(x: mid - 3, y: r.minY))
-        p.addCurve(to: CGPoint(x: mid + half, y: box.minY), control1: CGPoint(x: mid + 3, y: r.minY), control2: CGPoint(x: mid + half * 0.45, y: box.minY))
-        p.addArc(tangent1End: CGPoint(x: box.maxX, y: box.minY), tangent2End: CGPoint(x: box.maxX, y: box.maxY), radius: radius)
-        p.addArc(tangent1End: CGPoint(x: box.maxX, y: box.maxY), tangent2End: CGPoint(x: box.minX, y: box.maxY), radius: radius)
-        p.addArc(tangent1End: CGPoint(x: box.minX, y: box.maxY), tangent2End: CGPoint(x: box.minX, y: box.minY), radius: radius)
-        p.addArc(tangent1End: CGPoint(x: box.minX, y: box.minY), tangent2End: CGPoint(x: box.maxX, y: box.minY), radius: radius)
-        p.closeSubpath()
-        return p
-    }
-
     private func updateEdge() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        outline.fillColor = ListPanelInk.surface(dark: dark).cgColor
-        outline.strokeColor = (dark ? NSColor.white.withAlphaComponent(0.16) : NSColor.black.withAlphaComponent(0.12)).cgColor
-        capsule.backgroundColor = (dark ? NSColor(white: 0.17, alpha: 1) : NSColor(white: 0.97, alpha: 1)).cgColor
-        capsule.borderColor = (dark ? NSColor(white: 0.55, alpha: 1) : NSColor(white: 0.66, alpha: 1)).cgColor
+        fieldBox.backgroundColor = ListPanelInk.faintFill(dark: dark).cgColor
         tint.backgroundColor = ListPanelInk.surface(dark: dark).cgColor
         edge.borderColor = ListPanelInk.edge(dark: dark).cgColor
     }
@@ -477,10 +462,34 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
 
     // MARK: Picking
 
-    private func refreshSelection(from old: Int?) {
-        if let old, views.indices.contains(old) { views[old].highlighted = false }
-        if let selected, views.indices.contains(selected) { views[selected].highlighted = true }
+    private func refreshSelection(from old: AddPanelList.Spot?) {
+        func show(_ at: AddPanelList.Spot?, _ on: Bool) {
+            guard let at, views.indices.contains(at.line) else { return }
+            if shown[at.line].cells.indices.contains(at.cell) { shown[at.line].cells[at.cell].picked = on } else { views[at.line].highlighted = on }
+        }
+        show(old, false)
+        show(spot, true)
     }
+
+    /// The Add menu has lines of buttons too: the arrows go both ways, and up from its first line back to the field.
+    private func go(_ step: AddPanelList.Step) {
+        spot = AddPanelList.moved(from: spot, step, lines: shown.map { $0.cells.isEmpty ? [$0.isSelectable] : $0.cells.map(\.isEnabled) })
+        if let spot { content.scrollToVisible(views[spot.line].frame.insetBy(dx: 0, dy: -sky)) }
+    }
+
+    private func runPicked() {
+        guard let spot, shown.indices.contains(spot.line) else { return }
+        let row = shown[spot.line]
+        row.cells.indices.contains(spot.cell) ? row.cells[spot.cell].press() : onRun(row)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard look == .add else { return }
+        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseExited(with event: NSEvent) { if rests { spot = nil } }
 
     private func move(_ step: Int) {
         selected = ListSelection.moved(from: selected, by: step, count: shown.count) { shown[$0].isSelectable }
@@ -488,11 +497,20 @@ final class ListPopoverView: NSView, NSTextFieldDelegate {
     }
 
     private func command(_ selector: Selector) -> Bool {
-        if query.isEmpty, let onCommand, onCommand(selector) { return true }
         switch selector {
+        case #selector(NSResponder.moveDown(_:)) where rests: go(.down)
+        case #selector(NSResponder.moveUp(_:)) where rests: go(.up)
+        case #selector(NSResponder.moveLeft(_:)) where rests: go(.left)
+        case #selector(NSResponder.moveRight(_:)) where rests: go(.right)
+        case #selector(NSResponder.insertTab(_:)) where rests: go(.next)
+        case #selector(NSResponder.insertBacktab(_:)) where rests: go(.previous)
         case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.insertTab(_:)): move(1)
         case #selector(NSResponder.moveUp(_:)), #selector(NSResponder.insertBacktab(_:)): move(-1)
-        case #selector(NSResponder.insertNewline(_:)): if let selected { onRun(shown[selected]) }
+        case #selector(NSResponder.insertNewline(_:)): runPicked()
+        // What is typed goes first, then the menu.
+        case #selector(NSResponder.cancelOperation(_:)) where look == .add && !query.isEmpty:
+            field?.stringValue = ""
+            onQuery()
         case #selector(NSResponder.cancelOperation(_:)): onEscape()
         default: return false
         }
@@ -512,6 +530,8 @@ enum ListPanelInk {
     /// Over the blur: Dia's list is darker than the system's menus.
     static func surface(dark: Bool) -> NSColor { NSColor(DialogPalette(dark: dark).glass) }
     static func edge(dark: Bool) -> NSColor { dark ? NSColor.white.withAlphaComponent(ListPanelLayout.edge) : NSColor.black.withAlphaComponent(0.10) }
+    /// A field's box and a button at rest in the Add menu.
+    static func faintFill(dark: Bool) -> NSColor { dark ? NSColor.white.withAlphaComponent(0.07) : NSColor.black.withAlphaComponent(0.055) }
     /// A symbol before a row.
     static let symbol = ink(dark: 0.55, light: 0.55)
     /// Words that come second: an address after its title, "Switch to Tab".
@@ -533,7 +553,8 @@ enum ListPanelInk {
 @MainActor
 private final class ListPopoverRowView: NSView {
     private let row: ListPopover.Row
-    private let small: Bool
+    private let look: ListPopover.Look
+    private var small: Bool { look == .small }
     var onHover: () -> Void = {}
     var onClick: () -> Void = {}
     var highlighted = false { didSet { if highlighted != oldValue { refresh() } } }
@@ -542,16 +563,16 @@ private final class ListPopoverRowView: NSView {
     private let fill = CALayer()
     private var siteIcon: NSImageView?
 
-    init(row: ListPopover.Row, small: Bool, frame: NSRect) {
+    init(row: ListPopover.Row, look: ListPopover.Look, frame: NSRect) {
         self.row = row
-        self.small = small
+        self.look = look
         super.init(frame: frame)
         wantsLayer = true
-        fill.cornerRadius = 8
+        fill.cornerRadius = look == .add ? ListPanelLayout.Add.rowCorner : 8
         fill.cornerCurve = .continuous
         layer?.addSublayer(fill)
         build()
-        if row.kind == .item {
+        if row.kind == .item, row.cells.isEmpty {
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
             setAccessibilityLabel(row.title)
@@ -579,8 +600,9 @@ private final class ListPopoverRowView: NSView {
         case .separator:
             fill.cornerRadius = 0
         case .heading:
-            let l = label(row.title, size: ListPanelLayout.headingText, weight: .semibold, color: ListPanelInk.faint)
-            l.frame = NSRect(x: 8, y: (ListPanelLayout.headingCenter - l.frame.height / 2).rounded(), width: bounds.width - 16, height: l.frame.height)
+            let add = look == .add, x: CGFloat = 8
+            let l = label(row.title, size: add ? 12 : ListPanelLayout.headingText, weight: .semibold, color: add ? ListPanelInk.quiet : ListPanelInk.faint)
+            l.frame = NSRect(x: x, y: ((add ? ListPanelLayout.Add.headingCenter : ListPanelLayout.headingCenter) - l.frame.height / 2).rounded(), width: bounds.width - 16, height: l.frame.height)
         case .note:
             let l = label(row.title, size: small ? ListPanelLayout.Small.rowText : 13, color: .secondaryLabelColor)
             l.alignment = .center
@@ -613,8 +635,9 @@ private final class ListPopoverRowView: NSView {
                 addSubview(c)
                 right -= 18
             case .text(let s):
-                let l = label(s, size: 12, color: .tertiaryLabelColor)
-                l.frame.origin = NSPoint(x: right - l.frame.width, y: ((h - l.frame.height) / 2).rounded())
+                let l = label(s, size: 12, color: look == .add ? ListPanelInk.quiet : .tertiaryLabelColor), most = bounds.width * 0.42
+                fadeEnd(l, room: most)
+                l.frame = NSRect(x: right - min(most, l.frame.width), y: ((h - l.frame.height) / 2).rounded(), width: min(most, l.frame.width), height: l.frame.height)
                 right = l.frame.minX - 8
             case .count(let n):
                 let l = label("\(n)", size: 11, weight: .medium, color: .secondaryLabelColor)
@@ -640,7 +663,7 @@ private final class ListPopoverRowView: NSView {
                 }
             }
             let title = label(row.title, size: small ? ListPanelLayout.Small.rowText : ListPanelLayout.rowText, color: row.isDimmed ? ListPanelInk.faint : .labelColor)
-            let x: CGFloat = 32, th = title.frame.height, room = max(0, right - x)
+            let x: CGFloat = look == .add ? 34 : 32, th = title.frame.height, room = max(0, right - x)
             fadeEnd(title, room: row.detail.isEmpty ? room : room - min(row.detail.isEmpty ? 0 : room * 0.4, room) - 8)
             if row.detail.isEmpty {
                 title.frame = NSRect(x: x, y: ((h - th) / 2).rounded(), width: room, height: th)
@@ -682,12 +705,14 @@ private final class ListPopoverRowView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if row.kind == .separator {
-            fill.frame = CGRect(x: 0, y: ((bounds.height - 1) / 2).rounded(), width: bounds.width, height: 1)
+            let side: CGFloat = look == .add ? 10 : 0
+            fill.frame = CGRect(x: side, y: ((bounds.height - 1) / 2).rounded(), width: bounds.width - 2 * side, height: 1)
             fill.backgroundColor = ink.withAlphaComponent(ListPanelLayout.line).cgColor
         } else {
-            fill.frame = bounds.insetBy(dx: ListPanelLayout.pickInset, dy: ListPanelLayout.pickInset)
-            fill.backgroundColor = highlighted && row.view == nil
-                ? ink.withAlphaComponent(pressed ? ListPanelLayout.pressFill : ListPanelLayout.pickFill).cgColor : nil
+            let add = look == .add, inset = add ? 0 : ListPanelLayout.pickInset
+            let lit = add ? (dark ? 0.10 : 0.08) : ListPanelLayout.pickFill, down = add ? (dark ? 0.07 : 0.055) : ListPanelLayout.pressFill
+            fill.frame = bounds.insetBy(dx: inset, dy: inset)
+            fill.backgroundColor = highlighted && row.view == nil ? ink.withAlphaComponent(pressed ? down : lit).cgColor : nil
         }
         CATransaction.commit()
         buttons.forEach { $0.alphaValue = highlighted ? 1 : 0.55 }

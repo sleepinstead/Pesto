@@ -55,7 +55,7 @@ final class RiseHomeView: HomeDesignView {
     private lazy var customizeButton = GlyphButton("slider.horizontal.3", points: 14, label: "Customize New Tab") { [weak self] _ in self?.customize() }
     private let tipLabel = HomeTipView()
     /// Dia's tiles under the box: a new note.
-    private lazy var noteTile = AddTileView(.note, labelGap: 12) { [weak self] in self?.host?.designExtra(.newNote) }
+    private lazy var noteTile = HomeNoteTile { [weak self] in self?.host?.designExtra(.newNote) }
     /// False while the search's rows cover the extras under the sites: clicks go past them.
     private var extrasReachable = true
     /// Every extra the intro brings in and the search's rows push back.

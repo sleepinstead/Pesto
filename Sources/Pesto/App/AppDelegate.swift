@@ -2662,6 +2662,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             dialog.close()
             return
         }
+        // The Add menu says what each command would do now, and shows its keys: pressed with it open, they put it away first.
+        if let panel = main?.listPopover, panel.kind == "add" { panel.dismiss() }
         store.recordCommandUse(id)
         // A shortcut that moves the window to another tab closes the command bar over it, as Arc's does when the
         // focus moves (bug-1428): ⌘Y, ⌘1, ⌃Tab. One that works in the bar keeps it, and so does a space switch, which

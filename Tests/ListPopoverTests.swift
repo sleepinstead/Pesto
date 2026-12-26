@@ -28,6 +28,9 @@ enum ListPopoverTests {
         }
         siteMarksShowOnTheirGround()
         try menuOfCommands()
+        try addMenu()
+        arrowsLeaveThePointersButton()
+        aSpacePicksNothing()
         closesUnderADialog()
         closesOnEscapeAnywhere()
         opensByItself()
@@ -136,6 +139,175 @@ enum ListPopoverTests {
             }
             window.close()
         }
+    }
+
+    /// The Add menu: as tall as its rows, nothing picked until the arrows or the pointer pick it, every sticker, row and
+    /// button reached by the keys, and Esc clears what is typed before it closes.
+    @MainActor
+    private static func addMenu() throws {
+        typealias Add = ListPanelLayout.Add
+        let site = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { NSColor.systemOrange.setFill(); NSBezierPath(roundedRect: $0, xRadius: 8, yRadius: 8).fill(); return true }
+        func tab(_ title: String) -> SearchPanelList.Entry { .init(.open(UUID()), title: title, url: "https://\(title.lowercased()).example/a/long/address/that/goes/on") }
+        for dark in [true, false] {
+            var ran: [String] = []
+            let list = ListPopoverView(width: Add.width, search: ("Search or enter an address", ""), look: .add)
+            func fill(_ query: String, hasPage: Bool = true) {
+                list.set(AddPanelList.rows(query: query, facts: .init(hasPage: hasPage), open: [tab("Design"), tab("Roadmap"), tab("Photos")], visited: []).map { row in
+                    @MainActor func line(_ cells: [any ListPopoverCell], _ height: CGFloat, _ gap: CGFloat, _ top: CGFloat) -> ListPopover.Row {
+                        var r = ListPopover.Row()
+                        (r.cells, r.view, r.viewHeight) = (cells, AddCellsRow(cells, gap: gap, top: top), height)
+                        return r
+                    }
+                    switch row {
+                    case .tiles(let on): return line(AddPanelList.Tile.allCases.map { t in AddTileView(t, enabled: on.contains(t)) { ran.append(t.title) } }, Add.tiles, 4, 0)
+                    case .places: return line(AddPanelList.Place.allCases.map { p in AddPlaceButton(p) { ran.append(p.title) } }, Add.places, 6, 2)
+                    case .heading(let title): return .heading(title)
+                    case .separator: return .separator
+                    case .command(let c): return .init(title: c.title, symbol: c.symbol, trailing: c.action == "pinTab" ? .text("⌘D") : .none) { ran.append(c.title); return false }
+                    case .go(let typed, let isAddress): return .init(title: typed, symbol: "magnifyingglass", trailing: .text(isAddress ? "Open" : "Search")) { ran.append(typed); return false }
+                    case .beside(let e): return .init(title: e.title, icon: site) { ran.append(e.title); return false }
+                    case .entry(let e): return .init(title: e.title, icon: site, trailing: .text(e.url)) { ran.append(e.title); return false }
+                    }
+                }, keepingSelection: false)
+            }
+            list.onRun = { _ = $0.run?() }
+            var closed = false
+            list.onEscape = { closed = true }
+            list.onQuery = { fill(list.query) }
+            let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: list.width, height: 573), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            window.colorSpace = .sRGB
+            window.backgroundColor = dark ? NSColor(srgbRed: 0.13, green: 0.137, blue: 0.153, alpha: 1) : .white
+            window.contentView = list
+            func key(_ selector: Selector) { list.doCommand(by: selector) }
+            func views(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(views) }
+            func picked() -> [String] { views(list).compactMap { ($0 as? any ListPopoverCell)?.picked == true ? $0.accessibilityLabel() : nil } }
+            func shot(_ name: String) throws {
+                window.setContentSize(NSSize(width: list.width, height: list.wantedHeight))
+                list.layoutSubtreeIfNeeded()
+                guard let folder = ProcessInfo.processInfo.environment["PESTO_LIST_SNAPSHOTS"] else { return }
+                let image = list.bitmapImageRepForCachingDisplay(in: list.bounds)!
+                list.cacheDisplay(in: list.bounds, to: image)
+                try image.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: folder).appendingPathComponent("add-\(name)-\(dark ? "dark" : "light").png"))
+            }
+
+            fill("", hasPage: false)
+            try shot("blank")
+            key(#selector(NSResponder.moveDown(_:)))
+            key(#selector(NSResponder.moveRight(_:)))
+            expect(picked() == ["Note"], "a greyed Split View is passed over (\(picked()))")
+
+            fill("")
+            expect(list.wantedHeight == Add.height(beside: 3, commands: 7, separators: 3), "as tall as its rows (\(list.wantedHeight))")
+            expect(list.selected == nil && picked().isEmpty, "nothing is picked as it opens")
+            key(#selector(NSResponder.insertNewline(_:)))
+            expect(ran.isEmpty, "so Return does nothing")
+            key(#selector(NSResponder.moveDown(_:)))
+            key(#selector(NSResponder.moveRight(_:)))
+            key(#selector(NSResponder.moveRight(_:)))
+            expect(picked() == ["Note"], "the arrows go along the drawings (\(picked()))")
+            try shot("page")
+            key(#selector(NSResponder.insertNewline(_:)))
+            expect(ran == ["Note"], "Return presses the picked one (\(ran))")
+            for _ in 0..<11 { key(#selector(NSResponder.moveDown(_:))) }
+            expect(picked() == ["Import"], "down through the rows, in the same column (\(picked()))")
+            try shot("foot")
+            key(#selector(NSResponder.insertNewline(_:)))
+            key(#selector(NSResponder.moveUp(_:)))
+            key(#selector(NSResponder.insertNewline(_:)))
+            expect(ran == ["Note", "Import", "Reopen Closed Tab"] && picked().isEmpty, "then the row above (\(ran))")
+            for _ in 0..<11 { key(#selector(NSResponder.moveUp(_:))) }
+            expect(list.selected == nil, "up from the drawings is back in the field")
+            list.mouseExited(with: NSEvent())
+
+            let field = views(list).compactMap { $0 as? NSTextField }.first { $0.isEditable }!
+            field.stringValue = "design"
+            list.onQuery()
+            expect(list.selected == 0, "typing picks what Return opens")
+            try shot("typing")
+            key(#selector(NSResponder.moveDown(_:)))
+            key(#selector(NSResponder.insertNewline(_:)))
+            expect(ran.last == "Design", "the arrows go through what was found (\(ran))")
+            key(#selector(NSResponder.cancelOperation(_:)))
+            expect(!closed && list.query.isEmpty && list.wantedHeight == 573, "Esc clears what is typed")
+            key(#selector(NSResponder.cancelOperation(_:)))
+            expect(closed, "and closes the menu the second time")
+            window.close()
+        }
+        // Every act, part way: drawn whole, in the room it has.
+        for tile in AddPanelList.Tile.allCases {
+            var motion = StickerMotion(tile)
+            motion.play(now: 0)
+            for step in 1...60 {
+                motion.advance(to: Double(step) / 30)
+                let room = Int(AddTileView.room), w = 68 + 2 * room, h = 46 + 2 * room, image = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 68 + 2 * room, pixelsHigh: 46 + 2 * room, bitsPerSample: 8, samplesPerPixel: 4,
+                                                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+                NSGraphicsContext.saveGraphicsState()
+                let c = NSGraphicsContext(bitmapImageRep: image)!.cgContext
+                c.translateBy(x: 0, y: CGFloat(h))
+                c.scaleBy(x: 1, y: -1)
+                c.translateBy(x: CGFloat(room), y: CGFloat(room))
+                NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: true)
+                AddTileArt.draw(motion, dark: false)
+                NSGraphicsContext.restoreGraphicsState()
+                func ink(_ x: Int, _ y: Int) -> Bool { (image.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.05 }
+                expect(!(0..<w).contains { ink($0, 0) || ink($0, h - 1) } && !(0..<h).contains { ink(0, $0) || ink(w - 1, $0) }, "\(tile) is not cut off at \(step)/30 s")
+                expect((0..<h).contains { y in (0..<w).contains { ink($0, y) } }, "\(tile) is there at \(step)/30 s")
+            }
+        }
+    }
+
+    /// The Add menu's drawings, a row and its foot, in a window; and what is picked in it.
+    @MainActor
+    private static func smallAddMenu(ran: @escaping (String) -> Void) -> (window: NSWindow, list: ListPopoverView, foot: [AddPlaceButton], picked: () -> [String]) {
+        let list = ListPopoverView(width: ListPanelLayout.Add.width, search: ("Search or enter an address", ""), look: .add)
+        let tiles = AddPanelList.Tile.allCases.map { AddTileView($0, enabled: true) {} }, foot = AddPanelList.Place.allCases.map { AddPlaceButton($0) {} }
+        func line(_ cells: [any ListPopoverCell], _ height: CGFloat) -> ListPopover.Row {
+            var r = ListPopover.Row()
+            (r.cells, r.view, r.viewHeight) = (cells, AddCellsRow(cells, gap: 4), height)
+            return r
+        }
+        list.onQuery = { [weak list] in
+            list?.set([line(tiles, ListPanelLayout.Add.tiles), .init(title: "Pin Tab", symbol: "pin") { ran("Pin Tab"); return false }, line(foot, ListPanelLayout.Add.places)], keepingSelection: false)
+        }
+        list.onRun = { _ = $0.run?() }
+        let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: list.width, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = list
+        list.onQuery()
+        return (window, list, foot, { (tiles as [any ListPopoverCell] + foot).filter(\.picked).compactMap { $0.accessibilityLabel() } })
+    }
+
+    /// The arrows could not leave a button at the foot of the Add menu that the pointer rested on.
+    // promise: bug-2324
+    @MainActor
+    private static func arrowsLeaveThePointersButton() {
+        let (window, list, foot, picked) = smallAddMenu { _ in }
+        foot[0].mouseEntered(with: NSEvent())
+        expect(picked() == ["History"], "the pointer picks a button at the foot (\(picked()))")
+        list.doCommand(by: #selector(NSResponder.moveRight(_:)))
+        expect(picked() == ["Downloads"], "and the arrows go on from it, the pointer still there (\(picked()))")
+        foot[0].superview?.superview?.mouseMoved(with: NSEvent())
+        expect(picked() == ["History"], "until it moves again (\(picked()))")
+        foot[0].mouseExited(with: NSEvent())
+        expect(picked() == ["History"], "between two buttons the last one stays picked (\(picked()))")
+        window.close()
+    }
+
+    /// A space alone left the whole Add menu up with Pin Tab picked: Return pinned the page.
+    // promise: bug-2325
+    @MainActor
+    private static func aSpacePicksNothing() {
+        var ran: [String] = []
+        let (window, list, _, picked) = smallAddMenu { ran.append($0) }
+        list.subviews.compactMap { $0 as? NSTextField }.first { $0.isEditable }!.stringValue = " "
+        list.onQuery()
+        list.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        expect(list.selected == nil && ran.isEmpty, "a space alone picks nothing (\(ran))")
+        list.doCommand(by: #selector(NSResponder.moveDown(_:)))
+        expect(picked() == ["New Tab"], "and the arrows still go to the drawings (\(picked()))")
+        window.close()
     }
 
     /// 22 Dec 2026: New Space… from the menu bar opened its dialog with the search list still open behind it.

@@ -48,6 +48,29 @@ public enum ListPanelLayout {
         }
     }
 
+    /// The Add menu, narrow and tall: a field in a box, stickers, rows and four buttons at its foot.
+    public enum Add {
+        public static let width: CGFloat = 304
+        public static let corner: CGFloat = 16
+        public static let inset: CGFloat = 8
+        /// Under the button.
+        public static let gap: CGFloat = 8
+        public static let field: CGFloat = 36
+        public static let fieldText: CGFloat = 13.5
+        public static let search: CGFloat = inset + field + 8
+        public static let tiles: CGFloat = 80
+        public static let heading: CGFloat = 36
+        public static let headingCenter: CGFloat = 19
+        public static let row: CGFloat = 30
+        public static let rowCorner: CGFloat = 9
+        public static let separator: CGFloat = 13
+        public static let places: CGFloat = 58
+
+        public static func height(beside: Int, commands: Int, separators: Int) -> CGFloat {
+            search + tiles + (beside > 0 ? heading : 0) + CGFloat(beside + commands) * row + CGFloat(separators) * separator + places + inset
+        }
+    }
+
     /// A panel's height for its rows: `lists` holds each heading's row count, `tail` the rows under the line.
     public static func height(lists: [Int], tail: Int) -> CGFloat {
         search + lists.reduce(0) { $0 + heading + CGFloat($1) * row } + (tail > 0 ? separator + CGFloat(tail) * row : 0) + inset

@@ -926,30 +926,6 @@ extension ToolbarKeyboard {
     }
 }
 
-/// The ••• in the Add pop-up: tabs and notes of their own, then what the page itself can do. `done` runs before each.
-@MainActor
-enum AddMenu {
-    static func make(store: SidebarStore, ui: SidebarUIState, actions: SidebarActions, done: @escaping () -> Void) -> NSMenu {
-        let menu = NSMenu()
-        func command(_ title: String, _ id: String) {
-            menu.addItem(ToolbarMenuAction.item(title, shortcut: id) { done(); actions.performAction(id) })
-        }
-        let selected = store.selectedTabID(window: ui.windowID)
-        let notes = !store.isIncognito(space: store.focusedSpaceID(window: ui.windowID))
-        command("New Tab", "newTab")
-        if notes { command("New Note", "newNote") }
-        if let tab = selected.flatMap(store.item), !tab.isEmptyTab {
-            menu.addItem(.separator())
-            command("Pin or Unpin Tab", "pinTab")
-            command("Add to Favorites", "favoriteTab")
-            command("Copy URL", "copyURL")
-        }
-        menu.addItem(.separator())
-        menu.addItem(ToolbarMenuAction.item("Site Controls…") { done(); actions.showExtensionsMenu() })
-        return menu
-    }
-}
-
 private final class ToolbarMenuAction: NSObject {
     let run: () -> Void
     init(_ run: @escaping () -> Void) { self.run = run }
@@ -989,17 +965,18 @@ final class ToolbarGlyphButton: NSView {
         title.font = .systemFont(ofSize: 12, weight: .medium)
         title.textColor = ink
         restFill = fill
-        hover = fill.blended(withFraction: 0.13, of: ink) ?? fill
+        // Lighter under the pointer, on a light button and a dark one.
+        hover = NSColor(hex: (fill.usingColorSpace(.genericGray)?.whiteComponent ?? 1) > 0.5 ? "F0F0F0" : "3A3A3C")
         box.borderWidth = 0.75
         box.borderColor = NSColor.white.withAlphaComponent(0.48).cgColor
         refreshFill()
     }
-    /// The glyph in place of its own while what it opens is open (Add's, as in Dia).
-    var openSymbol: String? {
-        didSet {
-            guard openSymbol != oldValue, let shown, let symbol = openSymbol ?? shown.0 else { return }
-            imageView.image = SidebarSymbols.image(symbol, size: shown.2, weight: shown.5)
-        }
+    /// What it opens is open: Add's + stands as a ×.
+    var isOpen = false { didSet { if isOpen != oldValue { turnPlus() } } }
+    /// Add's + turns a quarter under the pointer.
+    private func turnPlus() {
+        guard pillLabel != nil else { return }
+        imageView.turn(to: AddButtonMotion.turn(hovered: hovering && enabled, open: isOpen), spring: Spring(duration: AddButtonMotion.response, bounce: 0))
     }
     private var tip: ArcTooltipAnchorView?
     private var enabled = true
@@ -1007,7 +984,13 @@ final class ToolbarGlyphButton: NSView {
     private var receivedMouseDown = false
     /// Arc turns the refresh arrow while it is pressed (NSImageView.pressTurn).
     private var turnsOnPress = false
-    private var hovering = false { didSet { if hovering != oldValue { refreshFill() } } }
+    private var hovering = false {
+        didSet {
+            guard hovering != oldValue else { return }
+            refreshFill(animated: pillLabel != nil)
+            turnPlus()
+        }
+    }
     private var shown: (String?, NSImage?, CGFloat, NSColor, Bool, NSFont.Weight)?
     private var hover = NSColor.white.withAlphaComponent(0.1)
     private var iconBox: NSSize?
@@ -1089,7 +1072,7 @@ final class ToolbarGlyphButton: NSView {
             shown = (symbol, image, iconSize, tint, enabled, weight)
             if let symbol {
                 imageView.imageScaling = .scaleNone
-                let glyph = SidebarSymbols.image(openSymbol ?? symbol, size: iconSize, weight: weight)
+                let glyph = SidebarSymbols.image(symbol, size: iconSize, weight: weight)
                 if animated, was != nil, was != symbol { imageView.swapSymbol(glyph) } else { imageView.image = glyph }
                 turnsOnPress = animated && symbol == "arrow.clockwise"
                 imageView.contentTintColor = tint
@@ -1131,10 +1114,14 @@ final class ToolbarGlyphButton: NSView {
             ?? NSRect(origin: iconOffset, size: NSSize(width: width, height: h))
     }
 
-    private func refreshFill() {
+    private func refreshFill(animated: Bool = false) {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         box.frame = hoverBox
+        if animated {
+            CATransaction.setDisableActions(false)
+            CATransaction.setAnimationDuration(0.15)
+        }
         box.backgroundColor = (hovering && enabled ? hover : restFill).cgColor
         CATransaction.commit()
     }
@@ -1159,7 +1146,9 @@ final class ToolbarGlyphButton: NSView {
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
     private func scaleForPress(_ on: Bool) {
-        guard scalesOnPress, let layer else { return }
+        guard let layer else { return }
+        if pillLabel != nil { return SidebarPressFill.scaleButton(layer, to: on ? AddButtonMotion.pressedScale : 1, animated: window != nil) }
+        guard scalesOnPress else { return }
         SidebarPressFill.scaleButton(layer, pressed: on, animated: window != nil)
     }
 
