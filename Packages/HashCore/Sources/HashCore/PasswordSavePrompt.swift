@@ -1,0 +1,64 @@
+import Foundation
+
+/// Chromium's "Save password?" prompt as Hash asks it: Arc 1.178's sheet with the key tile, in Arc's own words (bug-1513).
+/// Chromium shows its bubble hanging from a key icon in a toolbar Hash doesn't draw; the engine hands the prompt to the
+/// app instead (engine/chromium/hash/password_prompt.mm), as a dictionary with `Key`'s keys, and takes back an `Answer`.
+public struct PasswordSavePrompt: Equatable, Sendable {
+    /// The engine's dictionary keys.
+    public enum Key {
+        /// The site the password is for, as Chromium names its origin ("" for none).
+        public static let host = "host"
+        /// The username Chromium is about to save with it ("" for none).
+        public static let username = "username"
+    }
+
+    /// What the sheet answers, as Chromium's bubble does. Raw values are what the engine's hook reads.
+    public enum Answer: Int, Sendable {
+        /// Save: Chromium saves the password.
+        case save = 0
+        /// Not Now: it asks again on the site's next sign-in.
+        case notNow = 1
+        /// Never on This Site: Chromium stops asking for the site.
+        case never = 2
+        /// Closed without a choice, as the bubble's ✕ or its losing focus.
+        case dismissed = 3
+    }
+
+    public let host: String
+    public let username: String
+
+    public init(host: String, username: String = "") {
+        self.host = host
+        self.username = username
+    }
+
+    /// The engine's dictionary; nil when its host isn't text.
+    public init?(bridge: [String: Any]) {
+        guard let host = bridge[Key.host] as? String ?? (bridge[Key.host] == nil ? "" : nil) else { return nil }
+        self.init(host: host, username: bridge[Key.username] as? String ?? "")
+    }
+
+    /// Arc's title: "Save password for <host>?", or "Save this password?" without a host.
+    public var title: String {
+        host.isEmpty ? "Save this password?" : "Save password for \(host)?"
+    }
+
+    public static let message = "Hash fills it in next time."
+
+    /// The buttons' titles, in `actions`' order.
+    public static let buttons = ["Save", "Not Now", "Never on This Site"]
+
+    /// Save the default (Return) and Not Now the cancel (Esc).
+    public static let actions = [DialogAction(buttons[0]), DialogAction(buttons[1], role: .cancel),
+                                 DialogAction(buttons[2], role: .secondary)]
+
+    /// What the button at `button` in `actions` answers; nil (the sheet closed without one) is no answer.
+    public static func answer(button: Int?) -> Answer {
+        switch button {
+        case 0: return .save
+        case 1: return .notNow
+        case 2: return .never
+        default: return .dismissed
+        }
+    }
+}

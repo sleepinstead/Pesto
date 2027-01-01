@@ -1,0 +1,54 @@
+import HashCore
+import Foundation
+import Testing
+
+struct PasswordSavePromptTests {
+    /// Chromium's save prompt as the engine sends it: "Save password for <host>?", a line under it and three buttons.
+    @Test(.bug(id: "bug-1513"))
+    func theEnginesPromptReadsAsArcs() throws {
+        let prompt = try #require(PasswordSavePrompt(bridge: ["host": "the-internet.herokuapp.com", "username": "tomsmith"]))
+        #expect(prompt.host == "the-internet.herokuapp.com")
+        #expect(prompt.username == "tomsmith")
+        #expect(prompt.title == "Save password for the-internet.herokuapp.com?")
+        #expect(PasswordSavePrompt.message == "Hash fills it in next time.")
+        #expect(PasswordSavePrompt.buttons == ["Save", "Not Now", "Never on This Site"])
+    }
+
+    /// Without a host (a page of the browser's own, a file) Arc asks "Save this password?".
+    @Test(.bug(id: "bug-1513"))
+    func withoutAHostArcAsksPlainly() throws {
+        #expect(try #require(PasswordSavePrompt(bridge: ["host": ""])).title == "Save this password?")
+        #expect(try #require(PasswordSavePrompt(bridge: [:])).title == "Save this password?")
+    }
+
+    /// Whatever the engine sends that isn't text is left out rather than read as text.
+    @Test(.bug(id: "bug-1513"))
+    func aDictionaryOfTheWrongTypesReadsAsNothing() {
+        #expect(PasswordSavePrompt(bridge: ["host": 7]) == nil)
+        #expect(PasswordSavePrompt(bridge: ["host": "a.test", "username": 7])?.username == "")
+    }
+
+    /// The sheet's buttons in the order PasswordSavePrompt.buttons lists them answer as Chromium's bubble does: Save saves,
+    /// Not Now asks again, Never on This Site blocks the site; closed without a choice (its window went, or Chromium
+    /// took it back) is no answer at all, which Chromium counts as the bubble's ✕.
+    @Test(.bug(id: "bug-1513"))
+    func eachButtonAnswersAsChromiumsBubble() {
+        #expect(PasswordSavePrompt.answer(button: 0) == .save)
+        #expect(PasswordSavePrompt.answer(button: 1) == .notNow)
+        #expect(PasswordSavePrompt.answer(button: 2) == .never)
+        #expect(PasswordSavePrompt.answer(button: nil) == .dismissed)
+        #expect(PasswordSavePrompt.answer(button: 3) == .dismissed)
+        // The raw values the engine's hook reads (engine/chromium/hash/password_prompt.mm).
+        #expect([PasswordSavePrompt.Answer.save, .notNow, .never, .dismissed].map(\.rawValue) == [0, 1, 2, 3])
+    }
+
+    /// Save the default (Return) over Never on This Site and Not Now, the cancel (Esc).
+    @Test(.bug(id: "bug-1513"))
+    func neverStandsAboveTheOthers() {
+        let actions = DialogActions(PasswordSavePrompt.actions)
+        #expect(actions.buttons.map(\.title) == PasswordSavePrompt.buttons)
+        #expect(actions.key(at: 0) == "↩")
+        #expect(actions.key(at: 1) == "esc")
+        #expect(actions.rows == [[2], [1, 0]])
+    }
+}

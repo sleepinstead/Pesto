@@ -1,0 +1,191 @@
+import CoreGraphics
+import Foundation
+
+/// The springs the home page moves on, as SwiftUI's `spring(response:dampingFraction:)` (PeekControlLook.Spring turns
+/// one into Core Animation's stiffness and damping).
+public enum HomeMotion {
+    public typealias Spring = PeekControlLook.Spring
+    /// Most movement: the mark rising, panels, the list growing.
+    public static let smooth = Spring(response: 0.4, dampingFraction: 0.85)
+    /// Small, quick changes: a hover, a button coming alive.
+    public static let snappy = Spring(response: 0.2, dampingFraction: 0.9)
+    /// A touch of overshoot: tiles landing, a pill popping in.
+    public static let bouncy = Spring(response: 0.3, dampingFraction: 0.8)
+    /// A press going down.
+    public static let press = Spring(response: 0.12, dampingFraction: 1)
+    /// A press coming back up.
+    public static let release = Spring(response: 0.28, dampingFraction: 0.8)
+    /// How long apart tiles start when a row or grid comes in one after another.
+    public static let stagger: Double = 0.035
+    /// A pressed tile or button's scale.
+    public static let pressScale: CGFloat = 0.94
+
+    /// A value moving on a spring, stepped a frame at a time (the page's heights and widths, which lay out their
+    /// contents as they change).
+    public struct Value: Equatable, Sendable {
+        public var value: Double
+        public var velocity: Double = 0
+        public var target: Double
+
+        public init(_ value: Double) {
+            self.value = value
+            target = value
+        }
+
+        /// `dt` seconds on along `s`: the damped oscillator's own solution, so a long frame can't make it run away.
+        public mutating func advance(by dt: Double, on s: Spring) {
+            guard dt > 0 else { return }
+            let w0 = 2 * Double.pi / s.response
+            let z = min(max(s.dampingFraction, 0), 1)
+            let x0 = value - target
+            let v0 = velocity
+            if z < 1 {
+                let wd = w0 * (1 - z * z).squareRoot()
+                let b = (v0 + z * w0 * x0) / wd
+                let e = exp(-z * w0 * dt), c = cos(wd * dt), sn = sin(wd * dt)
+                value = target + e * (x0 * c + b * sn)
+                velocity = e * ((b * wd - z * w0 * x0) * c - (x0 * wd + z * w0 * b) * sn)
+            } else {
+                // Critically damped.
+                let b = v0 + w0 * x0
+                let e = exp(-w0 * dt)
+                value = target + (x0 + b * dt) * e
+                velocity = (b - w0 * (x0 + b * dt)) * e
+            }
+        }
+
+        /// Close enough to `target`, and slow enough, to stop drawing: within a hundredth of a point.
+        public var isSettled: Bool { abs(value - target) < 0.01 && abs(velocity) < 0.5 }
+
+        /// Jump to the target (Reduce Motion, or nothing on screen yet).
+        public mutating func snap() {
+            value = target
+            velocity = 0
+        }
+    }
+
+    /// How long a spring takes to settle within `epsilon` of its target, for CASpringAnimation's duration.
+    public static func settle(_ s: Spring, epsilon: Double = 0.001) -> Double {
+        let w0 = 2 * Double.pi / s.response
+        let z = min(max(s.dampingFraction, 0.05), 1)
+        return min(3, -log(epsilon) / (z * w0))
+    }
+}
+
+/// Rise's geometry: the bar's width steps with the card, the bar's top sits above the middle, the mark peeks out
+/// above the bar.
+public enum RiseLayout {
+    /// Whether what sits at that place on the page shows now: the search's rows cover what is under the box, also when the
+    /// typing starts before the page has come in (bug-2265).
+    public static func shows(underBox: Bool, searching: Bool) -> Bool { !(underBox && searching) }
+
+    /// The box at rest: one row, the field and the arrow at its end.
+    public static let barHeight: CGFloat = 61
+    /// Dia's box corner.
+    public static let barRadius: CGFloat = 19
+    /// The arrow's disc, and its room to the box's end.
+    public static let buttonHeight: CGFloat = 32
+    public static let buttonInset: CGFloat = 14
+    /// How much of the page over the bar the mark takes: its height, its gap to the bar and a little to spare.
+    public static let markAboveBar: CGFloat = HomeMark.height + HomeMark.gapToBar + 8
+
+    /// The box with `list` points of suggestions in it, the room under them included.
+    public static func barHeight(list: CGFloat) -> CGFloat {
+        list > 0 ? fieldRow + list : barHeight
+    }
+    /// The field's row at the box's top, its half point of rim with it.
+    public static let fieldRow: CGFloat = 60.5
+
+    public static func barWidth(cardWidth w: CGFloat) -> CGFloat {
+        let content: CGFloat = w < 708 ? (w <= 636 ? w - 20 : 616) : w < 1700 ? 652 : 774
+        return max(0, min(content, w - 28))
+    }
+
+    /// The bar's top in a card `height` tall (top-left origin): 158 pt above the middle, never above 100 pt, then 38 pt
+    /// lower and a point more.
+    public static func barTop(cardHeight h: CGFloat) -> CGFloat {
+        max(h / 2 - 158, 100) + 38 + 1
+    }
+
+    public static func barFrame(cardWidth w: CGFloat, cardHeight h: CGFloat) -> CGRect {
+        let bw = barWidth(cardWidth: w)
+        return CGRect(x: max(w / 2 - bw / 2, 14) + 1, y: barTop(cardHeight: h), width: bw, height: barHeight)
+    }
+
+    /// The sites visited most: small cards in one row under the bar, as many as fit.
+    public static let siteSize = CGSize(width: 84, height: 86)
+    public static let siteGap: CGFloat = 8
+    /// From the bar's resting bottom to the row's top.
+    public static let barToSites: CGFloat = 34
+    /// When the first site card sets off (seconds from the light's first frame), just after the mark;
+    /// the others follow HomeMotion.stagger apart.
+    public static let sitesDelay: Double = 0.3
+    /// The row is never wider than eight cards, nor closer than 24 pt to the card's sides.
+    public static let sitesMaxWidth: CGFloat = 728
+
+    /// The site cards' frames in a card `w`×`h` (top-left origin): one row centred under the bar's resting frame, up to
+    /// FrequentSites.limit and as many as fit across; none when the row wouldn't fit under the bar with 16 pt to spare.
+    public static func siteFrames(cardWidth w: CGFloat, cardHeight h: CGFloat, count: Int) -> [CGRect] {
+        let bar = barFrame(cardWidth: w, cardHeight: h)
+        let top = bar.maxY + barToSites
+        guard count > 0, top + siteSize.height + 16 <= h else { return [] }
+        let across = min(w - 48, sitesMaxWidth)
+        let fit = max(0, Int(((across + siteGap) / (siteSize.width + siteGap)).rounded(.down)))
+        let n = min(count, fit, FrequentSites.limit)
+        let rowW = CGFloat(n) * siteSize.width + CGFloat(max(0, n - 1)) * siteGap
+        let x0 = ((w - rowW) / 2).rounded()
+        return (0..<n).map { CGRect(x: x0 + CGFloat($0) * (siteSize.width + siteGap), y: top, width: siteSize.width, height: siteSize.height) }
+    }
+}
+
+extension RiseLayout {
+    /// Dia's tiles under the box, where the sites would be: a sticker centred 68 pt under the box, its name 116 pt under.
+    public static let tileSize = CGSize(width: 123, height: 91)
+    public static let barToTiles: CGFloat = 33
+
+    /// The Default Browser bar at the foot, clear of the corner button on both sides; nil on a card too narrow for its
+    /// buttons and a readable line (`least`), or too short to clear what stands over it (`above`, its lowest edge).
+    public static func footBar(cardWidth w: CGFloat, cardHeight h: CGFloat, wants: CGFloat, least: CGFloat, above: CGFloat) -> CGRect? {
+        let room = w - (18 + 32 + 10) * 2, height: CGFloat = 32, top = h - 18 - height
+        guard room >= least, top >= above + 8 else { return nil }
+        let width = min(wants, room)
+        return CGRect(x: ((w - width) / 2).rounded(.down), y: top, width: width, height: height)
+    }
+
+    /// The New Note tile in a card `w`×`h`, centred; nil when the row of sites has its place or the card is too short.
+    public static func noteTile(cardWidth w: CGFloat, cardHeight h: CGFloat, sites: Int) -> CGRect? {
+        let bar = barFrame(cardWidth: w, cardHeight: h)
+        let top = bar.maxY + barToTiles
+        guard sites == 0, top + tileSize.height + 16 <= h else { return nil }
+        return CGRect(x: (bar.midX - tileSize.width / 2).rounded(), y: top, width: tileSize.width, height: tileSize.height)
+    }
+}
+
+/// The ravioli on the home page.
+public enum HomeMark {
+    /// The ravioli over the search box: its height, and its distance to the box.
+    public static let height: CGFloat = 63
+    public static let gapToBar: CGFloat = 39
+    /// As wide as resources/brand/ravioli.png (512 x 467) is at that height.
+    public static var width: CGFloat { (height * 512 / 467).rounded() }
+
+    /// The space's colour as the page's light, the mark and the selected row take it (hue, saturation, brightness,
+    /// 0...1, from sRGB): pushed to 0.35–0.75 saturation and at least 0.68 brightness, so a navy or muted space still
+    /// reads as a colour. A grey, black or white space has no hue to push (macOS reports red), so the push fades in over
+    /// the first 0.06 of the colour's chroma: a black space keeps a grey mark and a white light (10 Dec 2026, a
+    /// pink C on #1A1A1A).
+    public static func vivid(red: Double, green: Double, blue: Double) -> (hue: Double, saturation: Double, brightness: Double) {
+        let hi = max(red, green, blue), lo = min(red, green, blue), chroma = hi - lo
+        var hue = 0.0
+        if chroma > 0 {
+            if hi == red { hue = (green - blue) / chroma } else if hi == green { hue = (blue - red) / chroma + 2 } else { hue = (red - green) / chroma + 4 }
+            hue /= 6
+            if hue < 0 { hue += 1 }
+        }
+        let saturation = hi > 0 ? chroma / hi : 0
+        let pushed = min(0.75, max(0.35, saturation)) * min(1, chroma / neutralChroma)
+        return (hue, pushed, max(0.68, hi))
+    }
+    /// How much chroma (the channels' spread) a colour needs before the push to a vivid colour is whole.
+    public static let neutralChroma = 0.06
+}

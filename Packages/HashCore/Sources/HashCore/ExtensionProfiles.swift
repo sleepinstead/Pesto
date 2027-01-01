@@ -1,0 +1,86 @@
+import Foundation
+
+/// extension-profiles.json: the Chromium profile folders ("Default", "Profile <id>") each folder in
+/// Extensions/ loads in, by folder name. Chromium loads those folders with --load-extension, which
+/// installs them in every profile; Hash's engine skips a profile the list leaves out
+/// (--hash-load-extension-profiles, patches/extension-profiles.patch), so such an extension is not installed there at all. A folder
+/// with no list loads in every profile, as every one did before bug-131. The import fills it
+/// from the browser profiles that had the extension, as Arc keeps extensions per profile.
+public struct ExtensionProfiles: Codable, Equatable, Sendable {
+    public var folders: [String: [String]]
+
+    public init(folders: [String: [String]] = [:]) {
+        self.folders = folders
+    }
+
+    /// The profile folders `folder` loads in; nil for every profile.
+    public func profiles(ofFolder folder: String) -> Set<String>? { folders[folder].map(Set.init) }
+
+    public func loads(folder: String, inProfile profile: String) -> Bool { profiles(ofFolder: folder)?.contains(profile) ?? true }
+
+    /// An extension imported into `folder` for `profiles` (nil: every profile). A folder that was
+    /// already there without a list keeps loading everywhere; one with a list gets the new profiles too.
+    public mutating func add(folder: String, profiles: Set<String>?, folderExisted: Bool) {
+        if folderExisted && folders[folder] == nil { return }
+        guard let profiles else { folders[folder] = nil; return }
+        folders[folder] = profiles.union(folders[folder] ?? []).sorted()
+    }
+
+    public mutating func remove(folder: String) { folders[folder] = nil }
+
+    /// --hash-load-extension-profiles for the --load-extension `folders` in that order: each one's
+    /// profiles joined by "|", "*" for every profile. nil when every folder loads everywhere.
+    /// `containers`: tab containers' folders, which load a folder any profile loads (a container is one folder for every
+    /// space, whatever its profile).
+    public func commandLineValue(forFolders names: [String], containers: [String] = []) -> String? {
+        let values = names.map { name in folders[name].map { list in Array(Set(list.isEmpty ? [] : list + containers)).sorted().joined(separator: "|") } ?? "*" }
+        return values.allSatisfy { $0 == "*" } ? nil : values.joined(separator: ",")
+    }
+
+    public init(from decoder: Decoder) throws {
+        folders = try decoder.singleValueContainer().decode([String: [String]].self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(folders)
+    }
+}
+
+/// Where an import from a browser with profiles lands in Hash's profiles (bug-131). Arc binds
+/// each space to a Chromium profile in its `User Data` folder; the import gives each of those but
+/// Default a Hash profile, and what came from a source profile (sign-ins, pins, extensions) goes
+/// to that Hash profile. Source profiles no imported space uses go to Default, where everything
+/// went before.
+public struct ImportProfileMap: Equatable, Sendable {
+    /// Hash's profile folder by source profile folder, for the source profiles of imported spaces.
+    public var folders: [String: String]
+
+    public init(folders: [String: String] = [:]) {
+        self.folders = folders
+    }
+
+    public func hashFolder(forSource source: String?) -> String { source.flatMap { folders[$0] } ?? "Default" }
+
+    /// True when the import put a space on a profile of its own.
+    public var bindsProfiles: Bool { folders.values.contains { $0 != "Default" } }
+
+    /// The Hash profiles an extension the source had in `sources` loads in: nil (every profile)
+    /// when the import bound no profiles, or when that is every profile Hash has (`allFolders`).
+    public func extensionProfiles(sources: Set<String>, allFolders: Set<String>) -> Set<String>? {
+        guard bindsProfiles else { return nil }
+        let targets = Set(sources.map { hashFolder(forSource: $0) })
+        if targets.isEmpty { return nil }
+        return allFolders.isSubset(of: targets) ? nil : targets
+    }
+
+    /// Arc's `profile` of a space: `{"custom": {"_0": {"directoryBasename": "Profile 2", …}}}`, or
+    /// `{"default": true}` for the Default profile (nil). Only a "Profile <n>" folder name counts:
+    /// it is read as a path under Arc's User Data.
+    public static func arcProfileFolder(_ profile: Any?) -> String? {
+        guard let custom = (profile as? [String: Any])?["custom"] as? [String: Any],
+              let folder = (custom["_0"] as? [String: Any])?["directoryBasename"] as? String,
+              folder.hasPrefix("Profile "), !folder.contains("/"), !folder.contains("..") else { return nil }
+        return folder
+    }
+}

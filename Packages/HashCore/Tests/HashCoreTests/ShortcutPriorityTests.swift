@@ -1,0 +1,229 @@
+import HashCore
+import Foundation
+import Testing
+
+/// Arc's choice per shortcut of who gets its keys, Hash or the page (bug-374).
+struct ShortcutPriorityTests {
+    static let command = KeyChord.Modifiers.command.rawValue
+
+    /// keybindings.json stores Arc's own values, and the pop-up shows Arc's names with Hash for Arc.
+    @Test(.bug(id: "bug-374"))
+    func arcsValuesNamesAndWording() {
+        #expect(ShortcutPriority.allCases.map(\.rawValue) == ["overrideWebView", "promptAfterConsumedByWebView", "low"])
+        #expect(ShortcutPriority.allCases.map(\.title) == ["Prefer Hash", "Use Both", "Prefer Websites"])
+        #expect(ShortcutPriority.preferHash.subtitle == "Hash gets the keys.")
+        #expect(ShortcutPriority.useBoth.subtitle == "Press once for the website, twice for Hash.")
+        #expect(ShortcutPriority.preferWebsites.subtitle == "The website gets the keys.")
+    }
+
+    /// Prefer Hash takes the key before the page sees it; Prefer Websites never does (the page gets it,
+    /// and Hash only what it leaves); Use Both only the repeat of a press the page kept.
+    @Test(.bug(id: "bug-374"))
+    func whoTakesTheKeyBeforeThePage() {
+        #expect(ShortcutPriority.preferHash.takesBeforePage())
+        #expect(ShortcutPriority.preferHash.takesBeforePage(repeatOffered: true))
+        #expect(!ShortcutPriority.preferWebsites.takesBeforePage())
+        #expect(!ShortcutPriority.preferWebsites.takesBeforePage(repeatOffered: true))
+        #expect(!ShortcutPriority.useBoth.takesBeforePage())
+        #expect(ShortcutPriority.useBoth.takesBeforePage(repeatOffered: true))
+    }
+
+    /// Until the user picks, an action Arc has starts at Arc's priority (bug-2135); Hash's own keep what they did
+    /// before the choice: the reserved ones prefer Hash, everything else prefers websites.
+    @Test(.bug(id: "bug-374"), arguments: [
+        ("newTab", ShortcutPriority.preferHash), ("closeTab", .preferHash), ("editURL", .preferHash), ("toggleSidebar", .useBoth),
+        ("item1", .preferWebsites), ("item9", .preferWebsites), ("profile3", .preferWebsites),
+        ("nextProfile", .preferWebsites), ("find", .preferWebsites), ("reload", .preferWebsites), ("goBack", .preferWebsites),
+        ("pinTab", .useBoth), ("item10", .preferWebsites), ("someFutureAction", .preferWebsites),
+    ])
+    func defaultsAreTodaysBehaviour(action: String, priority: ShortcutPriority) {
+        #expect(ShortcutPriority.defaultPriority(for: action) == priority)
+    }
+
+    /// Each shortcut starts where Arc 1.178's Settings ▸ Shortcuts has it, read row by row in Arc on 19 Dec 2026
+    /// (bug-2135). Go Back and Forward stay Prefer Websites: Hash gives an action one priority, and Arc's
+    /// alternate keys (⌘← and ⌘→, which move the caret in a text field) prefer websites.
+    @Test(.bug(id: "bug-2135"), arguments: [
+        // Use Both in Arc
+        ("toggleSidebar", ShortcutPriority.useBoth), ("toggleToolbar", .useBoth), ("addSplitView", .useBoth),
+        ("closeSplitPane", .useBoth), ("devTools", .useBoth), ("inspectElement", .useBoth), ("pinTab", .useBoth),
+        ("print", .useBoth), ("viewSource", .useBoth), ("joinNextMeeting", .useBoth), ("toggleDeveloperMode", .useBoth),
+        ("revealTab", .useBoth),
+        // Prefer Arc in Arc
+        ("newTab", .preferHash), ("newWindow", .preferHash), ("newIncognitoWindow", .preferHash), ("newLittleWindow", .preferHash),
+        ("closeTab", .preferHash), ("closeWindow", .preferHash), ("reopenClosedTab", .preferHash), ("editURL", .preferHash),
+        ("nextTab", .preferHash), ("previousTab", .preferHash), ("recentTab", .preferHash), ("recentTabBackward", .preferHash),
+        ("copyURL", .preferHash), ("copyURLMarkdown", .preferHash), ("copyURLQuote", .preferHash),
+        // Prefer Websites in Arc
+        ("item1", .preferWebsites), ("item8", .preferWebsites), ("item9", .preferWebsites), ("profile1", .preferWebsites),
+        ("profile9", .preferWebsites), ("nextProfile", .preferWebsites), ("previousProfile", .preferWebsites),
+        ("settings", .preferWebsites), ("newBlankWindow", .preferWebsites), ("jsConsole", .preferWebsites),
+        ("openLibrary", .preferWebsites), ("clearToday", .preferWebsites), ("viewArchive", .preferWebsites),
+        ("find", .preferWebsites), ("reload", .preferWebsites), ("zoomIn", .preferWebsites), ("splitPane1", .preferWebsites),
+        ("goBack", .preferWebsites), ("goForward", .preferWebsites),
+    ])
+    func defaultsAreArcs(action: String, priority: ShortcutPriority) {
+        #expect(ShortcutPriority.defaultPriority(for: action) == priority)
+    }
+
+    /// Copy URL is Hash's first, like Arc's: Google Docs takes ⇧⌘C for its word count.
+    @Test(.bug(id: "bug-194"))
+    func copyURLPrefersHash() {
+        #expect(ShortcutPriority.defaultPriority(for: "copyURL") == .preferHash)
+        #expect(ShortcutPriority.defaultPriority(for: "copyURLMarkdown") == .preferHash)
+        #expect(KeyBindingOverrides().priority(for: "copyURL") == .preferHash)
+    }
+
+    // MARK: Use Both
+
+    /// The page keeps the first press: Hash offers the shortcut, and the next press is Hash's.
+    @Test(.bug(id: "bug-374"))
+    func useBothTakesTheSecondPressThePageKept() {
+        var presses = UseBothPresses()
+        let r1 = presses.beforePage("find", at: 10)
+        #expect(!r1)
+        let r2 = presses.pageKept("find", pressedAt: 10, now: 10.5, offerTime: 4.85)
+        #expect(r2)
+        let r3 = presses.beforePage("find", at: 12)
+        #expect(r3)
+        // The offer is spent: a third press goes to the page again.
+        let r4 = presses.beforePage("find", at: 13)
+        #expect(!r4)
+    }
+
+    /// The page leaves the press alone: it comes back, Hash runs it, and nothing is offered.
+    @Test(.bug(id: "bug-374"))
+    func useBothPressThePageLeftIsNotOffered() {
+        var presses = UseBothPresses()
+        let r5 = presses.beforePage("find", at: 10)
+        #expect(!r5)
+        presses.pageLeft("find")
+        let r6 = presses.pageKept("find", pressedAt: 10, now: 10.5, offerTime: 4.85)
+        #expect(!r6)
+        let r7 = presses.beforePage("find", at: 11)
+        #expect(!r7)
+    }
+
+    /// A slow page hands the press back after Hash offered it: Hash ran it then, so the offer goes.
+    @Test(.bug(id: "bug-374"))
+    func useBothLateAnswerDropsTheOffer() {
+        var presses = UseBothPresses()
+        _ = presses.beforePage("find", at: 10)
+        let r8 = presses.pageKept("find", pressedAt: 10, now: 10.5, offerTime: 4.85)
+        #expect(r8)
+        presses.pageLeft("find")
+        let r9 = presses.beforePage("find", at: 11)
+        #expect(!r9)
+    }
+
+    /// The "again" toast comes as soon as the page has had a moment to hand the press back, as Arc's does,
+    /// not half a second later (bug-2135).
+    @Test(.bug(id: "bug-2135"))
+    func useBothOffersWithinAFifthOfASecond() {
+        #expect(UseBothPresses.offerAfter <= 0.2)
+        var presses = UseBothPresses()
+        _ = presses.beforePage("toggleSidebar", at: 10)
+        let kept = presses.pageKept("toggleSidebar", pressedAt: 10, now: 10 + UseBothPresses.offerAfter, offerTime: 4.85)
+        #expect(kept)
+    }
+
+    /// The toast says what the next press does, with the keys at its end (bug-2135).
+    @Test(.bug(id: "bug-2135"), arguments: [
+        ("Hide Sidebar", "Press again to hide the sidebar ⌘S"),
+        ("Settings…", "Press again for Settings ⌘S"),
+        ("Find…", "Press again for Find ⌘S"),
+    ])
+    func useBothToastSaysWhatTheNextPressDoes(action: String, text: String) {
+        #expect(UseBothPresses.again(action, keys: "⌘S").spoken == text)
+    }
+
+    /// A slow page that hands the press back after the toast came: Hash ran the shortcut, so the
+    /// toast that offered it goes as well (bug-2135).
+    @Test(.bug(id: "bug-2135"))
+    func useBothLateAnswerTakesTheToastAway() {
+        var presses = UseBothPresses()
+        _ = presses.beforePage("find", at: 10)
+        let early = presses.pageLeft("find")
+        #expect(!early)
+        _ = presses.beforePage("find", at: 11)
+        _ = presses.pageKept("find", pressedAt: 11, now: 11.2, offerTime: 4.85)
+        let late = presses.pageLeft("find")
+        #expect(late)
+        let again = presses.pageLeft("find")
+        #expect(!again)
+    }
+
+    /// The offer ends with the toast, is for that shortcut only, and a held key's repeats aren't presses.
+    @Test(.bug(id: "bug-374"))
+    func useBothOfferIsForThatShortcutWhileItStands() {
+        var presses = UseBothPresses()
+        _ = presses.beforePage("find", at: 10)
+        _ = presses.pageKept("find", pressedAt: 10, now: 10.5, offerTime: 5)
+        let r10 = presses.beforePage("find", at: 10.6, isRepeat: true)
+        #expect(!r10)
+        let r11 = presses.beforePage("reload", at: 11)
+        #expect(!r11)
+        let r12 = presses.beforePage("find", at: 15.5)
+        #expect(r12)
+
+        var late = UseBothPresses()
+        _ = late.beforePage("find", at: 10)
+        _ = late.pageKept("find", pressedAt: 10, now: 10.5, offerTime: 5)
+        let r13 = late.beforePage("find", at: 15.6)
+        #expect(!r13)
+    }
+
+    /// Only the check for the press that's waiting counts: an earlier press's check finds a newer one waiting.
+    @Test func useBothCheckIsForItsOwnPress() {
+        var presses = UseBothPresses()
+        _ = presses.beforePage("find", at: 10)
+        _ = presses.beforePage("find", at: 10.2)
+        let r14 = presses.pageKept("find", pressedAt: 10, now: 10.5, offerTime: 4.85)
+        #expect(!r14)
+        let r15 = presses.pageKept("find", pressedAt: 10.2, now: 10.7, offerTime: 4.85)
+        #expect(r15)
+    }
+
+    // MARK: keybindings.json
+
+    static let w = [KeyChord(key: "w", modifiers: command)]
+    static let f = [KeyChord(key: "f", modifiers: command)]
+
+    /// Picking a priority keeps the action's shortcuts in the file to carry it; picking the default
+    /// again over default shortcuts drops the action, so its Reset turns off.
+    @Test(.bug(id: "bug-374"))
+    func pickingAndUnpickingAPriority() {
+        var o = KeyBindingOverrides()
+        o.setPriority(.preferWebsites, for: "closeTab", current: Self.w, defaults: Self.w)
+        #expect(o.priority(for: "closeTab") == .preferWebsites)
+        #expect(o.shortcuts["closeTab"] == Self.w)
+        o.setPriority(.preferHash, for: "closeTab", current: Self.w, defaults: Self.w)
+        #expect(o == KeyBindingOverrides())
+
+        // A shortcut the user recorded stays when the priority goes back to the default.
+        let mine = [KeyChord(key: "k", modifiers: Self.command)]
+        o.setPriority(.useBoth, for: "find", current: mine, defaults: Self.f)
+        o.setPriority(.preferWebsites, for: "find", current: mine, defaults: Self.f)
+        #expect(o.shortcuts["find"] == mine && o.priorities["find"] == nil)
+
+        // No shortcut, no keys to give: nothing to store.
+        o.setPriority(.preferHash, for: "share", current: [], defaults: [])
+        #expect(o.priorities["share"] == nil && o.shortcuts["share"] == nil)
+    }
+
+    /// The priority rides on every chord of its action, and the file a Hash without the choice reads
+    /// (`[String: [KeyChord]]`) still loads the same shortcuts from it.
+    @Test(.bug(id: "bug-374"))
+    func priorityRidesOnTheChords() throws {
+        let tab = [KeyChord(key: KeyChord.tab, modifiers: KeyChord.Modifiers.control.rawValue),
+                   KeyChord(key: "]", modifiers: Self.command | KeyChord.Modifiers.shift.rawValue)]
+        let o = KeyBindingOverrides(shortcuts: ["nextTab": tab, "newTab": [KeyChord(key: "t", modifiers: Self.command)]],
+                                    priorities: ["nextTab": .useBoth])
+        let data = try JSONEncoder().encode(o)
+        let file = try #require(JSONSerialization.jsonObject(with: data) as? [String: [[String: Any]]])
+        #expect(file["nextTab"]?.map { $0["priority"] as? String } == ["promptAfterConsumedByWebView", "promptAfterConsumedByWebView"])
+        #expect(file["newTab"]?.first?["priority"] == nil)
+        #expect(try JSONDecoder().decode([String: [KeyChord]].self, from: data) == o.shortcuts)
+        #expect(try JSONDecoder().decode(KeyBindingOverrides.self, from: data) == o)
+    }
+}

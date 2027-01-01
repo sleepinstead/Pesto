@@ -1,0 +1,12 @@
+diff --git a/third_party/blink/renderer/bindings/scripts/generate_bindings.py b/third_party/blink/renderer/bindings/scripts/generate_bindings.py
+--- a/third_party/blink/renderer/bindings/scripts/generate_bindings.py
++++ b/third_party/blink/renderer/bindings/scripts/generate_bindings.py
+@@ -123,7 +123,7 @@
+         enable_code_generation_tracing=options.enable_code_generation_tracing,
+     )
+ 
+-    task_queue = bind_gen.TaskQueue(single_process=options.single_process)
++    task_queue = bind_gen.TaskQueue(single_process=True)
+ 
+     for task in options.tasks:
+         dispatch_table[task](task_queue)

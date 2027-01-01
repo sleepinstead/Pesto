@@ -1,0 +1,51 @@
+import AppKit
+import HashEngine
+
+/// File ▸ Install Page as App… (bug-470): the page in front becomes an app of its own, with a window, a Dock
+/// icon and a ⌘-Tab entry, on the page's profile. Any site installs, as with Safari's Add to Dock: the engine reads
+/// the site's manifest when it has one, and otherwise the page's title and icon. The sheet asks for the name.
+@MainActor
+extension PageCommands {
+    static func installApp(_ host: PageCommandHost) {
+        guard let b = host.commandBrowser, let window = host.commandWindow, let page = host.commandPage else { return }
+        guard page.url.hasPrefix("http://") || page.url.hasPrefix("https://") else {
+            host.showCommandToast(.onlyWebsitesInstall, action: nil)
+            return
+        }
+        b.prepareAppInstall { [weak host, weak window, weak b] info in
+            MainActor.assumeIsolated {
+                guard let host, let window, let b else { return }
+                guard let info else {
+                    HashLog.note("install app: the engine can't install \(page.url)")
+                    host.showCommandToast(.cannotInstall, action: nil)
+                    return
+                }
+                let read = info["name"] as? String ?? page.title
+                let suggested = WebAppName.suggested(title: read, url: info["startURL"] as? String ?? page.url)
+                HashLog.note("install app: \(info["hasManifest"] as? Bool == true ? "manifest" : "no manifest"), name \"\(read)\" → \"\(suggested)\", scope \(info["scope"] as? String ?? "?")")
+                ask(name: suggested, icon: (info["icon"] as? Data).flatMap(NSImage.init(data:)), over: window) { name in
+                    b.finishAppInstall(named: name) { appID in
+                        MainActor.assumeIsolated {
+                            guard let name else { return }
+                            HashLog.note("install app: \(appID.map { "installed \($0)" } ?? "failed") as \"\(name)\"")
+                            host.showCommandToast(appID == nil ? .notInstalled(name) : .installed(name), action: nil)
+                            guard let appID else { return }
+                            // Opened at once, as Chrome and Safari open a site they just made an app.
+                            _ = HashEngineRuntime.launchApp(appID, profilePath: b.profilePath)
+                            InstalledApps.shared.reload()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The sheet: the app's icon, its name to edit, Install and Cancel. `done` gets the cleaned name, or nil.
+    private static func ask(name: String, icon: NSImage?, over window: NSWindow, done: @escaping (String?) -> Void) {
+        let dialog = AppDialog(title: "Install Page as App",
+                               message: "It gets its own window and an icon in the Dock.",
+                               actions: [DialogAction("Install"), .cancel], input: name, inputLabel: "Name", requiresInput: true,
+                               picture: icon.map(DialogPicture.image) ?? .glyph(.install))
+        dialog.present(over: window) { done($0 == .alertFirstButtonReturn ? WebAppName.cleaned(dialog.input ?? "") : nil) }
+    }
+}

@@ -1,0 +1,100 @@
+#!/bin/bash
+# Builds Hash.app on the prebuilt engine and puts it in the project's root.
+#   scripts/build.sh            optimised, as it ships
+#   scripts/build.sh debug      faster to build; the view tests in Tests/harnesses link to its objects
+#   scripts/build.sh … --stage  leaves the app in its build folder and prints the path (last line)
+# HASH_VERSION overrides the VERSION file. HASH_GOOGLE_API_KEY turns on Safe Browsing (docs/releasing.md).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+CONFIG=release STAGE_ONLY=0
+for arg in "$@"; do
+  case "$arg" in
+    debug|release) CONFIG="$arg" ;;
+    --stage) STAGE_ONLY=1 ;;
+    *) echo "usage: scripts/build.sh [debug|release] [--stage]" >&2; exit 2 ;;
+  esac
+done
+VERSION="${HASH_VERSION:-$(cat VERSION)}"
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "Not a version: $VERSION" >&2; exit 2; fi
+export HASH_ENGINE_FRAMEWORKS="${HASH_ENGINE_FRAMEWORKS:-$PWD/vendor/engine}"
+ENGINE="$HASH_ENGINE_FRAMEWORKS/Hash Chromium.framework"
+[ -x "$ENGINE/Hash Chromium" ] || scripts/fetch-engine.sh
+source scripts/swift-sdk-args.sh
+STAGE="$(mktemp -d "$PWD/build/compat-XXXXXXXX")"
+# The translated sources and their objects stay here between builds, so only what changed is compiled again.
+WORK="$PWD/build/existing"
+DONE=0
+# A build that fails takes its folder with it.
+trap '[[ "$DONE" == 1 ]] || rm -rf "$STAGE"' EXIT
+echo "$STAGE"
+mkdir -p "$STAGE/Packages/HashCore/Sources" "$WORK"
+cp -cRp Packages/HashCore/Sources/HashCore "$STAGE/Packages/HashCore/Sources/"
+cp -cRp Sources Package.swift "$STAGE/"
+ln -sfn "$PWD/vendor" "$WORK/vendor"
+# The prebuilt engine's names are three letters long where the sources have four: PstBrowser for HashBrowser.
+python3 - "$STAGE" <<'PY'
+import pathlib,re,sys
+root=pathlib.Path(sys.argv[1])
+header=root/'Sources/HashEngine/include/HashEngine.h'
+pattern=r'\bHash[A-Z]\w*'
+names=set(re.findall(pattern,header.read_text()))-{'HashEngine','HashCore','HashBrowserApplication'}
+for base in [root/'Sources',root/'Packages']:
+    for p in base.rglob('*'):
+        if p.suffix not in {'.swift','.h','.m'}: continue
+        s=p.read_text()
+        t=re.sub(pattern,lambda m:'Pst'+m[0][4:] if m[0] in names else m[0],s)
+        t=t.replace('Hash Framework','Hash Chromium').replace('isEaselCapture','isAgent').replace('initEaselCaptureWithURL','initAgentWithURL')
+        t=re.sub(r'Hash\.(?=autoPictureInPicture|discard|getFreezingState|getHistory|getProcessInfo|installFromWebStore|load\b|mediaSession|pauseMedia|reclaimMemory|setFreezingVote)','Pst.',t)
+        t=t.replace('HashStartup.configure()', '''for key in ["DATA_DIR", "TEST_BACKGROUND", "TEST_PASTEBOARD", "AUTH_SERVER_ALLOWLIST"] {
+    if let value = ProcessInfo.processInfo.environment["HASH_" + key] {
+        setenv("PST_" + key, value, 1)
+    }
+}
+HashStartup.configure()''')
+        if p.name=='SafeStorage.swift':
+            # This prebuilt Chromium uses the Chromium account under a custom service.
+            t=t.replace('Hash Safe Storage','Hash Browser Key').replace('static let account = "Hash"', 'static let account = "Chromium"')
+        if t!=s:p.write_text(t)
+p=root/'Package.swift'
+p.write_text(p.read_text().replace('"Hash Framework"','"Hash Chromium"'))
+PY
+rsync -rlc --delete --exclude .DS_Store "$STAGE/Sources" "$STAGE/Packages" "$STAGE/Package.swift" "$WORK/"
+rm -r "$STAGE/Sources" "$STAGE/Packages" "$STAGE/Package.swift"
+swift build --package-path "$WORK" --disable-sandbox -c "$CONFIG" --scratch-path "$WORK/swiftpm" --disable-index-store -j 3 "${SWIFT_SDK_ARGS[@]}"
+BIN="$WORK/swiftpm/$CONFIG"
+APP="$STAGE/Hash.app"
+OUT="$PWD/Hash.app"
+R="$APP/Contents/Resources"
+F="$APP/Contents/Frameworks"
+M="$APP/Contents/MacOS"
+mkdir -p "$R/brand" "$R/blocklist" "$M" "$F"
+sed -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$(date +%s)/g" resources/Info.plist > "$APP/Contents/Info.plist"
+# The engine reads the key under this name.
+if [[ -n "${HASH_GOOGLE_API_KEY:-}" ]]; then plutil -insert PstGoogleAPIKey -string "$HASH_GOOGLE_API_KEY" "$APP/Contents/Info.plist"; fi
+cp "$BIN/Hash" "$M/Hash"
+scripts/check-load-paths.sh --strip "$M/Hash"
+# Keep debug symbols in the build directory, outside the distributed app.
+xcrun strip -S -x "$M/Hash"
+cp resources/{Hash.icns,Hash.sdef,Hash.html} LICENSE "$R/"
+for doc in PRIVACY TERMS THIRD_PARTY_NOTICES; do python3 -I scripts/legal-page.py "$doc.md" "$R/$doc.html"; done
+cp resources/brand/{hash.png,ravioli.png,horizon.heic} "$R/brand/"
+cp -R resources/blocklist/{adaway.txt,anudeep.txt,NOTICE.txt,chromium,*.js} "$R/blocklist/"
+cp -R resources/{browsers,licenses,fonts,sites,welcome} "$R/"
+cp engine/chromium/patches/ungoogled/LICENSE "$R/licenses/ungoogled-chromium.txt"
+cp -cRp "$ENGINE" "$F/"
+node scripts/hash-resources.mjs "$F/Hash Chromium.framework/Resources" --brand
+for helper in "$F/Hash Chromium.framework/Versions/Current/Helpers"/*.app; do codesign --force --sign - --preserve-metadata=identifier,entitlements,flags "$helper"; done
+codesign --force --sign - "$F/Hash Chromium.framework"
+codesign --force --sign - "$APP"
+scripts/check-load-paths.sh "$APP"
+codesign --verify --deep --strict "$APP"
+otool -L "$M/Hash" > "$STAGE/links.txt"
+grep -F 'Hash Chromium.framework' "$STAGE/links.txt"
+if grep -i 'WebKit.framework' "$STAGE/links.txt"; then exit 1; fi
+node scripts/hash-resources.mjs "$F/Hash Chromium.framework/Resources" --check
+if [[ "$STAGE_ONLY" == 1 ]]; then DONE=1; echo "$APP"; exit 0; fi
+# The app in the project's root is the one to try: the last one steps aside until the new one is in place.
+if [[ -e "$OUT" ]]; then mv "$OUT" "$STAGE/previous.bundle"; fi
+mv "$APP" "$OUT" || { DONE=1; if [[ -e "$STAGE/previous.bundle" ]]; then mv "$STAGE/previous.bundle" "$OUT"; fi; exit 1; }
+rm -rf "$STAGE"
+echo "$OUT"
